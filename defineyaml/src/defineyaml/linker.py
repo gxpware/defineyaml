@@ -196,6 +196,13 @@ class SymbolTable:
         self._referenced.add((kind, key))
         return reg.oid
 
+    def item_dataset(self, oid_value: str) -> str | None:
+        """The (normalised) dataset name owning a registered ItemDef OID, else None."""
+        reg = self._by_oid.get(oid_value)
+        if reg is None or reg.kind != "item":
+            return None
+        return reg.key.split(".")[0]
+
     def lookup_own(self, kind: str, key: str) -> str | None:
         """Like lookup(), but for an object retrieving its own registered OID during
         emission (every `_xxx_def` in xml_emit.py does this, to respect an `oid:`

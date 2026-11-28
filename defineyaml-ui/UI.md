@@ -31,6 +31,29 @@ https://github.com/lexjansen/define-xml-2.1-stylesheets, MIT-licensed). A
 tree with an unresolved reference or a naming collision returns a 422 with
 the same message `define build` would print, rather than a broken page.
 
+**Where clauses.** A value-list entry's *Applies when* switches between "a named
+where clause matches" (a reference to a file under `whereclauses/`) and "these
+conditions match" (a condition table on the entry itself, saved as an inline
+`where:` list); switching back and forth keeps what each side held. Conditions
+always combine with AND. When the conditions use variables from more than one
+dataset, the **Join comment** field turns red until it names a comment
+explaining how the datasets are joined - the Define-XML rule `define build`
+enforces ([XMLYAML.md](../defineyaml/XMLYAML.md)). The same check runs on a
+named where clause's own Join comment and on an analysis result's Join Comment
+(more than one analysis dataset). Datasets are counted from `DATASET.VARIABLE`
+references; an `oid:LITERAL` condition isn't counted here (the build still
+counts it).
+
+**Analysis results.** Each result edits its analysis datasets (dataset,
+variables, and which records: all, a named where clause, or conditions written
+there), the join comment needed when it uses more than one dataset,
+documentation (description plus an optional document and pages), and
+programming code (context, then either the code itself or a reference to a
+submitted program file). Analysis Reason and Purpose suggest the ARM
+standard's values but accept your own. Conditions written on an analysis
+dataset can't carry a join comment; if they use more than one dataset the
+editor says so and points you to a named where clause.
+
 Drop additional `*.xsl` files into `src/defineyaml/stylesheets/` (a restyled
 fork, a sponsor's house variant - each must be self-contained XSLT 1.0, same
 as the bundled one) and a small stylesheet picker appears next to "View

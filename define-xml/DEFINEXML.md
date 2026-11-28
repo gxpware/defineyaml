@@ -55,7 +55,7 @@ The XSD accepts violations of these; `define lint` or the model enforces them.
 
 | Rule | Source | Enforced by |
 |---|---|---|
-| A `def:WhereClauseDef` referencing variables in more than one dataset must carry `def:CommentOID` describing the join | Define-XML errata | **not enforced yet** (`models/whereclause.py` only notes it) |
+| A `def:WhereClauseDef` referencing variables in more than one dataset must carry `def:CommentOID` describing the join | Define-XML errata | build: error (`xml_emit._where_clause_def`; `test_whereclause_join.py`) |
 | `arm:AnalysisDatasets` spanning more than one dataset must carry `def:CommentOID` explaining the join | ARM 1.0 | model: error (`AnalysisResult`) |
 | `Comparator="EQ"` takes exactly one `CheckValue`; several values need `IN` / `NOTIN` | ODM | model: error |
 | `def:Origin` with `@Type="Collected"` and `@Source` ∈ {`Investigator`, `Subject`} requires a `def:PDFPageRef` (annotated CRF page) | Define-XML 2.1 | lint `collected-origin-page-ref`: warning |

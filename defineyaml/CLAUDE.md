@@ -173,7 +173,7 @@ Reference resolution is a distinct build stage that runs before any XML is emitt
 ### Where-clause specific rules
 
 - **Multiple `values:` require `IN` or `NOTIN`.** `EQ` with two check values is invalid; error.
-- **Cross-dataset conditions require a comment.** Per the Define-XML errata, `def:WhereClauseDef/@def:CommentOID` must reference a CommentDef describing how the datasets are joined whenever the clause references variables in more than one dataset. Missing comment → error, not warning.
+- **Cross-dataset conditions require a comment.** Per the Define-XML errata, `def:WhereClauseDef/@def:CommentOID` must reference a CommentDef describing how the datasets are joined whenever the clause references variables in more than one dataset. Missing comment → error, not warning. Enforced in `xml_emit._where_clause_def` - the one path named, value-list-inline and ARM-inline clauses all go through - counting datasets from each condition's resolved `ItemOID` via `SymbolTable.item_dataset()`, so a `{oid: ...}` condition counts as long as the tree defines it. Confirmed against CDISC's SDTM example: its four VS+DM clauses each carry a join comment, so the round-trip gate is unaffected.
 - **Duplicate inline clauses → warning.** Two or more inline `where:` blocks with identical resolved content suggests promoting to a named clause under `whereclauses/`. Not auto-merged: automatic content-addressed deduplication is how tools end up emitting OIDs like `WC.SUPPCL.QNAM.EQ.1ea50245ec370ef4afdec5db2faea0cfccfd14f4`, which is valid but unreadable and exactly what this scheme exists to avoid.
 - **No OR.** The model has no representation for it, by design, because Define-XML has none. Disjunction is expressed as multiple ItemRefs against one ItemDef via `same_as:`.
 

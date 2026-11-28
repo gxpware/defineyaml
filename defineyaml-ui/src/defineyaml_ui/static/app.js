@@ -205,6 +205,7 @@ function attachValidation(row, validate) {
   };
   row.addEventListener("input", run);
   row.addEventListener("change", run);
+  row.revalidate = run; // for a check that depends on other fields (joinCommentCheck)
   run();
   return row;
 }
@@ -216,6 +217,240 @@ function requiredField(label) {
 function maxLenField(label, max) {
   return (v) => (v && String(v).length > max ? { warn: true, msg: `${String(v).length} chars - over the ${max}-char limit` } : null);
 }
+
+// The datasets a where clause's conditions test, from each `DATASET.VARIABLE` reference -
+// the same count the build makes (core xml_emit._where_clause_def). An oid:LITERAL
+// condition shows no dataset here, so it isn't counted (the build still counts it when
+// the tree defines that OID).
+function conditionDatasets(conditions) {
+  const names = new Set();
+  for (const c of Array.isArray(conditions) ? conditions : []) {
+    const v = c && typeof c.variable === "string" ? c.variable.trim() : "";
+    if (v.includes(".")) names.add(v.split(".")[0].trim().toUpperCase());
+  }
+  return [...names].sort();
+}
+// Define-XML requires a join comment on a where clause that tests more than one dataset.
+// `getConditions()` is read at check time, so the field can re-check as conditions change.
+function joinCommentCheck(getConditions) {
+  return (v) => {
+    const ds = conditionDatasets(getConditions());
+    if (ds.length < 2 || (v && String(v).trim())) return null;
+    return `These conditions use ${ds.length} datasets (${ds.join(", ")}) - add a comment explaining how they are joined`;
+  };
+}
+// Re-run `row`'s validation whenever anything inside `scope` changes - including the
+// add/remove/move buttons of a list editor, which mutate the list on click.
+function revalidateOnEdit(scope, row) {
+  for (const ev of ["input", "change", "click"]) scope.addEventListener(ev, () => row.revalidate && row.revalidate());
+}
+
+// The condition list of a where clause - shared by named where clauses and a value-list
+// entry's own (inline) conditions, so both read and behave the same.
+function whereConditionsEditor(viewKey, conditions) {
+  return toggleableListEditor(
+    viewKey,
+    conditions,
+    [
+      { key: "variable", label: "Variable", kind: "ref", hint: "DATASET.VARIABLE (e.g. ADLB.PARAMCD), or oid:LITERAL." },
+      { key: "comparator", label: "Comparator", kind: "select", options: ["EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOTIN"], required: true },
+      { key: "values", label: "Values", kind: "stringlist", hint: "More than one value requires IN or NOTIN." },
+    ],
+    { newItem: () => ({ variable: "", comparator: "EQ", values: [] }), addLabel: "+ Add condition", summary: (item) => `${refToText(item.variable) || "?"} ${item.comparator || ""} ${(item.values || []).join(",")}` }
+  );
+}
+// The "Applies when" sub-form for a `where:` field - a named where clause (a string
+// ref), or conditions written in place (a list), plus "all records" (no `where:` at all)
+// when `opts.optional` (an ARM analysis dataset). A radio switches between them; each
+// side's last value is kept for the session, so flipping back loses nothing.
+// `opts.commentKey` names the sibling field holding the join comment of written-in-place
+// conditions (a value-list entry's `comment:`) - core ignores it for a named where clause
+// (that one carries its own), so it's shown only for in-place conditions, or when a stale
+// value is there to clean up. Without one (ARM), in-place conditions spanning datasets
+// can't be documented at all, so they're flagged with a pointer to a named where clause.
+function whereEditor(item, opts = {}) {
+  const box = el("div", { class: "where-editor" });
+  const modeOf = () => (Array.isArray(item.where) ? "inline" : item.where == null && opts.optional ? "all" : "named");
+  const kept = { named: modeOf() === "named" ? item.where : "", inline: modeOf() === "inline" ? item.where : [] };
+  const group = `where-mode-${Math.random().toString(36).slice(2)}`;
+  const radio = (mode, label) =>
+    el("label", { class: "radio" }, [
+      el("input", { type: "radio", name: group, value: mode, ...(modeOf() === mode ? { checked: "" } : {}), onchange: () => {
+        const cur = modeOf();
+        if (cur !== "all") kept[cur] = item.where;
+        if (mode === "all") delete item.where;
+        else item.where = kept[mode];
+        notifyDirty();
+        render();
+      } }),
+      label,
+    ]);
+  const body = el("div", {});
+  const render = () => {
+    clear(body);
+    const mode = modeOf();
+    if (mode === "inline") {
+      body.appendChild(whereConditionsEditor(opts.viewKey, item.where));
+      if (opts.commentKey) {
+        const comment = refField("Join comment", item[opts.commentKey], (v) => (item[opts.commentKey] = v), { hint: JOIN_COMMENT_HINT, validate: joinCommentCheck(() => item.where), onPicker: openCommentPicker });
+        comment.style.marginTop = "14px";
+        body.appendChild(comment);
+        revalidateOnEdit(body, comment);
+      } else {
+        const note = el("div", { class: "field-error", style: "margin-top:6px;" });
+        const update = () => {
+          const ds = conditionDatasets(item.where);
+          note.textContent = ds.length > 1 ? `These conditions use ${ds.length} datasets (${ds.join(", ")}), which needs a join comment - make them a named where clause and add the comment there` : "";
+        };
+        for (const ev of ["input", "change", "click"]) body.addEventListener(ev, update);
+        update();
+        body.appendChild(note);
+      }
+    } else if (mode === "named") {
+      body.appendChild(refField("Where clause", item.where, (v) => (item.where = v), { hint: "Name of a where clause under whereclauses/ (e.g. alt-week4), or oid:LITERAL. Its join comment, if needed, goes on that where clause." }));
+      if (opts.commentKey && item[opts.commentKey]) {
+        body.appendChild(refField("Join comment", item[opts.commentKey], (v) => (item[opts.commentKey] = v), { validate: (v) => (v ? { warn: true, msg: "Not used with a named where clause - clear it, or put it on the where clause itself" } : null) }));
+      }
+    }
+  };
+  const choices = [
+    opts.optional ? radio("all", "all records") : null,
+    radio("named", "a named where clause matches"),
+    radio("inline", "these conditions match"),
+  ];
+  box.appendChild(el("div", { class: "field-row" }, [el("label", {}, opts.label || "Applies when"), el("div", { class: "radio-group" }, choices)]));
+  box.appendChild(body);
+  render();
+  return box;
+}
+
+// An optional nested object (`documentation:`, `programming_code:`, a single
+// `document:`) edited through plain fields: the fields write into `obj`, and `commit()`
+// - run after every edit inside the sub-form - attaches it to `parent[key]`, or removes
+// the key once every field is blank again, so an untouched sub-form never saves an empty
+// `{}` (or an object the model would reject for a missing required field).
+function lazyObject(parent, key) {
+  const obj = parent[key] && typeof parent[key] === "object" ? parent[key] : {};
+  const blank = (v) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && Object.values(v).every(blank));
+  const commit = () => {
+    for (const k of Object.keys(obj)) if (blank(obj[k])) delete obj[k];
+    if (blank(obj)) delete parent[key];
+    else parent[key] = obj;
+  };
+  return { obj, commit };
+}
+function commitOnEdit(scope, commit) {
+  for (const ev of ["input", "change", "click"]) scope.addEventListener(ev, commit);
+}
+
+// One `def:DocumentRef` ({ref, pages, title}) as plain fields - the single-ref
+// counterpart of documentRefListEditor.
+function documentRefFields(parent, key, opts = {}) {
+  const { obj, commit } = lazyObject(parent, key);
+  const box = el("div", {}, [
+    el("div", { class: "two-col" }, [
+      refField(opts.label || "Document", obj.ref, (v) => (obj.ref = v), { hint: opts.hint || "A document from documents.yaml, by name.", validate: opts.validate }),
+      pagesField(obj, "pages"),
+    ]),
+    textField("Page-link title", obj.title, (v) => (obj.title = v), { hint: "Optional label for the page link (def:PDFPageRef/@Title)." }),
+  ]);
+  commitOnEdit(box, commit);
+  return box;
+}
+
+// An analysis result's `documentation:` (where the method is described) and
+// `programming_code:` (the program that produced it - code pasted here, or a reference
+// to a submitted program file; the model takes exactly one).
+function armDocumentationFields(result) {
+  const { obj, commit } = lazyObject(result, "documentation");
+  const box = el("fieldset", {}, [
+    el("legend", {}, "Documentation"),
+    textareaField("Description", obj.description, (v) => (obj.description = v), { hint: "How the analysis is done, or where it's described (e.g. See SAP section 9.2)." }),
+    documentRefFields(obj, "document", { hint: "Optional: the document describing it (e.g. the SAP)." }),
+  ]);
+  commitOnEdit(box, commit);
+  return box;
+}
+function armProgrammingCodeFields(result) {
+  const { obj, commit } = lazyObject(result, "programming_code");
+  const kept = { code: obj.code, document: obj.document };
+  const group = `pc-mode-${Math.random().toString(36).slice(2)}`;
+  const modeOf = () => (obj.document ? "document" : "code");
+  let mode = modeOf();
+  const body = el("div", {});
+  const render = () => {
+    clear(body);
+    if (mode === "code") {
+      body.appendChild(textareaField("Code", obj.code, (v) => (obj.code = v), { code: true }));
+    } else {
+      body.appendChild(documentRefFields(obj, "document", { label: "Program file", hint: "The submitted program, from documents.yaml, by name." }));
+    }
+  };
+  const radio = (m, label) =>
+    el("label", { class: "radio" }, [
+      el("input", { type: "radio", name: group, value: m, ...(mode === m ? { checked: "" } : {}), onchange: () => {
+        if (mode === "code") kept.code = obj.code; else kept.document = obj.document;
+        delete obj.code; delete obj.document;
+        mode = m;
+        if (m === "code" && kept.code) obj.code = kept.code;
+        if (m === "document" && kept.document) obj.document = kept.document;
+        notifyDirty();
+        render();
+      } }),
+      label,
+    ]);
+  const box = el("fieldset", {}, [
+    el("legend", {}, "Programming code"),
+    textField("Context", obj.context, (v) => (obj.context = v), { hint: "Language and version, e.g. SAS 9.4 or R 4.4." }),
+    el("div", { class: "field-row" }, [el("label", {}, "Code is"), el("div", { class: "radio-group" }, [radio("code", "written here"), radio("document", "in a submitted program file")])]),
+    body,
+  ]);
+  render();
+  commitOnEdit(box, commit);
+  return box;
+}
+
+// Everything under one analysis result besides its scalar fields: the datasets it reads
+// (each with its variables and an optional subset), the join comment those need when
+// there's more than one, documentation and programming code.
+function armResultDetails(result) {
+  if (!result.datasets) result.datasets = [];
+  const box = el("div", {});
+  box.appendChild(el("h4", { class: "sub-heading" }, "Analysis datasets"));
+  box.appendChild(
+    toggleableListEditor(
+      "analysis_results.datasets",
+      result.datasets,
+      [
+        { key: "dataset", label: "Dataset", kind: "ref", hint: "Dataset name, e.g. ADLB.", validate: requiredField("Dataset") },
+        { key: "variables", label: "Variables", kind: "stringlist", hint: "Comma-separated variables of this dataset used in the analysis, e.g. AVAL, CHG." },
+      ],
+      {
+        newItem: () => ({ dataset: "", variables: [] }),
+        addLabel: "+ Add analysis dataset",
+        summary: (ds) => `${refToText(ds.dataset) || "?"}: ${(ds.variables || []).map(refToText).join(", ")}`,
+        extra: (ds) => whereEditor(ds, { viewKey: "analysis_results.datasets.where", optional: true, label: "Records used" }),
+      }
+    )
+  );
+  const join = refField("Join comment", result.join_comment, (v) => (result.join_comment = v), {
+    hint: "Needed only when the result uses more than one dataset: say how their records are matched (e.g. by USUBJID).",
+    onPicker: openCommentPicker,
+    validate: (v) => ((result.datasets || []).length > 1 && !(v && String(v).trim()) ? `This result uses ${result.datasets.length} datasets - add a comment explaining how they are joined` : null),
+  });
+  join.style.marginTop = "14px";
+  box.appendChild(join);
+  revalidateOnEdit(box, join);
+  box.appendChild(armDocumentationFields(result));
+  box.appendChild(armProgrammingCodeFields(result));
+  return box;
+}
+
+// arm-ns.xsd AnalysisReason / AnalysisPurpose enumerations - suggestions only: both XSD
+// types are a union with free text (extensible).
+const ARM_REASONS = ["SPECIFIED IN PROTOCOL", "SPECIFIED IN SAP", "DATA DRIVEN", "REQUESTED BY REGULATORY AGENCY"];
+const ARM_PURPOSES = ["PRIMARY OUTCOME MEASURE", "SECONDARY OUTCOME MEASURE", "EXPLORATORY OUTCOME MEASURE"];
+const JOIN_COMMENT_HINT ="Needed only when the conditions use more than one dataset: say how their records are matched (e.g. by USUBJID).";
 
 // A CDISC / SAS-v5-transport variable name is uppercase, ≤8 chars, starts with a letter or
 // underscore, and is letters/digits/underscore throughout - and a `--`-prefixed or
@@ -1838,21 +2073,14 @@ const EDITORS = {
 
   whereclauses(working) {
     const wrap = el("div", {});
-    wrap.appendChild(refField("Comment (required if conditions span more than one dataset)", working.comment, (v) => (working.comment = v)));
     if (!working.conditions) working.conditions = [];
-    wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Conditions"));
-    wrap.appendChild(
-      toggleableListEditor(
-        "whereclauses.conditions",
-        working.conditions,
-        [
-          { key: "variable", label: "Variable", kind: "ref", hint: "DATASET.VARIABLE, or oid:LITERAL." },
-          { key: "comparator", label: "Comparator", kind: "select", options: ["EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOTIN"], required: true },
-          { key: "values", label: "Values", kind: "stringlist", hint: "More than one value requires IN or NOTIN." },
-        ],
-        { newItem: () => ({ variable: "", comparator: "EQ", values: [] }), addLabel: "+ Add condition", summary: (item) => `${refToText(item.variable) || "?"} ${item.comparator || ""} ${(item.values || []).join(",")}` }
-      )
-    );
+    wrap.appendChild(el("h3", { style: "font-size:13px;margin:0 0 4px;" }, "Conditions"));
+    wrap.appendChild(el("div", { class: "field-hint", style: "margin-bottom:6px;" }, "All conditions must hold (AND)."));
+    wrap.appendChild(whereConditionsEditor("whereclauses.conditions", working.conditions));
+    const comment = refField("Join comment", working.comment, (v) => (working.comment = v), { hint: JOIN_COMMENT_HINT, validate: joinCommentCheck(() => working.conditions), onPicker: openCommentPicker });
+    comment.style.marginTop = "14px";
+    wrap.appendChild(comment);
+    revalidateOnEdit(wrap, comment);
     return wrap;
   },
 
@@ -1868,17 +2096,13 @@ const EDITORS = {
       toggleableListEditor(
         "valuelists.entries",
         working.entries,
-        [{ key: "name", label: "Entry Name", kind: "text" }, { key: "comment", label: "Join Comment (cross-dataset where)", kind: "ref" }],
+        [{ key: "name", label: "Entry Name", kind: "text" }],
         {
           newItem: () => ({ name: "", where: "", item: { name: "", label: "", type: "text", mandatory: false } }),
           addLabel: "+ Add entry",
           extra: (item) => {
             const box = el("div", {});
-            if (Array.isArray(item.where)) {
-              box.appendChild(el("div", { class: "field-hint" }, "where: is an inline condition list - edit it via Raw JSON below; the structured editor only offers a named reference here."));
-            } else {
-              box.appendChild(refField("Where (named where clause)", item.where, (v) => (item.where = v)));
-            }
+            box.appendChild(whereEditor(item, { viewKey: "valuelists.entries.where", commentKey: "comment" }));
             box.appendChild(el("fieldset", {}, [el("legend", {}, "Item"), ...variableFieldSpecs().map((spec) => buildFieldFromSpec(spec, item.item))]));
             return box;
           },
@@ -1894,7 +2118,8 @@ const EDITORS = {
       textField("Name", working.name, (v) => (working.name = v)),
       textField("Title", working.title, (v) => (working.title = v)),
     ]));
-    wrap.appendChild(refField("Document", working.document && working.document.ref, (v) => (working.document = { ...(working.document || {}), ref: v }), "The submitted output document (e.g. a TFL)."));
+    wrap.appendChild(el("h4", { class: "sub-heading" }, "Output document"));
+    wrap.appendChild(documentRefFields(working, "document", { hint: "The submitted output (table, figure or listing), from documents.yaml, by name.", validate: requiredField("Document") }));
     if (!working.results) working.results = [];
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Results"));
     wrap.appendChild(
@@ -1902,22 +2127,16 @@ const EDITORS = {
         "analysis_results.results",
         working.results,
         [
-          { key: "name", label: "Name", kind: "text" },
-          { key: "description", label: "Description", kind: "textarea" },
-          { key: "parameter", label: "Parameter", kind: "ref" },
-          { key: "reason", label: "Analysis Reason", kind: "text", hint: "e.g. SPECIFIED IN PROTOCOL, SPECIFIED IN SAP, DATA DRIVEN, REQUESTED BY REGULATORY AGENCY (extensible)." },
-          { key: "purpose", label: "Analysis Purpose", kind: "text", hint: "e.g. PRIMARY OUTCOME MEASURE, SECONDARY OUTCOME MEASURE, EXPLORATORY OUTCOME MEASURE (extensible)." },
-          { key: "join_comment", label: "Join Comment", kind: "ref", hint: "Required when datasets span more than one dataset." },
+          { key: "name", label: "Name", kind: "text", validate: requiredField("Name") },
+          { key: "description", label: "Description", kind: "textarea", validate: requiredField("Description") },
+          { key: "parameter", label: "Parameter", kind: "ref", hint: "The parameter variable, if any: DATASET.VARIABLE, e.g. ADLB.PARAMCD." },
+          { key: "reason", label: "Analysis Reason", kind: "text", suggest: () => ARM_REASONS, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Reason") },
+          { key: "purpose", label: "Analysis Purpose", kind: "text", suggest: () => ARM_PURPOSES, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Purpose") },
         ],
         {
           newItem: () => ({ name: "", description: "", reason: "", purpose: "", datasets: [] }),
           addLabel: "+ Add result",
-          extra: (item) => {
-            if (!item.datasets) item.datasets = [];
-            const box = el("div", {});
-            box.appendChild(el("div", { class: "field-hint", style: "margin-bottom:6px;" }, "datasets:, documentation: and programming_code: are edited via Raw JSON below - save this card once, then use the object's Raw JSON toggle."));
-            return box;
-          },
+          extra: (item) => armResultDetails(item),
         }
       )
     );

@@ -247,7 +247,13 @@ most of this tool's value.
 - **Multiple `values:` require `IN` / `NOTIN`.** `EQ` with two check values → error.
 - **Cross-dataset conditions require a comment.** `def:WhereClauseDef/@def:CommentOID`
   must point at a CommentDef describing the join whenever the clause references
-  variables in more than one dataset. Missing → error.
+  variables in more than one dataset. Missing → error at build (so also in `define lint`
+  and the editor's define.xml view). Where to put it: `comment:` on a named clause
+  under `whereclauses/`, or the value-list entry's own `comment:` for an inline
+  `where:` list. An inline `where:` on an ARM analysis dataset has no comment slot -
+  a cross-dataset one must be a named clause. Datasets are counted from each
+  condition's resolved `ItemOID`, so `{oid: ...}` conditions count too, unless the OID
+  isn't defined in the tree.
 - **Duplicate inline clauses → warning** (promote to a named clause under
   `whereclauses/`). Never auto-merged - content-addressed dedup produces unreadable
   OIDs like `WC.SUPPCL.QNAM.EQ.1ea50245…`, exactly what the naming scheme exists to

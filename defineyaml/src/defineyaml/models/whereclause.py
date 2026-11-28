@@ -23,5 +23,5 @@ class RangeCheck(DefineBaseModel):
 
 class WhereClauseDef(DefineBaseModel):
     conditions: list[RangeCheck]
-    comment: Ref | None = None  # required when conditions span more than one dataset
+    comment: Ref | None = None  # required (at build) when conditions span datasets
     oid: str | None = None

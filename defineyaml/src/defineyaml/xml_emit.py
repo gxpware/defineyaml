@@ -15,6 +15,7 @@ from lxml import etree
 
 from . import oid as oidmod
 from .linker import (
+    LinkError,
     LoadedTree,
     SymbolTable,
     resolve_item_ref,
@@ -103,13 +104,16 @@ def _leaf(parent: etree._Element, leaf_id: str, href: str, title: str | None) ->
 
 def _range_check(
     parent: etree._Element, check: RangeCheck, table: SymbolTable, *, context: str
-) -> None:
+) -> str:
+    """Emit one RangeCheck; returns the ItemOID it tests."""
+    item_oid = resolve_item_ref(table, check.variable, context=context)
     el = etree.SubElement(parent, _o("RangeCheck"))
     el.set("Comparator", check.comparator)
     el.set("SoftHard", "Soft")
-    el.set(_d("ItemOID"), resolve_item_ref(table, check.variable, context=context))
+    el.set(_d("ItemOID"), item_oid)
     for value in check.values:
         etree.SubElement(el, _o("CheckValue")).text = value
+    return item_oid
 
 
 def _where_clause_def(
@@ -125,8 +129,19 @@ def _where_clause_def(
     el.set("OID", oid_value)
     if comment_oid is not None:
         el.set(_d("CommentOID"), comment_oid)
-    for check in conditions:
-        _range_check(el, check, table, context=context)
+    item_oids = [
+        _range_check(el, check, table, context=context) for check in conditions
+    ]
+    # Define-XML errata: a where clause testing variables in more than one dataset must
+    # carry a def:CommentOID describing how the datasets are joined. An {oid: ...}
+    # condition pointing outside the tree has no known dataset and doesn't count.
+    datasets = {table.item_dataset(o) for o in item_oids} - {None}
+    if len(datasets) > 1 and comment_oid is None:
+        raise LinkError(
+            f"where clause {oid_value} tests variables in {len(datasets)} datasets "
+            f"({', '.join(sorted(datasets))}) but has no comment: describing the join "
+            f"- required by Define-XML ({context})"
+        )
 
 
 def _origin(
