@@ -1,0 +1,27 @@
+[project]
+name = "defineyaml-ui"
+dynamic = ["version"]                     # derived from the latest git tag by hatch-vcs
+description = "DefineYAML web editor and local-first CDISC CT / standards browser"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Tomas Demčenko" }]
+dependencies = [
+    "defineyaml",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "duckdb>=1.0",
+]
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+# Version = the latest reachable git tag (v0.1.0 -> 0.1.0); commits past a tag get
+# a 0.1.1.devN+g<sha> suffix. Needs a full clone with tags (fetch-depth: 0 in CI).
+[tool.hatch.version]
+source = "vcs"
+raw-options = { root = ".." }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/defineyaml_ui"]

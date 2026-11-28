@@ -60,17 +60,21 @@ DefineYAML makes it a normal software repo instead:
   conflict on those six lines, which is exactly the conversation those two people
   were going to have to have anyway.
 - **`define fmt` removes the rest.** One canonical layout - key order, indent,
-  quoting - so the only conflicts git ever reports are semantic. (`fmt` is not built
-  yet. The badgers 🦡 are digging. It's step 5. We are on step 7. Do not ask.)
+  quoting - so the only conflicts git ever reports are semantic. Comments stay put,
+  values never change, and there's a pre-commit hook. (The badgers 🦡 finished
+  digging step 5 after step 7. They would like that noted, and not discussed.)
 
 The 🦡 badgers regard this as the entire reason the project exists. The 🦝 raccoons
 regard "distributed version control for regulatory metadata" as a phrase with too
 many words in it and have wandered back to the CT files, one of which is now missing.
 
-**Specs:** [`XMLYAML.md`](XMLYAML.md) (the define.xml ⟷ YAML mapping),
-[`LOCALCT.md`](LOCALCT.md) (Controlled Terminology, local-first),
-[`CLI.md`](CLI.md) (commands). [`CLAUDE.md`](CLAUDE.md) is the design log - roughly
-nine thousand words of decisions nobody asked for.
+**Repository layout** - three parts, each with its own spec and design log:
+
+| Part | What | Read |
+|---|---|---|
+| [`define-xml/`](define-xml/) | The Define-XML v2.1 standard as this tool relies on it: vendored XSDs, CDISC example submissions, schema facts and business rules with evidence | [`DEFINEXML.md`](define-xml/DEFINEXML.md) |
+| [`defineyaml/`](defineyaml/) | Core package: the YAML format, OIDs, import / build / lint / fmt, the `define` CLI | [`XMLYAML.md`](defineyaml/XMLYAML.md) (the mapping), [`CLI.md`](defineyaml/CLI.md), [`CLAUDE.md`](defineyaml/CLAUDE.md) (design log - roughly nine thousand words of decisions nobody asked for) |
+| [`defineyaml-ui/`](defineyaml-ui/) | Web editor (`define edit`) and the local-first CT / standards browser | [`UI.md`](defineyaml-ui/UI.md), [`LOCALCT.md`](defineyaml-ui/LOCALCT.md), [`CLAUDE.md`](defineyaml-ui/CLAUDE.md) |
 
 ## "Smart mode" and the CDISC Library API
 
@@ -116,8 +120,7 @@ page - no Python needed:
 Or from source:
 
 ```sh
-uv venv
-uv pip install -e ".[dev,ui]"
+uv sync --all-packages      # core + editor + dev tools (uv workspace)
 ```
 
 Then `uv run define --help`. [`SETUP.md`](SETUP.md) has the full development-environment

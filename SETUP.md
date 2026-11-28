@@ -19,22 +19,21 @@
 ```sh
 git clone <this repo> && cd defineyaml
 
-uv sync --all-extras          # venv + every dependency (runtime, dev, ui)
+uv sync --all-packages        # venv + both workspace packages + dev tools
 uv run pre-commit install     # ruff + ruff-format + whitespace hooks on commit
 ```
 
-`uv sync --all-extras` installs:
+The repo is a **uv workspace** (root `pyproject.toml` is virtual - not a package):
 
-| Group | What | Why |
-|---|---|---|
-| runtime | `ruamel.yaml`, `pydantic`, `lxml`, `typer` | `define build` / `import` / `fmt` / `lint` |
-| `ui` extra | `fastapi`, `uvicorn`, `duckdb` | `define edit` (the local web editor) and the CT CSV cache |
-| `dev` extra | `pytest`, `pyinstaller` | tests and binary builds |
-| `dev` group | `pre-commit` | the commit hooks |
+| Part | Package | Dependencies | Provides |
+|---|---|---|---|
+| `define-xml/` | - (data + docs) | - | XSDs, CDISC example submissions, [`DEFINEXML.md`](define-xml/DEFINEXML.md) |
+| `defineyaml/` | `defineyaml` | `ruamel.yaml`, `pydantic`, `lxml`, `typer` | `define build` / `import` / `fmt` / `lint` / `init` |
+| `defineyaml-ui/` | `defineyaml-ui` | `defineyaml`, `fastapi`, `uvicorn`, `duckdb` | `define edit` / bare `define`, CT CSV cache |
+| root `dev` group | - | `pytest`, `pyinstaller`, `pre-commit` | tests, binary builds, commit hooks |
 
-For a runtime-only install (no editor, no build tooling): `uv sync` with no flags
-still pulls the `dev` **group** (`pre-commit`); use `uv sync --no-dev` for the leanest
-possible tree.
+`uv sync --all-packages` installs all of it. `uv sync --package defineyaml` installs
+the core alone (`define edit` then prints how to add the editor).
 
 ### Everyday commands
 
@@ -42,17 +41,18 @@ possible tree.
 uv run define --help                       # the CLI
 uv run define                              # web editor launcher (recent trees / browse / create)
 uv run define edit --source path/to/define  # web editor on an explicit tree, 127.0.0.1:8765
-uv run pytest                               # 370-odd tests, ~1 min
-uv run pytest tests/test_roundtrip.py -q    # the import→build hard gate
+uv run pytest                               # both packages, 440-odd tests, ~1 min
+uv run pytest defineyaml/tests              # core only
+uv run pytest defineyaml/tests/test_roundtrip.py -q  # the import→build hard gate
 uv run pre-commit run --all-files           # lint/format everything now
-uvx ruff check src tests                    # ad-hoc lint without the hook
-uvx ruff format src tests                   # ad-hoc format
+uvx ruff check .                            # ad-hoc lint without the hook
+uvx ruff format .                           # ad-hoc format
 ```
 
-The test suite is self-contained: every fixture it needs is committed under
-`tests/fixtures/` - the two CDISC example submissions plus XSD tree under
-`definexml/`, a small example YAML tree under `define/`, and trimmed CDISC CSV
-exports under `cl-dsb/` - so it runs in a fresh clone with nothing else. The CDISC
+The test suite is self-contained - everything it needs is committed: the two CDISC
+example submissions plus XSD tree under `define-xml/`, a small example YAML tree under
+`defineyaml/examples/define/`, and trimmed CDISC CSV exports under
+`defineyaml-ui/tests/fixtures/cl-dsb/` - so it runs in a fresh clone with nothing else. The CDISC
 prose specs (*Define-XML v2.1*, *Analysis Results Metadata v1.0*) are worth keeping
 a local copy of for design questions the XSD won't answer, but nothing in the repo
 depends on them.
@@ -94,13 +94,14 @@ main()
 ### 2. Build
 
 ```sh
-uv sync --all-extras     # PyInstaller must see the full dependency tree
+uv sync --all-packages   # PyInstaller must see the full dependency tree
 
 uv run pyinstaller \
   --name define \
   --onefile \
   --console \
   --collect-data defineyaml \
+  --collect-data defineyaml_ui \
   --collect-submodules uvicorn \
   packaging/define_entry.py
 ```
@@ -109,11 +110,11 @@ The binary lands in `dist/define` (`dist/define.exe` on Windows).
 
 Flags that matter:
 
-- **`--collect-data defineyaml`** - bundles the non-Python files the package loads at
-  runtime (`webui/static/*.{html,js,css}`, `stylesheets/define2-1.xsl`). Both are
-  found via `Path(__file__).parent / …`, which resolves correctly inside the bundle
-  *only* if the data is collected into the mirrored `defineyaml/…` layout - which this
-  flag does.
+- **`--collect-data defineyaml` / `--collect-data defineyaml_ui`** - bundle the
+  non-Python files the packages load at runtime (`defineyaml_ui/static/*.{html,js,css}`,
+  `defineyaml/stylesheets/*.xsl`). Both are found via `Path(__file__).parent / …`,
+  which resolves inside the bundle *only* if the data is collected into the mirrored
+  package layout - which these flags do.
 - **`--collect-submodules uvicorn`** - uvicorn imports its protocol/loop backends
   lazily by string; without this, `define edit` fails at runtime with a missing
   module. (`fastapi`, `lxml`, `pydantic-core`, `duckdb` are handled by PyInstaller's
@@ -228,9 +229,9 @@ One `.deb` covers Debian and every supported Ubuntu - it's built against the
 `debian:12` glibc and declares no dependencies. `<arch>` is `amd64` or `arm64`.
 
 **Alpine is not packaged.** A glibc PyInstaller binary can't run on musl, and
-`duckdb` (needed by the `ui` extra / `define edit`) has no guaranteed musl wheel,
+`duckdb` (needed by `defineyaml-ui` / `define edit`) has no guaranteed musl wheel,
 so an Alpine build risks a multi-hour source compile in CI. Alpine users run
-`pipx install "defineyaml[ui] @ git+https://github.com/gxpware/defineyaml"` or use
+`pipx install ./defineyaml && pipx inject defineyaml ./defineyaml-ui` from a clone or use
 the glibc binary under `gcompat`.
 
 To build a package locally against a binary you already have in `dist/define`:
@@ -244,8 +245,8 @@ VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p archlinux -t dis
 
 | Symptom | Fix |
 |---|---|
-| `FileNotFoundError: …/defineyaml/webui/static/index.html` at runtime | `--collect-data defineyaml` was missing, or the entry script imports `defineyaml` before PyInstaller can trace it - keep the entry script minimal. |
+| `FileNotFoundError: …/defineyaml_ui/static/index.html` at runtime | `--collect-data defineyaml_ui` was missing, or the entry script imports `defineyaml` before PyInstaller can trace it - keep the entry script minimal. |
 | `define edit` → `ModuleNotFoundError: uvicorn.protocols…` | add `--collect-submodules uvicorn`, or `--collect-all uvicorn` as a bigger hammer. |
-| `ModuleNotFoundError: fastapi` when running the binary | you built from an env without `--all-extras`; re-run `uv sync --all-extras` first. |
-| Binary is large (~45–60 MB onefile) | expected - `lxml` + `duckdb` + `uvicorn` + the CPython runtime. Drop the `ui` extra before building if you only need `build`/`import`/`lint`/`fmt`. |
+| `ModuleNotFoundError: fastapi` when running the binary | you built from an env without `defineyaml-ui`; re-run `uv sync --all-packages` first. |
+| Binary is large (~45–60 MB onefile) | expected - `lxml` + `duckdb` + `uvicorn` + the CPython runtime. Build from `uv sync --package defineyaml` if you only need `build`/`import`/`lint`/`fmt`. |
 | macOS: "define" is damaged and can't be opened | quarantine attribute - `xattr -dr com.apple.quarantine ./define`. |

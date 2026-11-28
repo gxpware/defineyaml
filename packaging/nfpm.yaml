@@ -44,9 +44,9 @@ contents:
     packager: apk
   - src: ./README.md
     dst: /usr/share/doc/defineyaml/README.md
-  - src: ./CLI.md
+  - src: ./defineyaml/CLI.md
     dst: /usr/share/doc/defineyaml/CLI.md
-  - src: ./XMLYAML.md
+  - src: ./defineyaml/XMLYAML.md
     dst: /usr/share/doc/defineyaml/XMLYAML.md
 
 deb:

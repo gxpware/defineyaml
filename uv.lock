@@ -1,6 +1,19 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
+
+[manifest]
+members = [
+    "defineyaml",
+    "defineyaml-ui",
+]
+
+[manifest.dependency-groups]
+dev = [
+    { name = "pre-commit", specifier = ">=4.6.2" },
+    { name = "pyinstaller", specifier = ">=6.0" },
+    { name = "pytest", specifier = ">=8.0" },
+]
 
 [[package]]
 name = "altgraph"
@@ -71,7 +84,7 @@ wheels = [
 
 [[package]]
 name = "defineyaml"
-source = { editable = "." }
+source = { editable = "defineyaml" }
 dependencies = [
     { name = "lxml" },
     { name = "pydantic" },
@@ -80,37 +93,37 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-dev = [
-    { name = "pyinstaller" },
-    { name = "pytest" },
-]
 ui = [
+    { name = "defineyaml-ui" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "defineyaml-ui", marker = "extra == 'ui'", editable = "defineyaml-ui" },
+    { name = "lxml", specifier = ">=5.0" },
+    { name = "pydantic", specifier = ">=2.6" },
+    { name = "ruamel-yaml", specifier = ">=0.18" },
+    { name = "typer", specifier = ">=0.12" },
+]
+provides-extras = ["ui"]
+
+[[package]]
+name = "defineyaml-ui"
+source = { editable = "defineyaml-ui" }
+dependencies = [
+    { name = "defineyaml" },
     { name = "duckdb" },
     { name = "fastapi" },
     { name = "uvicorn" },
 ]
 
-[package.dev-dependencies]
-dev = [
-    { name = "pre-commit" },
-]
-
 [package.metadata]
 requires-dist = [
-    { name = "duckdb", marker = "extra == 'ui'", specifier = ">=1.0" },
-    { name = "fastapi", marker = "extra == 'ui'", specifier = ">=0.110" },
-    { name = "lxml", specifier = ">=5.0" },
-    { name = "pydantic", specifier = ">=2.6" },
-    { name = "pyinstaller", marker = "extra == 'dev'", specifier = ">=6.0" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
-    { name = "ruamel-yaml", specifier = ">=0.18" },
-    { name = "typer", specifier = ">=0.12" },
-    { name = "uvicorn", marker = "extra == 'ui'", specifier = ">=0.27" },
+    { name = "defineyaml", editable = "defineyaml" },
+    { name = "duckdb", specifier = ">=1.0" },
+    { name = "fastapi", specifier = ">=0.110" },
+    { name = "uvicorn", specifier = ">=0.27" },
 ]
-provides-extras = ["dev", "ui"]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pre-commit", specifier = ">=4.6.2" }]
 
 [[package]]
 name = "distlib"

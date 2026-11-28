@@ -1,0 +1,23 @@
+# For repositories that hold a define/ tree. Needs `define` on PATH (a release binary,
+# or `pip install ./defineyaml` from a clone) - the repo root is a uv workspace, not an
+# installable package, so pre-commit cannot pip-install it. In that repo's .pre-commit-config.yaml:
+#
+#   - repo: https://github.com/gxpware/defineyaml
+#     rev: <tag>
+#     hooks:
+#       - id: define-fmt
+#         args: [--source, define]   # only needed if the tree isn't at ./define
+- id: define-fmt
+  name: define fmt
+  description: Canonical formatting for a define.xml YAML tree (key order, indent, quoting)
+  entry: define fmt
+  language: system
+  files: \.ya?ml$
+  pass_filenames: false
+- id: define-fmt-check
+  name: define fmt --check
+  description: Fail if the define/ YAML tree isn't canonically formatted (CI-friendly, writes nothing)
+  entry: define fmt --check
+  language: system
+  files: \.ya?ml$
+  pass_filenames: false

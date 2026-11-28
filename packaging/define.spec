@@ -7,9 +7,9 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 a = Analysis(
     ["define_entry.py"],  # resolved relative to this spec file (packaging/)
     binaries=[],
-    # webui/static/*.{html,js,css} and stylesheets/define2-1.xsl - loaded at runtime
-    # via Path(__file__).parent, so they must land in the mirrored defineyaml/ layout.
-    datas=collect_data_files("defineyaml"),
+    # defineyaml_ui/static/*.{html,js,css} and defineyaml/stylesheets/*.xsl - loaded at runtime
+    # via Path(__file__).parent, so they must land in the mirrored package layouts.
+    datas=collect_data_files("defineyaml") + collect_data_files("defineyaml_ui"),
     # uvicorn imports its protocol/loop backends lazily by string.
     hiddenimports=collect_submodules("uvicorn"),
     excludes=["pytest", "PyInstaller"],
