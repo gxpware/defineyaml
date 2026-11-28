@@ -45,7 +45,14 @@ standard's Name and Publishing Set, a dataset's Class, a subclass. A value alrea
 in a file that isn't allowed still shows, outlined red. Datasets edit subclasses,
 aliases, *Non-standard* and *Has no data*; variables (and value-list items) edit
 *Non-standard* and *No data*; codelists and individual terms edit aliases (the
-NCI C-code stays in NCI Code). Every object has an **Advanced - OID override**
+NCI C-code stays in NCI Code) and a term's Description. A variable can have
+more than one origin ("+ Add another origin" in the origin dialog - rare, for
+values that come from different sources); the dialog shows the Predecessor or
+Description field to match the origin type, and flags a Collected origin from
+the Investigator or Subject that cites no CRF page. The study editor sets the
+document's Context (Submission / Other) and an optional comment on the define as
+a whole; a dataset can set its SAS Dataset Name when that differs from its Name.
+Document fields suggest the documents in Documents. Every object has an **Advanced - OID override**
 section, blank by default (the OID is derived). Standard references on datasets
 and codelists suggest the standards defined in Standards; Comment fields
 double-click to search or create. An analysis result with no analysis dataset is

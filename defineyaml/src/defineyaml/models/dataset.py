@@ -99,12 +99,22 @@ class Variable(DefineBaseModel):
     is_non_standard: bool = False
     # -> ItemRef/@def:HasNoData; the variable is legitimately submitted with zero records.
     has_no_data: bool = False
-    origin: Origin | None = None
+    # -> def:Origin*; maxOccurs="unbounded" in the XSD. One origin (the common case) stays
+    # a plain mapping - every existing tree keeps validating - and a variable with more
+    # than one (e.g. Collected for some records, Derived for others) takes a list.
+    origin: Origin | list[Origin] | None = None
     # -> ItemDef/@SASFieldName; defaults to name: - real ≤8-char physical SAS column,
     # which a value-level ItemDef's longer, descriptive Name can differ from (e.g.
     # Name="VSORRESU1", SASFieldName="HEIGHTOM").
     sas_field_name: str | None = None
     oid: str | None = None
+
+    def origins(self) -> list[Origin]:
+        """Every def:Origin of this variable, in document order, whichever shape
+        origin: was written in."""
+        if self.origin is None:
+            return []
+        return self.origin if isinstance(self.origin, list) else [self.origin]
 
 
 class Dataset(DefineBaseModel):
@@ -121,6 +131,9 @@ class Dataset(DefineBaseModel):
     purpose: Literal["Analysis", "Tabulation"] = "Analysis"
     repeating: bool = False
     is_reference_data: bool = False
+    # -> ItemGroupDef/@SASDatasetName; defaults to name:. Differs only when the
+    # transport file's dataset name isn't the ItemGroupDef Name (like sas_field_name:).
+    sas_dataset_name: str | None = None
     domain: str | None = (
         None  # -> ItemGroupDef/@Domain; the 2-char SDTM domain code (SDTM only)
     )

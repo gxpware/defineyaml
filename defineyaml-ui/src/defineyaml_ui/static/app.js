@@ -360,7 +360,7 @@ function documentRefFields(parent, key, opts = {}) {
   const { obj, commit } = lazyObject(parent, key);
   const box = el("div", {}, [
     el("div", { class: "two-col" }, [
-      refField(opts.label || "Document", obj.ref, (v) => (obj.ref = v), { hint: opts.hint || "A document from documents.yaml, by name.", validate: opts.validate }),
+      refField(opts.label || "Document", obj.ref, (v) => (obj.ref = v), { hint: opts.hint || "A document from documents.yaml, by name.", validate: opts.validate, suggestions: documentNames() }),
       pagesField(obj, "pages"),
     ]),
     textField("Page-link title", obj.title, (v) => (obj.title = v), { hint: "Optional label for the page link (def:PDFPageRef/@Title)." }),
@@ -574,6 +574,20 @@ function standardNames(type) {
   const counts = {};
   for (const st of standardsCache) counts[st.name] = (counts[st.name] || 0) + 1;
   return standardsCache.filter((st) => (!type || st.type === type) && st.name && counts[st.name] === 1).map((st) => st.name);
+}
+
+// documents.yaml's document names, for suggestions on every document reference.
+let documentsCache = [];
+async function refreshDocumentsCache() {
+  try {
+    const { data } = await API.get("documents", "documents");
+    documentsCache = ((data && data.documents) || []).map((d) => d.name).filter(Boolean);
+  } catch {
+    documentsCache = [];
+  }
+}
+function documentNames() {
+  return documentsCache;
 }
 
 function pruneNulls(value) {
@@ -794,7 +808,7 @@ function pagesField(item, key, ctx = {}) {
 // the optional def:PDFPageRef child.
 function documentRefListEditor(viewKey, list) {
   return toggleableListEditor(viewKey, list, [
-    { key: "ref", label: "Document", kind: "ref", hint: "A document from documents.yaml, by name." },
+    { key: "ref", label: "Document", kind: "ref", hint: "A document from documents.yaml, by name.", suggest: () => documentNames() },
     { key: "pages", label: "Pages", kind: "custom", render: (item, ctx) => pagesField(item, "pages", ctx) },
     { key: "title", label: "Page-link title", kind: "text", hint: "def:PDFPageRef/@Title - an optional, more descriptive label for the page link." },
   ], {
@@ -1329,17 +1343,50 @@ function openStandardVariableOverlay(sources) {
   });
 }
 
-// The Origin form's fields, no wrapper - shared by the overlay the variables/value-list
-// editors open (openOriginOverlay).
-function originFields(item) {
+// A variable's def:Origin list, whichever shape `origin:` has (one mapping, or a list
+// when there's more than one - core models/dataset.py), and the inverse: write back the
+// shape the model expects (deleted / a mapping / a list).
+function originList(item) {
+  if (!item.origin) return [];
+  return Array.isArray(item.origin) ? item.origin : [item.origin];
+}
+function setOrigins(item, list) {
+  if (!list.length) delete item.origin;
+  else item.origin = list.length === 1 ? list[0] : list;
+}
+
+// One origin's fields. The model keeps a Predecessor's DATASET.VARIABLE in `source:` and
+// every other type's text in `description:` (exactly one, by type), so one text field
+// shows, labelled for the type, and changing the type moves the text across.
+function originFields(o) {
   const box = el("div", {});
-  box.appendChild(selectField("Origin Type", item.origin.type, ORIGIN_TYPES, (v) => (item.origin.type = v), { required: true }));
-  box.appendChild(textField("Predecessor Text (source:)", item.origin.source, (v) => (item.origin.source = v), { hint: "Predecessor origin only, e.g. DM.STUDYID." }));
-  box.appendChild(textField("Description", item.origin.description, (v) => (item.origin.description = v), { hint: "Any non-Predecessor origin - free text, e.g. “EDC System”." }));
-  box.appendChild(selectField("Data Source (Investigator/Sponsor/Subject/Vendor)", item.origin.data_source, ORIGIN_SOURCES, (v) => (item.origin.data_source = v)));
-  box.appendChild(refField("Origin Document", item.origin.document, (v) => (item.origin.document = v), { hint: "A CRF page reference is required for a Collected origin whose Source is Investigator or Subject." }));
-  box.appendChild(pagesField(item.origin, "pages"));
-  box.appendChild(textField("Page-link title", item.origin.pages_title, (v) => (item.origin.pages_title = v), { hint: "def:PDFPageRef/@Title - optional descriptive label." }));
+  const textBox = el("div", {});
+  const renderText = () => {
+    clear(textBox);
+    if (o.type === "Predecessor") {
+      textBox.appendChild(textField("Predecessor", o.source, (v) => (o.source = v), { hint: "The dataset.variable it's copied from, e.g. DM.STUDYID." }));
+    } else {
+      textBox.appendChild(textField("Description", o.description, (v) => (o.description = v), { hint: "Optional clarification, e.g. “EDC System” or “From central lab”." }));
+    }
+  };
+  box.appendChild(selectField("Origin Type", o.type, ORIGIN_TYPES, (v) => {
+    const text = o.type === "Predecessor" ? o.source : o.description;
+    delete o.source; delete o.description;
+    o.type = v;
+    if (text) o[v === "Predecessor" ? "source" : "description"] = text;
+    renderText();
+  }, { required: true }));
+  renderText();
+  box.appendChild(textBox);
+  const pageRule = () =>
+    o.type === "Collected" && ["Investigator", "Subject"].includes(o.data_source) && !o.document
+      ? { warn: true, msg: "A Collected origin from the Investigator or Subject should cite its CRF page" }
+      : null;
+  box.appendChild(selectField("Source", o.data_source, ORIGIN_SOURCES, (v) => (o.data_source = v), { hint: "Who provided the value (def:Origin/@Source)." }));
+  const doc = refField("Document", o.document, (v) => (o.document = v), { hint: "e.g. the annotated CRF, from documents.yaml.", suggestions: documentNames(), validate: pageRule });
+  revalidateOnEdit(box, doc);
+  box.appendChild(el("div", { class: "two-col" }, [doc, pagesField(o, "pages")]));
+  box.appendChild(textField("Page-link title", o.pages_title, (v) => (o.pages_title = v), { hint: "Optional label for the page link (def:PDFPageRef/@Title)." }));
   return box;
 }
 
@@ -1364,7 +1411,8 @@ function originField(item, ctx = {}) {
   function render() {
     clear(box);
     if (!ctx.cell) box.appendChild(el("label", {}, "Origin"));
-    if (!item.origin) {
+    const list = originList(item);
+    if (!list.length) {
       box.appendChild(el("button", {
         class: "origin-chip empty", type: "button",
         onclick: () => { item.origin = { type: "Derived" }; notifyDirty(); openOriginOverlay(item, render); },
@@ -1374,22 +1422,35 @@ function originField(item, ctx = {}) {
     box.appendChild(el("button", {
       class: "origin-chip", type: "button", title: "Edit origin",
       onclick: () => openOriginOverlay(item, render),
-    }, originSummary(item.origin)));
+    }, list.map(originSummary).join("  +  ")));
   }
   render();
   return box;
 }
 
+// Every origin of one variable. Define-XML allows several (def:Origin is unbounded) -
+// e.g. collected for some records and derived for others - though one is the norm.
 function openOriginOverlay(item, refresh) {
+  const list = [...originList(item)];
+  const commit = () => { setOrigins(item, list); notifyDirty(); };
   openModal(
     `Origin - ${item.name || "variable"}`,
     (close) => {
       const body = el("div", {});
-      if (item.origin) body.appendChild(originFields(item));
-      body.appendChild(el("div", { style: "display:flex;gap:8px;margin-top:14px;" }, [
-        el("button", { class: "primary", type: "button", onclick: close }, "Done"),
-        el("button", { class: "row-remove", type: "button", onclick: () => { item.origin = null; notifyDirty(); close(); } }, "✕ remove origin"),
-      ]));
+      const render = () => {
+        clear(body);
+        list.forEach((o, i) => {
+          const parts = [originFields(o), el("button", { class: "row-remove", type: "button", onclick: () => { list.splice(i, 1); commit(); render(); } }, list.length > 1 ? "✕ remove this origin" : "✕ remove origin")];
+          body.appendChild(list.length > 1 ? el("fieldset", {}, [el("legend", {}, `Origin ${i + 1}`), ...parts]) : el("div", {}, parts));
+        });
+        body.appendChild(el("div", { style: "display:flex;gap:8px;margin-top:14px;" }, [
+          el("button", { class: "primary", type: "button", onclick: close }, "Done"),
+          el("button", { class: "secondary", type: "button", title: "Rare: use when different records have different origins", onclick: () => { list.push({ type: "Derived" }); commit(); render(); } }, list.length ? "+ Add another origin" : "+ Add origin"),
+        ]));
+      };
+      render();
+      body.addEventListener("input", commit);
+      body.addEventListener("change", commit);
       return body;
     },
     refresh
@@ -1661,6 +1722,7 @@ async function renderCodelistTerms(host, working, opts = {}) {
     { key: "rank", label: "Rank", kind: "number", hint: "Optional ranking key - not display order. All terms or none; distinct.", validate: rankValidate },
     { key: "nci_code", label: "NCI Code", kind: "text", disabled: hasCt ? (item) => !!item.code && !inCt(item.code) : undefined },
     { key: "extended", label: "Extended (this term is beyond the standard)", kind: "checkbox" },
+    { key: "description", label: "Description", kind: "text", hint: "Optional longer explanation of the term (beyond its Decode)." },
     { key: "aliases", label: "Aliases", kind: "custom", render: (item, ctx) => aliasesField(item, ctx, { noNci: true, hint: "Sponsor aliases for this term. Its NCI C-code goes in NCI Code, not here." }) }
   );
 
@@ -1894,6 +1956,9 @@ const EDITORS = {
       textField("Source System", working.odm.source_system, (v) => (working.odm.source_system = v)),
       textField("Source System Version", working.odm.source_system_version, (v) => (working.odm.source_system_version = v)),
       textField("Stylesheet href", working.odm.stylesheet, (v) => (working.odm.stylesheet = v), { hint: "Path to define2-1.xsl, e.g. ../stylesheets/define2-1.xsl. Leave blank to omit." }),
+      selectField("Context", working.odm.context || "Submission", ["Submission", "Other"], (v) => {
+        if (v === "Submission") delete working.odm.context; else working.odm.context = v;
+      }, { required: true, hint: "def:Context - Submission for a regulatory submission, Other for any other use." }),
     ]));
     wrap.appendChild(el("fieldset", {}, [
       el("legend", {}, "Study"),
@@ -1908,6 +1973,7 @@ const EDITORS = {
       textField("Name", working.metadata_version.name, (v) => (working.metadata_version.name = v)),
       textField("Description", working.metadata_version.description, (v) => (working.metadata_version.description = v)),
       textField("Define Version", working.metadata_version.define_version, (v) => (working.metadata_version.define_version = v)),
+      refField("Comment", working.metadata_version.comment, (v) => (working.metadata_version.comment = v), { hint: "Optional comment on the define as a whole (def:CommentOID). Double-click to search or create.", onPicker: openCommentPicker }),
     ]));
     wrap.appendChild(stringListField("Expression Contexts", working.expression_contexts, (v) => (working.expression_contexts = v), 'Permitted FormalExpression/ProgrammingCode Context values, e.g. "SAS 9.4, R 4.4".'));
     return wrap;
@@ -2014,6 +2080,10 @@ const EDITORS = {
     meta.appendChild(el("div", { class: "two-col" }, [
       selectField("Purpose", working.purpose, ["Analysis", "Tabulation"], (v) => (working.purpose = v)),
       textField("Domain (SDTM)", working.domain, (v) => (working.domain = v)),
+    ]));
+    meta.appendChild(el("div", { class: "two-col" }, [
+      textField("SAS Dataset Name", working.sas_dataset_name, (v) => (working.sas_dataset_name = v), { hint: "Defaults to Name. Set only when the transport file's dataset name differs.", placeholder: working.name || "" }),
+      el("div", {}),
     ]));
     meta.appendChild(el("div", { class: "two-col" }, [
       checkboxField("Repeating", working.repeating, (v) => (working.repeating = v)),
@@ -2851,6 +2921,7 @@ function renderEditor() {
       await API.save(kind, key, payload);
       showStatus(true, "Saved.");
       if (kind === "standards") refreshStandardsCache();
+      if (kind === "documents") refreshDocumentsCache();
       state.isNew = false;
       state.dirty = false;
       updateDirtyIndicator();
@@ -3720,7 +3791,7 @@ async function boot() {
   } catch {
     /* older server - enum selects fall back to showing the current value only */
   }
-  await refreshStandardsCache();
+  await Promise.all([refreshStandardsCache(), refreshDocumentsCache()]);
   renderSidebarActions();
   state.kinds = await API.kinds();
   for (const meta of state.kinds) {

@@ -191,8 +191,8 @@ def _item_def(
         cl_ref.set(
             "CodeListOID", resolve_ref(table, "codelist", var.codelist, context=context)
         )
-    if var.origin is not None:
-        _origin(el, var.origin, table, context=context)
+    for origin in var.origins():
+        _origin(el, origin, table, context=context)
     if var.valuelist is not None:
         vl_ref = etree.SubElement(el, _d("ValueListRef"))
         vl_ref.set(
@@ -286,6 +286,8 @@ def _codelist(parent: etree._Element, name: str, cl, table: SymbolTable) -> None
                 alias = etree.SubElement(item_el, _o("Alias"))
                 alias.set("Context", term_alias.context)
                 alias.set("Name", term_alias.name)
+            if term.description:  # after Alias*, per CodeListItemElementExtension
+                _text_el(item_el, "Description", term.description)
         if cl.nci_code:
             alias = etree.SubElement(el, _o("Alias"))
             alias.set("Context", "nci:ExtCodeID")
@@ -363,7 +365,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
         root.set("SourceSystem", odm_header.source_system)
     if odm_header.source_system_version:
         root.set("SourceSystemVersion", odm_header.source_system_version)
-    root.set(_d("Context"), "Submission")
+    root.set(_d("Context"), odm_header.context)
 
     study_el = etree.SubElement(root, _o("Study"))
     study_el.set("OID", tree.study.study.oid)
@@ -380,6 +382,16 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
     if tree.study.metadata_version.description:
         mdv.set("Description", tree.study.metadata_version.description)
     mdv.set(_d("DefineVersion"), tree.study.metadata_version.define_version)
+    if tree.study.metadata_version.comment is not None:
+        mdv.set(
+            _d("CommentOID"),
+            resolve_ref(
+                table,
+                "comment",
+                tree.study.metadata_version.comment,
+                context="study.yaml metadata_version",
+            ),
+        )
 
     if tree.standards.standards:
         standards_el = etree.SubElement(mdv, _d("Standards"))
@@ -487,7 +499,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
         el = etree.SubElement(mdv, _o("ItemGroupDef"))
         el.set("OID", ig_oid)
         el.set("Name", ds.name)
-        el.set("SASDatasetName", ds.name)
+        el.set("SASDatasetName", ds.sas_dataset_name or ds.name)
         el.set("Repeating", _yn(ds.repeating))
         el.set("IsReferenceData", _yn(ds.is_reference_data))
         if ds.domain is not None:

@@ -20,6 +20,9 @@ class OdmHeader(DefineBaseModel):
     # browser render the define.xml directly - not part of the ODM/def content model at all,
     # so it's optional and has no bearing on validation.
     stylesheet: str | None = None
+    # -> ODM/@def:Context (ODMContext, closed): what the document is for. Required in the
+    # XSD; almost always "Submission".
+    context: Literal["Submission", "Other"] = "Submission"
 
 
 class Study(DefineBaseModel):
@@ -34,6 +37,7 @@ class MetaDataVersion(DefineBaseModel):
     name: str
     description: str | None = None
     define_version: str = "2.1.0"
+    comment: Ref | None = None  # -> MetaDataVersion/@def:CommentOID
 
 
 class StudyFile(DefineBaseModel):

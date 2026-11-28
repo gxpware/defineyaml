@@ -509,6 +509,8 @@ The four schema questions this section used to carry open are settled against th
 vendored XSD by `tests/test_schema_questions.py` - recorded as standard facts in
 [`../define-xml/DEFINEXML.md`](../define-xml/DEFINEXML.md) §2.
 
+**Schema-allowed content neither fixture uses** (found by walking `define-extension.xsd`'s redefines against `xml_emit.py`, not by the round-trip gate, which can only catch what the two examples contain): several `def:Origin` per `ItemDef` (imported as the first only, with a report), and four that were dropped **silently** - `ODM/@def:Context` (hard-coded `Submission`), `MetaDataVersion/@def:CommentOID`, `ItemGroupDef/@SASDatasetName` (all three on the importer's known-attributes list but never read - the same quiet-gap shape as `IsNonStandard` above) and `CodeListItem`/`EnumeratedItem/Description`. All five modelled ([XMLYAML.md](XMLYAML.md)); `test_schema_gap_fields.py` builds each, validates against the XSD, and imports it back. `origin:` takes one mapping *or* a list rather than becoming a list outright: §7.5's "always a list" argues for one shape, but switching would invalidate every existing tree for a case that is rare in practice, so the scalar stays canonical and `Variable.origins()` gives consumers one shape.
+
 ### Still open
 
 - `def:IsNonStandard` and `ExternalCodeList/@href` on an *external* codelist aren't modeled - deliberately, per §7.2's narrow `ExternalCodeListDef` (`standard:`/`comment:` are `EnumeratedCodeList`-only for the same reason).

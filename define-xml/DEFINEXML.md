@@ -43,6 +43,7 @@ suite; no XSD ships in the `define` binary.
 | `def:DocumentRef` under `CommentDef` and `MethodDef` is `maxOccurs="unbounded"` | define extension |
 | `def:SubClass/@Name` (`ItemGroupSubClass`) is a closed 2-value restriction: `TIME-TO-EVENT`, `ADVERSE EVENT`; `@ParentClass` is a union of `ItemGroupClass` and `ItemGroupSubClass` | define enumerations |
 | `def:Standard/@Name` (`StandardName`), `@PublishingSet` (`StandardPublishingSet`) and `def:Class/@Name` / `ItemGroupDef/@def:Class` (`ItemGroupClass`) are *closed* enumerations - any other value is schema-invalid. `def:Standard/@Status` (`StandardStatus`) is a union with free text | `define-enumerations.xsd`; `test_closed_define_enumerations_match_the_vendored_xsd` (against `ct.py`) |
+| `ItemDef` takes any number of `def:Origin` (`maxOccurs="unbounded"`); `CodeListItem`/`EnumeratedItem` take `Description*` after `Alias*`; `MetaDataVersion` takes an optional `def:CommentOID`; `ODM/@def:Context` is required, `Submission` \| `Other` (`ODMContext`) | `define-extension.xsd`, `define-ns.xsd`, `define-enumerations.xsd`; `test_schema_gap_fields.py` |
 | `arm:AnalysisDatasets` needs at least one `arm:AnalysisDataset` (`minOccurs="1"`) | `arm-ns.xsd` |
 | `def:StandardOID` is optional on `ItemGroupDef` and `CodeList`; `def:leaf` is optional on `ItemGroupDef` | define extension |
 | `def:WhereClauseDef` has no `Name` attribute - only `@OID` | define extension |

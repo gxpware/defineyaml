@@ -343,7 +343,7 @@ round-trip suite.
 | `ItemGroupDef` `def:Class` / `def:SubClass` | `Dataset.class` / `Dataset.subclasses` | `SubClass.name` is a closed 2-value enum (`TIME-TO-EVENT`, `ADVERSE EVENT`); `parent_class` is free text (union of class + subclass names). |
 | `ItemGroupDef/Alias` | `Dataset.aliases` (`list[{context, name}]`) | e.g. `Context="DomainDescription"` on `SUPPxx`. |
 | `CodeList/@SASFormatName` | `codelist.sas_format_name` | |
-| `def:CommentOID` (on Standard / ItemGroupDef / ItemDef / CodeList / CommentDef) | `comment:` on each | |
+| `def:CommentOID` (on Standard / ItemGroupDef / ItemDef / CodeList / CommentDef / MetaDataVersion) | `comment:` on each | |
 | `def:StandardOID` (on ItemGroupDef / CodeList) | `standard:` - `| None` | Optional in the schema; omit rather than empty. |
 | `ItemRef/@Role` | `Variable.role` | Also on the value-list and `same_as` paths. |
 | `ItemDef/@SignificantDigits` | `Variable.significant_digits` | |
@@ -357,6 +357,11 @@ round-trip suite.
 | `CommentDef/def:DocumentRef` (`maxOccurs="unbounded"`) | `CommentDef.documents` (`list[DocumentRef]`) | |
 | `def:AnnotatedCRF` / `def:SupplementalDoc` | `documents.yaml`'s `annotated_crf:` / `supplemental_docs:` (plain name lists) | No per-ref `def:PDFPageRef` here. |
 | `<?xml-stylesheet …?>` PI | `study.yaml`'s `odm.stylesheet` | Sits outside the ODM content model. |
+| `def:Origin*` (several per `ItemDef`) | `Variable.origin` - one mapping, **or** a list of them | One origin stays a mapping (every existing tree is unchanged, and `define import` writes a mapping when there's one); a list only when there's more than one. Emitted in list order. |
+| `ODM/@def:Context` | `study.yaml`'s `odm.context` (`Submission` \| `Other`, default `Submission`) | Import writes it only when `Other`. |
+| `MetaDataVersion/@def:CommentOID` | `metadata_version.comment` (a comment reference) | |
+| `ItemGroupDef/@SASDatasetName` | `Dataset.sas_dataset_name` | Defaults to `name:`; import writes it only when it differs. |
+| `CodeListItem`/`EnumeratedItem/Description` | `Term.description` | Emitted after the term's `Alias`es (schema order). |
 
 ### External codelists
 

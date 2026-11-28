@@ -324,12 +324,12 @@ def _check_collected_origin_page_ref(
     def origins(model, kind):
         if kind == "datasets":
             for v in model.variables:
-                if v.origin is not None:
-                    yield v.name, v.origin
+                for origin in v.origins():
+                    yield v.name, origin
         elif kind == "valuelists":
             for e in model.entries:
-                if e.item.origin is not None:
-                    yield e.name, e.item.origin
+                for origin in e.item.origins():
+                    yield e.name, origin
 
     for (kind, key), (model, path) in objects.items():
         if kind not in ("datasets", "valuelists"):

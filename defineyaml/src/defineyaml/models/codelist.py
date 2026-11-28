@@ -43,6 +43,9 @@ class Term(DefineBaseModel):
     # EnumeratedItems each carry a single Context="Sponsor" alias (an internal test-code
     # cross-reference).
     aliases: list[Alias] = Field(default_factory=list)
+    # -> CodeListItem|EnumeratedItem/Description (Define-XML 2.1 extension): a longer
+    # explanation of the term than its Decode, e.g. what a sponsor-extended value means.
+    description: str | None = None
 
     @model_validator(mode="after")
     def _check_aliases(self) -> Term:

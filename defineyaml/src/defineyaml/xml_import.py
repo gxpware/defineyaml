@@ -191,6 +191,13 @@ def import_define_xml(
                 else {}
             ),
             **({"stylesheet": stylesheet_href} if stylesheet_href else {}),
+            # def:Context is required; "Submission" is the model default, so only
+            # the other value ("Other") is written.
+            **(
+                {"context": root.get(_d("Context"))}
+                if root.get(_d("Context")) not in (None, "Submission")
+                else {}
+            ),
         },
         "study": {"oid": study_el.get("OID"), "protocol_name": ""},
         "metadata_version": {
@@ -292,6 +299,10 @@ def import_define_xml(
         comments_data[key] = entry
         index.add(oid_value, "comment", key)
         _check_unknown(com_el, {"OID"}, {_o("Description"), _d("DocumentRef")}, xpath)
+    if mdv_el.get(_d("CommentOID")):
+        study_data["metadata_version"]["comment"] = index.ref_or_oid(
+            mdv_el.get(_d("CommentOID"))
+        )
 
     # def:Standards
     standards_data: list[dict] = []
@@ -450,6 +461,9 @@ def import_define_xml(
                         )
                 if sponsor_aliases:
                     term["aliases"] = sponsor_aliases
+                term_desc = ctx.text_of(item_el, _o("Description"), xpath=xpath)
+                if term_desc:
+                    term["description"] = term_desc
                 if item_el.get(_d("ExtendedValue")) == "Yes":
                     term["extended"] = True
                 rank_raw = item_el.get("Rank")
@@ -464,7 +478,9 @@ def import_define_xml(
                 terms.append(term)
                 known_attrs = {"CodedValue", "OrderNumber", "Rank", _d("ExtendedValue")}
                 known_children = (
-                    {_o("Alias")} if is_enumerated else {_o("Decode"), _o("Alias")}
+                    {_o("Alias"), _o("Description")}
+                    if is_enumerated
+                    else {_o("Decode"), _o("Alias"), _o("Description")}
                 )
                 item_xpath = (
                     xpath
@@ -592,6 +608,8 @@ def import_define_xml(
         }
         if ig_el.get("Domain"):
             entry["domain"] = ig_el.get("Domain")
+        if ig_el.get("SASDatasetName") not in (None, name):
+            entry["sas_dataset_name"] = ig_el.get("SASDatasetName")
         if ig_el.get(_d("IsNonStandard")) == "Yes":
             entry["is_non_standard"] = True
         if ig_el.get(_d("HasNoData")) == "Yes":
@@ -1020,12 +1038,14 @@ def _import_variable(
         entry["valuelist"] = index.ref_or_oid(vl_ref_el.get("ValueListOID"))
         _check_unknown(vl_ref_el, {"ValueListOID"}, set(), xpath + "/ValueListRef")
     origin_els = item_el.findall(_d("Origin"))
-    if origin_els:
-        entry["origin"] = _import_origin(
-            origin_els[0], index, ctx, xpath=xpath + "/Origin"
-        )
-        if len(origin_els) > 1:
-            _report("element", xpath, "multiple def:Origin (using the first)")
+    origins = [
+        _import_origin(o, index, ctx, xpath=f"{xpath}/Origin[{n}]")
+        for n, o in enumerate(origin_els, start=1)
+    ]
+    if len(origins) == 1:
+        entry["origin"] = origins[0]
+    elif origins:
+        entry["origin"] = origins
     _check_unknown(
         item_el,
         {
