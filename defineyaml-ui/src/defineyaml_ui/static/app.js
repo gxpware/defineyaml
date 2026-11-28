@@ -129,6 +129,9 @@ const API = {
   get: (kind, key) => apiGet(`/api/kinds/${kind}/items/${encodeKey(key)}`),
   save: (kind, key, data) => apiSend("PUT", `/api/kinds/${kind}/items/${encodeKey(key)}`, data),
   remove: (kind, key) => apiSend("DELETE", `/api/kinds/${kind}/items/${encodeKey(key)}`),
+  rename: (kind, key, body) => apiSend("POST", `/api/kinds/${kind}/items/${encodeKey(key)}/rename`, body),
+  renameVariable: (key, oldName, newName) => apiSend("POST", `/api/kinds/datasets/items/${encodeKey(key)}/rename-variable`, { old: oldName, new: newName }),
+  refs: () => apiGet("/api/refs"),
   getEditorState: () => apiGet("/api/state"),
   putEditorState: (data) => apiSend("PUT", "/api/state", data),
   putDatasetOrder: (order) => apiSend("PUT", "/api/datasets/order", { order }),
@@ -241,6 +244,11 @@ function joinCommentCheck(getConditions) {
 }
 // Re-run `row`'s validation whenever anything inside `scope` changes - including the
 // add/remove/move buttons of a list editor, which mutate the list on click.
+// A comma-separated list field's value as validators see it: attachValidation passes the
+// input's raw text, a direct call may pass the parsed array.
+function splitList(v) {
+  return Array.isArray(v) ? v : String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
+}
 function revalidateOnEdit(scope, row) {
   for (const ev of ["input", "change", "click"]) scope.addEventListener(ev, () => row.revalidate && row.revalidate());
 }
@@ -252,7 +260,7 @@ function whereConditionsEditor(viewKey, conditions) {
     viewKey,
     conditions,
     [
-      { key: "variable", label: "Variable", kind: "ref", hint: "DATASET.VARIABLE (e.g. ADLB.PARAMCD), or oid:LITERAL." },
+      { key: "variable", label: "Variable", kind: "ref", hint: "DATASET.VARIABLE (e.g. ADLB.PARAMCD), or oid:LITERAL.", suggest: () => itemRefList(), validate: itemRefCheck },
       { key: "comparator", label: "Comparator", kind: "select", options: ["EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOTIN"], required: true },
       { key: "values", label: "Values", kind: "stringlist", hint: "More than one value requires IN or NOTIN." },
     ],
@@ -307,7 +315,7 @@ function whereEditor(item, opts = {}) {
         body.appendChild(note);
       }
     } else if (mode === "named") {
-      body.appendChild(refField("Where clause", item.where, (v) => (item.where = v), { hint: "Name of a where clause under whereclauses/ (e.g. alt-week4), or oid:LITERAL. Its join comment, if needed, goes on that where clause." }));
+      body.appendChild(refField("Where clause", item.where, (v) => (item.where = v), { hint: "Name of a where clause under whereclauses/ (e.g. alt-week4), or oid:LITERAL. Its join comment, if needed, goes on that where clause. Double-click to search or create.", suggestions: (state.itemsByKind.whereclauses || []).map((w) => w.key), onPicker: openWhereClausePicker }));
       if (opts.commentKey && item[opts.commentKey]) {
         body.appendChild(refField("Join comment", item[opts.commentKey], (v) => (item[opts.commentKey] = v), { validate: (v) => (v ? { warn: true, msg: "Not used with a named where clause - clear it, or put it on the where clause itself" } : null) }));
       }
@@ -433,8 +441,15 @@ function armResultDetails(result) {
       "analysis_results.datasets",
       result.datasets,
       [
-        { key: "dataset", label: "Dataset", kind: "ref", hint: "Dataset name, e.g. ADLB.", validate: requiredField("Dataset") },
-        { key: "variables", label: "Variables", kind: "stringlist", hint: "Comma-separated variables of this dataset used in the analysis, e.g. AVAL, CHG." },
+        { key: "dataset", label: "Dataset", kind: "ref", hint: "Dataset name, e.g. ADLB.", validate: requiredField("Dataset"), suggest: () => datasetNameList() },
+        {
+          key: "variables", label: "Variables", kind: "stringlist", hint: "Comma-separated variables of this dataset used in the analysis, e.g. AVAL, CHG.",
+          validate: (v, ds) => {
+            const known = variablesOf(refToText(ds.dataset));
+            const missing = known.length ? splitList(v).filter((n) => !known.includes(n)) : [];
+            return missing.length ? { warn: true, msg: `Not variables of ${refToText(ds.dataset)}: ${missing.join(", ")}` } : null;
+          },
+        },
       ],
       {
         newItem: () => ({ dataset: "", variables: [] }),
@@ -588,6 +603,47 @@ async function refreshDocumentsCache() {
 }
 function documentNames() {
   return documentsCache;
+}
+// Datasets, their variables and value lists (GET /api/refs), for suggestions on the
+// DATASET.VARIABLE-style reference fields. Refreshed at boot, after saving a dataset or
+// value list, and after a rename. Saved files only - like documentsCache.
+let refsCache = { datasets: [], valuelists: [] };
+async function refreshRefsCache() {
+  try {
+    refsCache = await API.refs();
+  } catch {
+    refsCache = { datasets: [], valuelists: [] };
+  }
+}
+function datasetNameList() {
+  return refsCache.datasets.map((d) => d.name);
+}
+function variablesOf(datasetName) {
+  const lc = (datasetName || "").trim().toUpperCase();
+  const ds = refsCache.datasets.find((d) => d.name.toUpperCase() === lc);
+  return ds ? ds.variables : [];
+}
+// DATASET.VARIABLE for every variable, plus DATASET.VARIABLE.ENTRY for every value-level
+// item - what same_as:, parameter: and a where-clause condition's variable: resolve to.
+function itemRefList() {
+  const out = [];
+  for (const d of refsCache.datasets) for (const v of d.variables) out.push(`${d.name}.${v}`);
+  for (const vl of refsCache.valuelists) for (const e of vl.entries) out.push(`${vl.dataset}.${vl.variable}.${e}`);
+  return out;
+}
+// valuelist: on a variable - a bare VARIABLE for the dataset being edited, or
+// DATASET.VARIABLE for any other.
+function valuelistRefList(currentDataset) {
+  const cur = (currentDataset || "").toUpperCase();
+  return refsCache.valuelists.map((vl) => (vl.dataset.toUpperCase() === cur ? vl.variable : `${vl.dataset}.${vl.variable}`));
+}
+// Does a DATASET.VARIABLE[.ENTRY] text name a saved item? null when it does, or when it
+// can't be judged (an oid: literal, nothing loaded yet); an amber warning otherwise -
+// the build is the real gate, this only catches typos early.
+function itemRefCheck(v) {
+  if (v == null || typeof v !== "string" || !v.trim() || !refsCache.datasets.length) return null;
+  const known = new Set(itemRefList().map((s) => s.toUpperCase()));
+  return known.has(v.trim().toUpperCase()) ? null : { warn: true, msg: `${v} isn't a saved variable (DATASET.VARIABLE)` };
 }
 
 function pruneNulls(value) {
@@ -961,6 +1017,7 @@ function cardListEditor(list, fields, opts) {
         toggle,
         el("button", { class: "row-move", type: "button", title: "Move up", disabled: idx === 0 ? "" : null, onclick: () => moveItem(idx, idx - 1) }, "▲"),
         el("button", { class: "row-move", type: "button", title: "Move down", disabled: idx === list.length - 1 ? "" : null, onclick: () => moveItem(idx, idx + 1) }, "▼"),
+        ...(opts.rowActions ? opts.rowActions(item) : []),
         el(
           "button",
           {
@@ -1075,6 +1132,7 @@ function tableListEditor(list, fields, opts) {
     }
     row.appendChild(
       el("td", { class: "row-table-actions" }, [
+        ...(opts.rowActions ? opts.rowActions(item) : []),
         el(
           "button",
           {
@@ -1167,7 +1225,7 @@ function buildFieldFromSpec(spec, item, ctx = {}) {
     case "ref":
       return refField(spec.label, value, onChange, { hint: spec.hint, validate: v, suggestions: spec.suggest ? spec.suggest(item) : undefined, onPicker: spec.picker });
     case "stringlist":
-      return stringListField(spec.label, value, onChange, spec.hint);
+      return attachValidation(stringListField(spec.label, value, onChange, spec.hint), v);
     case "textarea":
       return textareaField(spec.label, value, onChange, { ...spec, validate: v });
     default:
@@ -1283,8 +1341,12 @@ function variableFieldSpecs(hints) {
       hint: "Reference by path under comments/ (e.g. adsl__usubjid), or oid:LITERAL. Double-click to search existing comments or create a new one.",
       picker: (text, setValue) => openCommentPicker(text, setValue),
     },
-    { key: "valuelist", label: "Value List", kind: "ref" },
-    { key: "same_as", label: "Same As (alias target)", kind: "ref" },
+    {
+      key: "valuelist", label: "Value List", kind: "ref",
+      hint: "VARIABLE (a value list for this dataset) or DATASET.VARIABLE, from valuelists/.",
+      suggest: () => valuelistRefList(state.selection && state.selection.kind === "datasets" ? state.working.name : null),
+    },
+    { key: "same_as", label: "Same As (alias target)", kind: "ref", hint: "DATASET.VARIABLE this variable shares its definition with.", suggest: () => itemRefList(), validate: itemRefCheck },
     { key: "origin", label: "Origin", kind: "custom", render: (item, ctx) => originField(item, ctx) },
     { key: "is_non_standard", label: "Non-standard", kind: "yesonly", hint: "def:IsNonStandard - a sponsor-defined variable that isn't part of the standard." },
     { key: "has_no_data", label: "No data", kind: "yesonly", hint: "def:HasNoData - the variable is submitted, but has no values." },
@@ -1746,12 +1808,17 @@ async function renderDatasetVariables(host, working) {
   host.appendChild(note);
   host.appendChild(listBox);
 
+  const savedNames = new Set(state.isNew ? [] : variablesOf(working.name));
   const build = (hints) => {
     clear(listBox);
     listBox.appendChild(
       toggleableListEditor("datasets.variables", working.variables, variableFieldSpecs(hints), {
         newItem: () => ({ name: "", label: "", type: "text", mandatory: false }),
         addLabel: "+ Add variable",
+        // Only a saved variable can be renamed everywhere (references are on disk).
+        rowActions: (item) => (savedNames.has(item.name)
+          ? [el("button", { class: "row-duplicate", type: "button", title: "Rename this variable and every reference to it", onclick: () => renameVariableEverywhere(item) }, "✎")]
+          : []),
       })
     );
   };
@@ -2052,8 +2119,16 @@ const EDITORS = {
       { key: "title", label: "Title", kind: "text" },
       { key: "oid", label: "OID override", kind: "text" },
     ], { newItem: () => ({ name: "", href: "", title: "" }), addLabel: "+ Add document" }));
-    wrap.appendChild(stringListField("Annotated CRF", working.annotated_crf, (v) => (working.annotated_crf = v), "Names of documents above, comma-separated."));
-    wrap.appendChild(stringListField("Supplemental Docs", working.supplemental_docs, (v) => (working.supplemental_docs = v), "Names of documents above, comma-separated."));
+    const docNames = () => new Set(working.documents.map((d) => d.name).filter(Boolean));
+    const docListCheck = (v) => {
+      const missing = splitList(v).filter((n) => !docNames().has(n));
+      return missing.length ? `Not in Documents above: ${missing.join(", ")}` : null;
+    };
+    for (const [label, key] of [["Annotated CRF", "annotated_crf"], ["Supplemental Docs", "supplemental_docs"]]) {
+      const row = attachValidation(stringListField(label, working[key], (v) => (working[key] = v), "Names of documents above, comma-separated."), docListCheck);
+      revalidateOnEdit(wrap, row);
+      wrap.appendChild(row);
+    }
     return wrap;
   },
 
@@ -2097,7 +2172,12 @@ const EDITORS = {
       refField("Standard", working.standard, (v) => (working.standard = v), { hint: "The implementation guide, by its name in Standards.", suggestions: standardNames("IG") }),
       refField("Comment", working.comment, (v) => (working.comment = v), { hint: "Double-click to search existing comments or create a new one.", onPicker: openCommentPicker }),
     ]));
-    meta.appendChild(stringListField("Keys", working.keys, (v) => (working.keys = v), "Comma-separated key variables, in sort order."));
+    const keysRow = attachValidation(stringListField("Keys", working.keys, (v) => (working.keys = v), "Comma-separated key variables, in sort order."), (v) => {
+      const names = new Set((working.variables || []).map((x) => x.name));
+      const missing = splitList(v).filter((k) => !names.has(k));
+      return missing.length ? { warn: true, msg: `Not variables of this dataset: ${missing.join(", ")}` } : null;
+    });
+    meta.appendChild(keysRow);
     const subclasses = optionalList(working, "subclasses");
     const subBox = el("div", {});
     commitOnEdit(subBox, subclasses.commit);
@@ -2337,8 +2417,12 @@ const EDITORS = {
   valuelists(working) {
     const wrap = el("div", {});
     wrap.appendChild(el("div", { class: "two-col" }, [
-      textField("Dataset", working.dataset, (v) => (working.dataset = v)),
-      textField("Variable", working.variable, (v) => (working.variable = v)),
+      textField("Dataset", working.dataset, (v) => (working.dataset = v), { suggestions: datasetNameList(), validate: requiredField("Dataset") }),
+      textField("Variable", working.variable, (v) => (working.variable = v), {
+        suggestions: variablesOf(working.dataset), validate: (v) => requiredField("Variable")(v) ||
+          (v && variablesOf(working.dataset).length && !variablesOf(working.dataset).includes(v) ? { warn: true, msg: `${working.dataset} has no saved variable ${v}` } : null),
+        hint: "The variable whose values this list describes; its valuelist: field must point back here.",
+      }),
     ]));
     if (!working.entries) working.entries = [];
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Entries"));
@@ -2379,7 +2463,7 @@ const EDITORS = {
         [
           { key: "name", label: "Name", kind: "text", validate: requiredField("Name") },
           { key: "description", label: "Description", kind: "textarea", validate: requiredField("Description") },
-          { key: "parameter", label: "Parameter", kind: "ref", hint: "The parameter variable, if any: DATASET.VARIABLE, e.g. ADLB.PARAMCD." },
+          { key: "parameter", label: "Parameter", kind: "ref", hint: "The parameter variable, if any: DATASET.VARIABLE, e.g. ADLB.PARAMCD.", suggest: () => itemRefList(), validate: itemRefCheck },
           { key: "reason", label: "Analysis Reason", kind: "text", suggest: () => ENUMS.analysis_reasons, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Reason") },
           { key: "purpose", label: "Analysis Purpose", kind: "text", suggest: () => ENUMS.analysis_purposes, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Purpose") },
           { key: "oid", label: "OID override", kind: "oid" },
@@ -2850,6 +2934,10 @@ function renderEditor() {
   );
   const rawBtn = el("button", { class: "secondary", type: "button", onclick: () => { state.raw = !state.raw; renderEditor(); } }, state.raw ? "Structured" : "Raw JSON");
   actions.appendChild(rawBtn);
+  if (!SINGLETON_KINDS[kind] && !isNew) {
+    actions.appendChild(el("button", { class: "secondary", type: "button", title: "Rename or move this object, updating every reference to it", onclick: openRenameDialog }, "Rename…"));
+    actions.appendChild(el("button", { class: "secondary", type: "button", title: "Start a new object as a copy of this one", onclick: duplicateObject }, "Duplicate…"));
+  }
   if (!SINGLETON_KINDS[kind]) {
     actions.appendChild(
       el(
@@ -2922,6 +3010,7 @@ function renderEditor() {
       showStatus(true, "Saved.");
       if (kind === "standards") refreshStandardsCache();
       if (kind === "documents") refreshDocumentsCache();
+      if (kind === "datasets" || kind === "valuelists") refreshRefsCache();
       state.isNew = false;
       state.dirty = false;
       updateDirtyIndicator();
@@ -3606,6 +3695,163 @@ function openCommentPicker(currentText, setValue) {
   );
 }
 
+function openWhereClausePicker(currentText, setValue) {
+  openRefPicker(
+    {
+      kind: "whereclauses",
+      title: "Choose where clause",
+      findLabel: "Find or create a where clause",
+      placeholder: "Search where clauses, or type a new path (e.g. alt-week4)…",
+      emptyText: "This tree has no named where clauses yet.",
+      refValue: (w) => w.key,
+      matchText: (w) => `${w.key} ${w.label || ""}`,
+      createLabel: (raw) => `＋ Add "${raw}" as a new where clause`,
+      createConfirm: "isn't an existing where clause. Add it now?",
+      onCreate: (raw) => startNewBlankRef("whereclauses", raw),
+    },
+    currentText,
+    setValue
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Rename / duplicate
+// ---------------------------------------------------------------------------
+
+// Pending edits go to disk first: a rename works on the saved files (server-side
+// rename.py rewrites every reference across the tree), so an unsaved edit would be lost
+// when the object reloads. Returns false when the save didn't go through.
+async function saveBeforeTreeOperation() {
+  if (!state.dirty) return true;
+  if (!currentSave) return false;
+  await currentSave();
+  if (state.dirty) {
+    showStatus(false, "Save failed - fix the errors before renaming.");
+    return false;
+  }
+  return true;
+}
+
+async function reloadAfterTreeOperation(kind, key) {
+  for (const meta of state.kinds) await loadKindItems(meta.kind);
+  await Promise.all([refreshRefsCache(), refreshDocumentsCache()]);
+  await selectItem(kind, key);
+}
+
+function describeUpdated(updated) {
+  const others = (updated || []).filter((u) => !(u.kind === state.selection.kind && u.key === state.selection.key));
+  const n = others.reduce((a, u) => a + u.count, 0);
+  return n ? ` - ${n} reference(s) updated in ${others.length} other file(s)` : " - nothing else referenced it";
+}
+
+// The object's identity is its name: (datasets, codelists) or its file path (methods,
+// comments, where clauses - references use the path; analysis results and value lists
+// aren't referenced by path, so for them it's just the file name). Either way every
+// reference to it is rewritten so the tree still builds.
+function openRenameDialog() {
+  const { kind, key } = state.selection;
+  const byName = kind === "datasets" || kind === "codelists";
+  const oldName = state.working.name || "";
+  // The file name follows the name when it was derived from it (adsl.yaml for ADSL).
+  const follows = byName && [oldName, oldName.toLowerCase()].includes(key);
+  const nUsers = state.usages ? state.usages.used_by.length : 0;
+  openModal(`Rename ${key}`, (close) => {
+    const nameInput = el("input", { type: "text" });
+    nameInput.value = oldName;
+    const keyInput = el("input", { type: "text" });
+    keyInput.value = key;
+    if (follows) nameInput.addEventListener("input", () => (keyInput.value = key === oldName ? nameInput.value.trim() : nameInput.value.trim().toLowerCase()));
+    const err = el("div", { class: "error-list", hidden: true });
+    const go = el("button", { class: "primary", type: "button" }, "Rename");
+    go.onclick = async () => {
+      if (!(await saveBeforeTreeOperation())) return;
+      const body = { new_key: keyInput.value.trim() };
+      if (byName) body.new_name = nameInput.value.trim();
+      go.disabled = true;
+      try {
+        const r = await API.rename(kind, key, body);
+        close();
+        await reloadAfterTreeOperation(kind, r.key);
+        showStatus(true, `Renamed${describeUpdated(r.updated)}.`);
+      } catch (e) {
+        go.disabled = false;
+        err.hidden = false;
+        err.textContent = describeError(e);
+      }
+    };
+    const pathHint = {
+      methods: "References (method:) use this path, e.g. adsl/trtsdt.",
+      comments: "References (comment:, join_comment:) use this path, e.g. adsl__usubjid.",
+      whereclauses: "References (where:) use this path, e.g. alt-week4.",
+    }[kind] || "\"/\" makes a subdirectory.";
+    return el("div", {}, [
+      el("div", { class: "field-hint", style: "margin-bottom:10px;" },
+        nUsers ? `${nUsers} object(s) reference this - their references are updated to match.` : "Nothing references this yet."),
+      byName ? fieldRow("Name", nameInput, kind === "datasets" ? "The dataset name - DATASET.VARIABLE references, value lists, analysis results and dataset_order follow it. Its OIDs change with it." : "The codelist name - every codelist: reference follows it. Its OID changes with it.") : null,
+      fieldRow("File", keyInput, `${kind}/<file>.yaml. ${pathHint}`),
+      err,
+      el("div", { style: "display:flex;gap:8px;margin-top:12px;" }, [go, el("button", { class: "secondary", type: "button", onclick: close }, "Cancel")]),
+    ]);
+  });
+}
+
+// Every oid: override in a copied object would collide with the original's, so they're
+// dropped. A {oid: ...} *reference* (a mapping holding only oid:) points elsewhere and stays.
+function stripOidOverrides(value) {
+  if (Array.isArray(value)) return value.map(stripOidOverrides);
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value);
+    if (keys.length === 1 && keys[0] === "oid") return value;
+    const out = {};
+    for (const [k, v] of Object.entries(value)) if (k !== "oid") out[k] = stripOidOverrides(v);
+    return out;
+  }
+  return value;
+}
+
+// A new, unsaved object pre-filled from the open one. Datasets and codelists need a new
+// name (references resolve by it); a value list needs a different dataset/variable.
+function duplicateObject() {
+  const { kind, key } = state.selection;
+  const copy = stripOidOverrides(JSON.parse(JSON.stringify(state.working)));
+  const existing = (state.itemsByKind[kind] || []).map((i) => i.key);
+  if (kind === "datasets" || kind === "codelists") {
+    const taken = (state.itemsByKind[kind] || []).map((i) => i.name).filter(Boolean);
+    const name = promptUniqueValue(`Name for the copy of ${copy.name}:`, `${copy.name}2`, taken);
+    if (name == null) return;
+    copy.name = name;
+  }
+  if (kind === "valuelists") {
+    const variable = prompt(`The copy describes which variable of ${copy.dataset}?`, copy.variable);
+    if (!variable) return;
+    copy.variable = variable;
+  }
+  const suggested = kind === "datasets" || kind === "codelists" ? copy.name.toLowerCase() : `${key}-copy`;
+  const newKey = promptUniqueValue("File name for the copy (no .yaml):", suggested, existing);
+  if (newKey == null) return;
+  if (state.dirty && !confirm("You have unsaved changes to this object that will be lost. Continue?")) return;
+  newBlankItem(kind, newKey, copy);
+}
+
+// "Rename everywhere" for one dataset variable: the server renames it and rewrites
+// DATASET.VARIABLE refs, keys:, value lists, ARM variables: and Predecessor origins.
+async function renameVariableEverywhere(item) {
+  if (state.isNew) return showStatus(false, "Save the dataset first.");
+  if (!(await saveBeforeTreeOperation())) return;
+  const oldName = item.name;
+  const taken = (state.working.variables || []).map((v) => v.name).filter((n) => n && n !== oldName);
+  const newName = promptUniqueValue(`Rename ${oldName} - and every reference to ${state.working.name}.${oldName} - to:`, oldName, taken);
+  if (newName == null || newName === oldName) return;
+  const { key } = state.selection;
+  try {
+    const r = await API.renameVariable(key, oldName, newName);
+    await reloadAfterTreeOperation("datasets", key);
+    showStatus(true, `Renamed ${oldName} to ${newName}${describeUpdated(r.updated)}.`);
+  } catch (e) {
+    showStatus(false, describeError(e));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
@@ -3791,7 +4037,7 @@ async function boot() {
   } catch {
     /* older server - enum selects fall back to showing the current value only */
   }
-  await Promise.all([refreshStandardsCache(), refreshDocumentsCache()]);
+  await Promise.all([refreshStandardsCache(), refreshDocumentsCache(), refreshRefsCache()]);
   renderSidebarActions();
   state.kinds = await API.kinds();
   for (const meta of state.kinds) {

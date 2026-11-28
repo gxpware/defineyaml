@@ -342,6 +342,39 @@ def save_object(root: Path, kind: str, key: str, new_data: dict) -> BaseModel:
     return validated
 
 
+def object_path(root: Path, kind: str, key: str) -> Path:
+    """The YAML file one object lives in (it need not exist yet)."""
+    return _path_for(root, KIND_SPECS[kind], key)
+
+
+def move_object(root: Path, kind: str, key: str, new_key: str) -> Path:
+    """Rename one collection object's file to `new_key` (a "/" makes a subdirectory),
+    byte-for-byte - content and comments untouched. Empty directories left behind are
+    removed. Raises NotFoundError if it's missing, FileExistsError if the target exists,
+    ValueError for a singleton or a key that leaves the kind's directory."""
+    spec = KIND_SPECS[kind]
+    if spec.singleton:
+        raise ValueError(f"{kind} is a singleton file and can't be renamed")
+    new_key = new_key.strip().strip("/")
+    if not new_key or ".." in new_key.split("/"):
+        raise ValueError(f"invalid file name {new_key!r}")
+    src, dst = _path_for(root, spec, key), _path_for(root, spec, new_key)
+    if not src.exists():
+        raise NotFoundError(f"{kind}/{key} not found")
+    if dst.exists():
+        raise FileExistsError(f"{kind}/{new_key}.yaml already exists")
+    base = (root / spec.subdir).resolve()
+    if not dst.resolve().is_relative_to(base):
+        raise ValueError(f"invalid file name {new_key!r}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src.rename(dst)
+    parent = src.parent
+    while parent.resolve() != base and not any(parent.iterdir()):
+        parent.rmdir()
+        parent = parent.parent
+    return dst
+
+
 def delete_object(root: Path, kind: str, key: str) -> None:
     spec = KIND_SPECS[kind]
     if spec.singleton:

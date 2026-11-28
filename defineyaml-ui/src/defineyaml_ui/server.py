@@ -23,6 +23,7 @@ from defineyaml.xml_emit import render_xml_bytes
 
 from . import config as editor_config
 from . import copy_variables as copy_variables_module
+from . import rename as rename_module
 from . import standard_scaffold
 from . import state as state_module
 from . import usages as usages_module
@@ -284,6 +285,42 @@ def create_app(source: Path | None) -> FastAPI:
                 status_code=422, detail=_validation_errors(exc)
             ) from exc
         return result
+
+    @app.post("/api/kinds/{kind}/items/{key:path}/rename")
+    def rename_item(kind: str, key: str, body: dict):
+        # Move the file and/or change name:, then rewrite every reference (rename.py).
+        _require_kind(kind)
+        try:
+            return rename_module.rename_object(
+                app.state.root,
+                kind,
+                key,
+                new_key=body.get("new_key"),
+                new_name=body.get("new_name"),
+            )
+        except tree.NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/kinds/datasets/items/{key:path}/rename-variable")
+    def rename_variable(key: str, body: dict):
+        try:
+            return rename_module.rename_variable(
+                app.state.root, key, body.get("old", ""), body.get("new", "")
+            )
+        except tree.NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/refs")
+    def get_refs():
+        # Names the reference fields can point at, for the editor's suggestion lists:
+        # datasets and their variables (DATASET.VARIABLE item refs, ARM variables:),
+        # value-level items (DATASET.VARIABLE.ENTRY) and value lists. Best-effort like
+        # usages.py: a file that won't parse is skipped, not fatal.
+        return _ref_index(app.state.root)
 
     @app.get("/api/state")
     def get_editor_state():
@@ -628,6 +665,40 @@ def create_app(source: Path | None) -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     return app
+
+
+def _ref_index(root: Path) -> dict:
+    datasets, valuelists = [], []
+    for kind, out in (("datasets", datasets), ("valuelists", valuelists)):
+        for item in tree.list_items(root, kind):
+            try:
+                data = tree.read_object(root, kind, item["key"])
+            except (*LOAD_ERRORS, tree.NotFoundError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            if kind == "datasets" and data.get("name"):
+                variables = [
+                    v["name"]
+                    for v in data.get("variables") or []
+                    if isinstance(v, dict) and v.get("name")
+                ]
+                out.append({"name": data["name"], "variables": variables})
+            elif kind == "valuelists" and data.get("dataset") and data.get("variable"):
+                entries = [
+                    e["name"]
+                    for e in data.get("entries") or []
+                    if isinstance(e, dict) and e.get("name")
+                ]
+                out.append(
+                    {
+                        "key": item["key"],
+                        "dataset": data["dataset"],
+                        "variable": data["variable"],
+                        "entries": entries,
+                    }
+                )
+    return {"datasets": datasets, "valuelists": valuelists}
 
 
 def _require_kind(kind: str) -> None:

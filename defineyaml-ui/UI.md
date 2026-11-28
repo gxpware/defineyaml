@@ -59,6 +59,26 @@ double-click to search or create. An analysis result with no analysis dataset is
 flagged - define.xml requires one. Clearing a field removes its line from the
 YAML, and an optional list left empty isn't written.
 
+**Rename and duplicate.** Every object (except the study, standards and documents
+files) has **Rename…** and **Duplicate…** in its header. Rename changes a dataset's
+or codelist's Name, and/or any object's file name (a `/` makes a subdirectory), then
+updates every reference to it across the tree so it still builds. Methods, comments
+and where clauses are referenced by their file path, so renaming the file is how you
+rename them. In a dataset's variables list, the **✎** on a saved variable renames it
+and updates `DATASET.VARIABLE` references, `keys:`, value lists, analysis-result
+variables and Predecessor origins. Pending edits are saved first. A rename refuses a
+name or file that's already taken. `{oid: ...}` references aren't touched. Duplicate
+opens an unsaved copy under a new file name (and a new Name, where the name is the
+identity), with `oid:` overrides dropped so the copy can't collide with the original.
+
+**Reference suggestions.** Fields that point at a dataset variable (Same As,
+Parameter, a condition's Variable) suggest every saved `DATASET.VARIABLE`
+(`DATASET.VARIABLE.ENTRY` for value-level items) and flag, in amber, a name that
+doesn't exist. Value List, an analysis dataset and the value-list editor's
+Dataset/Variable suggest what exists. A named where clause double-clicks to search or
+create, like Comment. Keys, an analysis dataset's Variables and the Annotated CRF /
+Supplemental Docs lists flag names that aren't variables or documents.
+
 **Where clauses.** A value-list entry's *Applies when* switches between "a named
 where clause matches" (a reference to a file under `whereclauses/`) and "these
 conditions match" (a condition table on the entry itself, saved as an inline
