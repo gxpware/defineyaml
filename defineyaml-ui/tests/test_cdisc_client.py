@@ -15,7 +15,8 @@ from unittest.mock import patch
 import pytest
 
 from defineyaml_ui.cdisc import cache as cache_module
-from defineyaml_ui.cdisc import client, config as config_module
+from defineyaml_ui.cdisc import client
+from defineyaml_ui.cdisc import config as config_module
 
 
 @pytest.fixture(autouse=True)
@@ -120,54 +121,62 @@ def test_check_status_404_gets_a_missing_path_prefix_hint():
 
 
 def test_query_404_gets_a_missing_path_prefix_hint():
-    with patch(
-        "urllib.request.urlopen",
-        side_effect=urllib.error.HTTPError(
-            "url", 404, "Not Found", {}, BytesIO(b"Not Found")
+    with (
+        patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.HTTPError(
+                "url", 404, "Not Found", {}, BytesIO(b"Not Found")
+            ),
         ),
+        pytest.raises(client.CdiscApiError, match="path prefix"),
     ):
-        with pytest.raises(client.CdiscApiError, match="path prefix"):
-            client.query("/mdr/products")
+        client.query("/mdr/products")
 
 
 def test_query_error_carries_upstream_http_status_401():
     # Accessibility probing (the CDISC viewer's "Check access") needs to tell a real
     # 401 (members-only / needs a key this one doesn't have) apart from a 404 (wrong
     # path) apart from anything else - the message alone doesn't disambiguate that.
-    with patch(
-        "urllib.request.urlopen",
-        side_effect=urllib.error.HTTPError(
-            "url",
-            401,
-            "Unauthorized",
-            {},
-            BytesIO(_json_bytes({"message": "Members-only content."})),
+    with (
+        patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.HTTPError(
+                "url",
+                401,
+                "Unauthorized",
+                {},
+                BytesIO(_json_bytes({"message": "Members-only content."})),
+            ),
         ),
+        pytest.raises(client.CdiscApiError) as exc_info,
     ):
-        with pytest.raises(client.CdiscApiError) as exc_info:
-            client.query("/mdr/ct/packages/adamct-2014-09-26")
+        client.query("/mdr/ct/packages/adamct-2014-09-26")
     assert exc_info.value.http_status == 401
     assert "Members-only" in str(exc_info.value)
 
 
 def test_query_error_carries_upstream_http_status_404():
-    with patch(
-        "urllib.request.urlopen",
-        side_effect=urllib.error.HTTPError(
-            "url", 404, "Not Found", {}, BytesIO(b"Not Found")
+    with (
+        patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.HTTPError(
+                "url", 404, "Not Found", {}, BytesIO(b"Not Found")
+            ),
         ),
+        pytest.raises(client.CdiscApiError) as exc_info,
     ):
-        with pytest.raises(client.CdiscApiError) as exc_info:
-            client.query("/mdr/products")
+        client.query("/mdr/products")
     assert exc_info.value.http_status == 404
 
 
 def test_query_connection_failure_has_no_http_status():
-    with patch(
-        "urllib.request.urlopen", side_effect=urllib.error.URLError("unreachable")
+    with (
+        patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("unreachable")
+        ),
+        pytest.raises(client.CdiscApiError) as exc_info,
     ):
-        with pytest.raises(client.CdiscApiError) as exc_info:
-            client.query("/mdr/products")
+        client.query("/mdr/products")
     assert exc_info.value.http_status is None
 
 
@@ -208,22 +217,30 @@ def test_query_force_refresh_bypasses_cache():
 
 
 def test_query_raises_cdisc_api_error_on_non_200():
-    with patch(
-        "urllib.request.urlopen",
-        side_effect=urllib.error.HTTPError(
-            "url", 401, "Unauthorized", {}, BytesIO(_json_bytes({"message": "no key"}))
+    with (
+        patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.HTTPError(
+                "url",
+                401,
+                "Unauthorized",
+                {},
+                BytesIO(_json_bytes({"message": "no key"})),
+            ),
         ),
+        pytest.raises(client.CdiscApiError, match="no key"),
     ):
-        with pytest.raises(client.CdiscApiError, match="no key"):
-            client.query("/mdr/products")
+        client.query("/mdr/products")
 
 
 def test_query_raises_cdisc_api_error_on_connection_failure():
-    with patch(
-        "urllib.request.urlopen", side_effect=urllib.error.URLError("unreachable")
+    with (
+        patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("unreachable")
+        ),
+        pytest.raises(client.CdiscApiError, match="unreachable"),
     ):
-        with pytest.raises(client.CdiscApiError, match="unreachable"):
-            client.query("/mdr/products")
+        client.query("/mdr/products")
 
 
 def test_query_sends_api_key_header_when_configured():

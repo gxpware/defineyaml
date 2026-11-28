@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from defineyaml_ui import state as state_module
 from defineyaml import tree
+from defineyaml_ui import state as state_module
 from defineyaml_ui import usages
 
 FIXTURE_ROOT = (

@@ -36,3 +36,7 @@ uv run pre-commit run --all-files              # ruff + format + whitespace
 Tests compute data paths from the repo root (`Path(__file__).resolve().parents[2]`),
 so they run from any cwd. Test basenames must stay unique across both `tests/` dirs
 (pytest prepend import mode, no `__init__.py`).
+
+Lint uses ruff's full default rule set (root `pyproject.toml`). Catch specific
+exceptions: for "skip one unreadable YAML file" use `defineyaml.io.yaml_io.LOAD_ERRORS`;
+a broad `except Exception` needs a `# noqa: BLE001` and a reason.

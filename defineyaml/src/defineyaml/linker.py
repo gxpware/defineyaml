@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from . import oid as oidmod
-from .io.yaml_io import load
+from .io.yaml_io import LOAD_ERRORS, load
 from .models import (
     CodeList,
     CommentDef,
@@ -63,6 +63,14 @@ def _validate(model_validate, data, path: Path):
         raise LinkError(f"{path}: {exc}") from exc
 
 
+def _load(path: Path):
+    """load(), with an unreadable or malformed file reported as a LinkError naming it."""
+    try:
+        return load(path)
+    except LOAD_ERRORS as exc:
+        raise LinkError(f"{path}: {exc}") from exc
+
+
 def _load_dir(root: Path, subdir: str, parse):
     result: dict[str, tuple[Path, object]] = {}
     directory = root / subdir
@@ -70,7 +78,7 @@ def _load_dir(root: Path, subdir: str, parse):
         return result
     for path in sorted(directory.rglob("*.yaml")):
         rel = path.relative_to(directory).with_suffix("").as_posix()
-        result[rel] = (path, _validate(parse, load(path), path))
+        result[rel] = (path, _validate(parse, _load(path), path))
     return result
 
 
@@ -96,16 +104,16 @@ def _ordered_datasets(
 def load_tree(root: Path) -> LoadedTree:
     """Load every file under `root` into its pydantic model, keyed by relative path."""
     study_path = root / "study.yaml"
-    study = _validate(StudyFile.model_validate, load(study_path), study_path)
+    study = _validate(StudyFile.model_validate, _load(study_path), study_path)
     standards_path = root / "standards.yaml"
     standards = (
-        _validate(StandardsFile.model_validate, load(standards_path), standards_path)
+        _validate(StandardsFile.model_validate, _load(standards_path), standards_path)
         if standards_path.exists()
         else StandardsFile(standards=[])
     )
     documents_path = root / "documents.yaml"
     documents = (
-        _validate(DocumentsFile.model_validate, load(documents_path), documents_path)
+        _validate(DocumentsFile.model_validate, _load(documents_path), documents_path)
         if documents_path.exists()
         else DocumentsFile(documents=[])
     )

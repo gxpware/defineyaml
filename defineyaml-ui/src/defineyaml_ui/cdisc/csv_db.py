@@ -29,6 +29,7 @@ specific CSV won't load, every function here falls back to streaming the CSV via
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import threading
 from pathlib import Path, PurePosixPath
@@ -46,7 +47,7 @@ except ImportError:  # pragma: no cover
 _LOCK = threading.RLock()
 
 # One live connection per database path, reused across calls (see module docstring).
-_CONNECTIONS: dict[str, "duckdb.DuckDBPyConnection"] = {}
+_CONNECTIONS: dict[str, duckdb.DuckDBPyConnection] = {}
 
 # Bump when the cached table layout changes - an older cache is wiped and rebuilt.
 _SCHEMA_VERSION = 2
@@ -66,10 +67,8 @@ def close_all() -> None:
     """Close every cached connection. Called on server shutdown and between tests."""
     with _LOCK:
         for con in list(_CONNECTIONS.values()):
-            try:
+            with contextlib.suppress(Exception):  # best-effort teardown
                 con.close()
-            except Exception:  # noqa: BLE001 - best-effort teardown
-                pass
         _CONNECTIONS.clear()
 
 
@@ -154,10 +153,8 @@ def _get_con(cache_root: str | Path):
         if path.exists():
             return con
         # `.cache/` was deleted out from under us - drop the stale handle, rebuild.
-        try:
+        with contextlib.suppress(Exception):
             con.close()
-        except Exception:  # noqa: BLE001
-            pass
         _CONNECTIONS.pop(key, None)
     path.parent.mkdir(parents=True, exist_ok=True)
     _write_gitignore(path.parent)
@@ -170,10 +167,8 @@ def _drop_con(cache_root: str | Path) -> None:
     """Discard a possibly-wedged connection so the next call reconnects fresh."""
     con = _CONNECTIONS.pop(str(_db_path(cache_root)), None)
     if con is not None:
-        try:
+        with contextlib.suppress(Exception):
             con.close()
-        except Exception:  # noqa: BLE001
-            pass
 
 
 def _columns(con, tbl: str) -> list[str]:

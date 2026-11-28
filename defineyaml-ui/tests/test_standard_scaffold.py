@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from defineyaml_ui import standard_scaffold as ss
 from defineyaml import tree
+from defineyaml_ui import standard_scaffold as ss
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DEFINE_TREE = Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"

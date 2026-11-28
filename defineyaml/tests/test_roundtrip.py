@@ -123,9 +123,9 @@ def _patch_known_source_data_issues(name: str, dest_tree: Path) -> None:
         path = dest_tree / "methods" / "bmisn.yaml"
         text = path.read_text()
         patched, count = re.subn(r"(- context: ')", r"\1(variant 2) ", text, count=1)
-        assert (
-            count == 1
-        ), "expected exactly one FormalExpression context to patch in bmisn.yaml"
+        assert count == 1, (
+            "expected exactly one FormalExpression context to patch in bmisn.yaml"
+        )
         path.write_text(patched)
 
 
@@ -187,10 +187,12 @@ def test_every_object_oid_survives(roundtrip: RoundTrip, local, ns, attr):
     rebuilt = {el.get(attr) for el in roundtrip.rebuilt.iter(f"{{{ns}}}{local}")}
     missing = original - rebuilt
     unexpected = rebuilt - original
-    assert (
-        not missing
-    ), f"{roundtrip.name}: {local} OIDs dropped on rebuild: {sorted(missing)}"
-    assert not unexpected, f"{roundtrip.name}: {local} OIDs appeared from nowhere on rebuild: {sorted(unexpected)}"
+    assert not missing, (
+        f"{roundtrip.name}: {local} OIDs dropped on rebuild: {sorted(missing)}"
+    )
+    assert not unexpected, (
+        f"{roundtrip.name}: {local} OIDs appeared from nowhere on rebuild: {sorted(unexpected)}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -233,7 +235,9 @@ def test_document_ref_leaf_id_references_survive(roundtrip: RoundTrip):
     original = _ref_counter(roundtrip.original, "DocumentRef", DEF_NS, "leafID", None)
     rebuilt = _ref_counter(roundtrip.rebuilt, "DocumentRef", DEF_NS, "leafID", None)
     unexpected = rebuilt - original
-    assert not unexpected, f"{roundtrip.name}: DocumentRef@leafID referenced on rebuild that the source never had: {unexpected}"
+    assert not unexpected, (
+        f"{roundtrip.name}: DocumentRef@leafID referenced on rebuild that the source never had: {unexpected}"
+    )
 
 
 def test_methoddef_document_ref_survives(roundtrip: RoundTrip):
@@ -265,12 +269,14 @@ def test_methoddef_document_ref_survives(roundtrip: RoundTrip):
         return out
 
     original = method_doc_refs(roundtrip.original)
-    assert original, f"{roundtrip.name}: no MethodDef/DocumentRef in source - fixture assumption is wrong"
+    assert original, (
+        f"{roundtrip.name}: no MethodDef/DocumentRef in source - fixture assumption is wrong"
+    )
     rebuilt = method_doc_refs(roundtrip.rebuilt)
     for oid, refs in original.items():
-        assert (
-            rebuilt.get(oid) == refs
-        ), f"{roundtrip.name}: MethodDef {oid} DocumentRef changed: {refs} != {rebuilt.get(oid)}"
+        assert rebuilt.get(oid) == refs, (
+            f"{roundtrip.name}: MethodDef {oid} DocumentRef changed: {refs} != {rebuilt.get(oid)}"
+        )
 
 
 def test_codelist_standard_oid_references_survive(roundtrip: RoundTrip):
@@ -281,7 +287,9 @@ def test_codelist_standard_oid_references_survive(roundtrip: RoundTrip):
     )
     rebuilt = _ref_counter(roundtrip.rebuilt, "CodeList", ODM_NS, "StandardOID", DEF_NS)
     unexpected = rebuilt - original
-    assert not unexpected, f"{roundtrip.name}: CodeList@StandardOID referenced on rebuild that the source never had: {unexpected}"
+    assert not unexpected, (
+        f"{roundtrip.name}: CodeList@StandardOID referenced on rebuild that the source never had: {unexpected}"
+    )
 
 
 def test_itemdef_comment_oid_references_survive(roundtrip: RoundTrip):
@@ -335,17 +343,19 @@ def test_translated_text_content_survives(roundtrip: RoundTrip):
     original = _descriptions_by_owner(roundtrip.original)
     rebuilt = _descriptions_by_owner(roundtrip.rebuilt)
     common = original.keys() & rebuilt.keys()
-    assert common, f"{roundtrip.name}: no Description/TranslatedText owners matched at all - test is broken"
+    assert common, (
+        f"{roundtrip.name}: no Description/TranslatedText owners matched at all - test is broken"
+    )
     changed = {
         k: (original[k], rebuilt[k]) for k in common if original[k] != rebuilt[k]
     }
-    assert (
-        not changed
-    ), f"{roundtrip.name}: TranslatedText content changed for {list(changed)[:5]}"
+    assert not changed, (
+        f"{roundtrip.name}: TranslatedText content changed for {list(changed)[:5]}"
+    )
     missing = original.keys() - rebuilt.keys()
-    assert (
-        not missing
-    ), f"{roundtrip.name}: Description lost entirely for {sorted(missing)[:5]}"
+    assert not missing, (
+        f"{roundtrip.name}: Description lost entirely for {sorted(missing)[:5]}"
+    )
 
 
 def test_codelist_decode_text_survives(roundtrip: RoundTrip):
@@ -371,9 +381,9 @@ def test_codelist_decode_text_survives(roundtrip: RoundTrip):
     changed = {
         k: (original[k], rebuilt[k]) for k in common if original[k] != rebuilt[k]
     }
-    assert (
-        not changed
-    ), f"{roundtrip.name}: CodeListItem Decode text changed for {list(changed)[:5]}"
+    assert not changed, (
+        f"{roundtrip.name}: CodeListItem Decode text changed for {list(changed)[:5]}"
+    )
 
 
 def test_codelist_rank_survives(roundtrip: RoundTrip):
@@ -391,9 +401,9 @@ def test_codelist_rank_survives(roundtrip: RoundTrip):
         return result
 
     original = ranks_by_owner(roundtrip.original)
-    assert (
-        original
-    ), f"{roundtrip.name}: no @Rank in source - fixture assumption is wrong"
+    assert original, (
+        f"{roundtrip.name}: no @Rank in source - fixture assumption is wrong"
+    )
     rebuilt = ranks_by_owner(roundtrip.rebuilt)
     common = original.keys() & rebuilt.keys()
     changed = {
@@ -427,11 +437,13 @@ def test_formal_expression_code_survives_byte_for_byte(roundtrip: RoundTrip):
     )
     common = (original.keys() & rebuilt.keys()) - _PATCHED_SOURCE_OIDS
     missing = original.keys() - rebuilt.keys() - _PATCHED_SOURCE_OIDS
-    assert not missing, f"{roundtrip.name}: MethodDef with FormalExpression lost entirely: {sorted(missing)[:5]}"
+    assert not missing, (
+        f"{roundtrip.name}: MethodDef with FormalExpression lost entirely: {sorted(missing)[:5]}"
+    )
     for oid in common:
-        assert (
-            original[oid] == rebuilt[oid]
-        ), f"{roundtrip.name}: FormalExpression code changed for MethodDef {oid!r}"
+        assert original[oid] == rebuilt[oid], (
+            f"{roundtrip.name}: FormalExpression code changed for MethodDef {oid!r}"
+        )
 
 
 def test_arm_programming_code_survives_byte_for_byte(roundtrip: RoundTrip):
@@ -452,9 +464,9 @@ def test_arm_programming_code_survives_byte_for_byte(roundtrip: RoundTrip):
     )
     common = original.keys() & rebuilt.keys()
     for oid in common:
-        assert (
-            original[oid] == rebuilt[oid]
-        ), f"{roundtrip.name}: arm:Code changed for AnalysisResult {oid!r}"
+        assert original[oid] == rebuilt[oid], (
+            f"{roundtrip.name}: arm:Code changed for AnalysisResult {oid!r}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -474,9 +486,9 @@ def test_leaf_href_and_title_survive(roundtrip: RoundTrip):
     changed = {
         k: (original[k], rebuilt[k]) for k in common if original[k] != rebuilt[k]
     }
-    assert (
-        not changed
-    ), f"{roundtrip.name}: leaf href/title changed for {list(changed)[:5]}"
+    assert not changed, (
+        f"{roundtrip.name}: leaf href/title changed for {list(changed)[:5]}"
+    )
 
 
 def test_xml_stylesheet_processing_instruction_survives(roundtrip: RoundTrip):
@@ -514,10 +526,12 @@ def test_external_codelists_survive(roundtrip: RoundTrip):
         return result
 
     original, rebuilt = externals(roundtrip.original), externals(roundtrip.rebuilt)
-    assert original, f"{roundtrip.name}: no external codelists in source - test fixture assumption is wrong"
-    assert (
-        original == rebuilt
-    ), f"{roundtrip.name}: external codelist Dictionary/Version changed: {original} != {rebuilt}"
+    assert original, (
+        f"{roundtrip.name}: no external codelists in source - test fixture assumption is wrong"
+    )
+    assert original == rebuilt, (
+        f"{roundtrip.name}: external codelist Dictionary/Version changed: {original} != {rebuilt}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -540,9 +554,9 @@ def test_itemref_order_survives_per_dataset(roundtrip: RoundTrip):
     )
     common = original.keys() & rebuilt.keys()
     changed = [oid for oid in common if original[oid] != rebuilt[oid]]
-    assert (
-        not changed
-    ), f"{roundtrip.name}: ItemRef order changed for ItemGroupDef {changed[:3]}"
+    assert not changed, (
+        f"{roundtrip.name}: ItemRef order changed for ItemGroupDef {changed[:3]}"
+    )
 
 
 def test_codelist_item_order_survives(roundtrip: RoundTrip):
@@ -562,9 +576,9 @@ def test_codelist_item_order_survives(roundtrip: RoundTrip):
     )
     common = original.keys() & rebuilt.keys()
     changed = [oid for oid in common if original[oid] != rebuilt[oid]]
-    assert (
-        not changed
-    ), f"{roundtrip.name}: CodeList term order changed for {changed[:3]}"
+    assert not changed, (
+        f"{roundtrip.name}: CodeList term order changed for {changed[:3]}"
+    )
 
 
 def test_analysis_dataset_variable_order_survives(roundtrip: RoundTrip):
@@ -587,14 +601,14 @@ def test_analysis_dataset_variable_order_survives(roundtrip: RoundTrip):
     if not original:
         pytest.skip(f"{roundtrip.name}: no ARM AnalysisDataset in this fixture")
     missing = original.keys() - rebuilt.keys()
-    assert (
-        not missing
-    ), f"{roundtrip.name}: AnalysisDataset lost entirely: {sorted(missing)[:3]}"
+    assert not missing, (
+        f"{roundtrip.name}: AnalysisDataset lost entirely: {sorted(missing)[:3]}"
+    )
     common = original.keys() & rebuilt.keys()
     changed = [k for k in common if original[k] != rebuilt[k]]
-    assert (
-        not changed
-    ), f"{roundtrip.name}: AnalysisVariable order changed for {changed[:3]}"
+    assert not changed, (
+        f"{roundtrip.name}: AnalysisVariable order changed for {changed[:3]}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -619,7 +633,9 @@ def test_arm_result_displays_and_results_survive(roundtrip: RoundTrip):
     changed = {
         k: (original[k], rebuilt[k]) for k in common if original[k] != rebuilt[k]
     }
-    assert not changed, f"{roundtrip.name}: AnalysisReason/AnalysisPurpose changed for {list(changed)[:5]}"
+    assert not changed, (
+        f"{roundtrip.name}: AnalysisReason/AnalysisPurpose changed for {list(changed)[:5]}"
+    )
 
 
 # ---------------------------------------------------------------------------

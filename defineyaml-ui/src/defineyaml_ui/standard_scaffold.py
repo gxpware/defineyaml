@@ -20,10 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from defineyaml import oid as oidmod
-from .cdisc import local_standards
-from .cdisc import nci_evs
-from .cdisc import standard_csv
 from defineyaml import tree as treemod
+
+from .cdisc import local_standards, nci_evs, standard_csv
 from .copy_variables import _unique_key
 
 
@@ -392,7 +391,7 @@ def _dataset_matches_unit(dataset: dict, unit: str) -> bool:
     return False
 
 
-def _template_regex(name: str) -> "re.Pattern[str] | None":
+def _template_regex(name: str) -> re.Pattern[str] | None:
     """A regex for an ADaM templated variable name. Every run of lowercase letters is a
     token standing for digits - a 2-letter run (`xx`, `yy`, `zz`) is exactly two digits
     (CDISC zero-pads those), any other run (`y`, `z`, `w`, ...) is one or more:

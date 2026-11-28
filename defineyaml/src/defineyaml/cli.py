@@ -5,8 +5,8 @@ from pathlib import Path
 import typer
 
 from .fmt import format_tree
-from .lint import run_lint
 from .linker import LinkError
+from .lint import run_lint
 from .scaffold import ScaffoldError, scaffold_tree
 from .xml_emit import write_define_xml
 from .xml_import import ImportError_, import_define_xml

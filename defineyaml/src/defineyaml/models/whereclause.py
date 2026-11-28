@@ -15,7 +15,7 @@ class RangeCheck(DefineBaseModel):
     values: list[str]
 
     @model_validator(mode="after")
-    def _multi_value_requires_in(self) -> "RangeCheck":
+    def _multi_value_requires_in(self) -> RangeCheck:
         if len(self.values) > 1 and self.comparator not in ("IN", "NOTIN"):
             raise ValueError("multiple values: require an IN or NOTIN comparator")
         return self

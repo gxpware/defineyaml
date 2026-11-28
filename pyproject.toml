@@ -18,3 +18,10 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["defineyaml/tests", "defineyaml-ui/tests"]
+
+[tool.ruff.lint.flake8-bugbear]
+# typer declares CLI options as call defaults by design (B008).
+extend-immutable-calls = ["typer.Option", "typer.Argument"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["defineyaml", "defineyaml_ui"]

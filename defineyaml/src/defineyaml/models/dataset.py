@@ -52,7 +52,7 @@ class Origin(DefineBaseModel):
     pages_title: str | None = None  # -> def:PDFPageRef/@Title
 
     @model_validator(mode="after")
-    def _check_source_description_by_type(self) -> "Origin":
+    def _check_source_description_by_type(self) -> Origin:
         if self.type == "Predecessor" and self.description is not None:
             raise ValueError(
                 "description: is only valid for a non-Predecessor origin - use source: for a Predecessor's dataset.variable"

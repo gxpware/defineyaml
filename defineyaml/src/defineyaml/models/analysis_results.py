@@ -13,7 +13,7 @@ class ProgrammingCode(DefineBaseModel):
     document: DocumentRef | None = None
 
     @model_validator(mode="after")
-    def _exactly_one_source(self) -> "ProgrammingCode":
+    def _exactly_one_source(self) -> ProgrammingCode:
         if bool(self.code) == bool(self.document):
             raise ValueError("programming_code needs exactly one of code: or document:")
         return self
@@ -43,7 +43,7 @@ class AnalysisResult(DefineBaseModel):
     oid: str | None = None
 
     @model_validator(mode="after")
-    def _join_comment_required_for_multi_dataset(self) -> "AnalysisResult":
+    def _join_comment_required_for_multi_dataset(self) -> AnalysisResult:
         if len(self.datasets) > 1 and not self.join_comment:
             raise ValueError(
                 "join_comment is required when a result spans more than one dataset"

@@ -76,4 +76,4 @@ def test_load_tree_applies_dataset_order_from_study_yaml(tmp_path):
     dest_tree = tmp_path / "tree"
     import_define_xml(EXAMPLES["adam"], dest_tree)
     tree = load_tree(dest_tree)
-    assert list(tree.datasets.keys())[0] == "ADSL"
+    assert next(iter(tree.datasets.keys())) == "ADSL"

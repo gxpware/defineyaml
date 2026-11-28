@@ -15,14 +15,14 @@ from defineyaml.linker import load_tree
 from defineyaml.scaffold import SCAFFOLD_SUBDIRS, ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 
-_FIELDS = dict(
-    file_oid="FILE.1",
-    study_oid="STUDY.1",
-    study_name="Test Study",
-    protocol_name="PROTO-1",
-    metadata_version_oid="MDV.1",
-    metadata_version_name="MDV",
-)
+_FIELDS = {
+    "file_oid": "FILE.1",
+    "study_oid": "STUDY.1",
+    "study_name": "Test Study",
+    "protocol_name": "PROTO-1",
+    "metadata_version_oid": "MDV.1",
+    "metadata_version_name": "MDV",
+}
 
 
 def test_creates_every_scaffold_subdir(tmp_path):

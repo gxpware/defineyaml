@@ -26,7 +26,7 @@ class MethodDef(DefineBaseModel):
     oid: str | None = None
 
     @model_validator(mode="after")
-    def _check_expressions(self) -> "MethodDef":
+    def _check_expressions(self) -> MethodDef:
         if self.expressions and not self.description:
             raise ValueError(
                 "expressions: requires description: - a receiving system that "

@@ -80,9 +80,7 @@ def _rekey(source_key: str, target_dataset_key: str) -> str:
     return f"{source_key}-{target_dataset_key}"
 
 
-def _duplicate_object(
-    root: Path, kind: str, source_key: str, ctx: "_CopyContext"
-) -> str:
+def _duplicate_object(root: Path, kind: str, source_key: str, ctx: _CopyContext) -> str:
     """Returns the key the copy should reference: `source_key` unchanged if this
     object was already duplicated earlier in the same operation (so five variables
     sharing one method end up sharing one duplicate, not five near-identical files).
@@ -99,16 +97,15 @@ def _duplicate_object(
         data["dataset"] = ctx.target_dataset_name
         for entry in data.get("entries") or []:
             _process_value_list_entry(root, entry, ctx)
-    elif kind == "whereclauses":
-        if isinstance(data.get("comment"), str):
-            data["comment"] = _duplicate_object(root, "comments", data["comment"], ctx)
+    elif kind == "whereclauses" and isinstance(data.get("comment"), str):
+        data["comment"] = _duplicate_object(root, "comments", data["comment"], ctx)
     treemod.save_object(root, kind, new_key, data)
     ctx.created.append({"kind": kind, "key": new_key})
     ctx.memo[memo_key] = new_key
     return new_key
 
 
-def _process_value_list_entry(root: Path, entry: dict, ctx: "_CopyContext") -> None:
+def _process_value_list_entry(root: Path, entry: dict, ctx: _CopyContext) -> None:
     item = entry.get("item") or {}
     for field in ("method", "comment"):
         if isinstance(item.get(field), str):

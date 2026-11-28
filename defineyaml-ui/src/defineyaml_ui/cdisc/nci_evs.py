@@ -133,7 +133,7 @@ def _folder_listing(prefix: str) -> list[dict[str, Any]]:
     url = f"{NCI_EVS_BASE}/folder?folder={urllib.parse.quote(prefix)}"
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=LISTING_TIMEOUT_SECONDS) as resp:  # noqa: S310 (fixed https host)
+        with urllib.request.urlopen(req, timeout=LISTING_TIMEOUT_SECONDS) as resp:
             body = resp.read()
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
@@ -256,7 +256,7 @@ def _download(key: str) -> bytes:
     url = f"{NCI_EVS_BASE}/{urllib.parse.quote(key)}"
     req = urllib.request.Request(url, headers={"Accept": "application/xml"})
     try:
-        with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT_SECONDS) as resp:  # noqa: S310 (fixed https host)
+        with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT_SECONDS) as resp:
             return resp.read()
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)

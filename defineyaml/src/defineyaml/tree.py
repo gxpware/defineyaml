@@ -17,7 +17,7 @@ from typing import Any
 from pydantic import BaseModel
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
-from .io.yaml_io import dump, load
+from .io.yaml_io import LOAD_ERRORS, dump, load
 from .models import (
     CommentDef,
     Dataset,
@@ -105,7 +105,7 @@ def _to_plain(obj: Any) -> Any:
 def _name_and_label(path: Path, key: str) -> tuple[str | None, str]:
     try:
         data = load(path)
-    except Exception:
+    except LOAD_ERRORS:
         return None, key
     if not isinstance(data, dict):
         return None, key
@@ -133,7 +133,7 @@ def _apply_dataset_order(root: Path, items: list[dict]) -> list[dict]:
     """
     try:
         study_data = load(root / "study.yaml")
-    except Exception:
+    except LOAD_ERRORS:
         return items
     order = study_data.get("dataset_order") if isinstance(study_data, dict) else None
     if not order:
@@ -211,7 +211,7 @@ def search_items(root: Path, kind: str, q: str, limit: int = 200) -> list[dict]:
             continue
         try:
             data = _to_plain(load(_path_for(root, spec, it["key"])))
-        except Exception:
+        except LOAD_ERRORS:
             continue
         for field_path, value in _walk_scalars(data):
             if q_l in str(value).lower():

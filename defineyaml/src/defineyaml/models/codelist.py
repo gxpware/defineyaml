@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal, Union
+from typing import Literal
 
 from pydantic import Field, model_validator
 
@@ -45,7 +45,7 @@ class Term(DefineBaseModel):
     aliases: list[Alias] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _check_aliases(self) -> "Term":
+    def _check_aliases(self) -> Term:
         _check_no_nci_alias(self.aliases, where="terms[].aliases")
         return self
 
@@ -74,7 +74,7 @@ class EnumeratedCodeList(DefineBaseModel):
     oid: str | None = None
 
     @model_validator(mode="after")
-    def _check_decode_uniform(self) -> "EnumeratedCodeList":
+    def _check_decode_uniform(self) -> EnumeratedCodeList:
         # ODM's CodeList content model is a choice: CodeListItem* (has Decode) XOR
         # EnumeratedItem* (no Decode) XOR ExternalCodeList - never a mix of the first two
         # within one CodeList. A term with no decode: emits as EnumeratedItem (a coded value
@@ -122,7 +122,7 @@ class ExternalCodeListDef(DefineBaseModel):
     oid: str | None = None
 
 
-CodeList = Union[EnumeratedCodeList, ExternalCodeListDef]
+CodeList = EnumeratedCodeList | ExternalCodeListDef
 
 
 def parse_codelist(data: dict) -> CodeList:

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from defineyaml.linker import LinkError, LoadedTree, build_symbol_table
+from defineyaml.linker import LinkError, LoadedTree, build_symbol_table, load_tree
 from defineyaml.models import (
     DocumentsFile,
     MetaDataVersion,
@@ -126,3 +126,17 @@ def test_standards_sharing_name_publishing_set_and_version_still_collide():
     )
     with pytest.raises(LinkError, match="duplicate"):
         build_symbol_table(tree)
+
+
+@pytest.mark.parametrize(
+    "content", [b"name: [unclosed\n", b"\xff\xfe not utf-8"], ids=["yaml", "encoding"]
+)
+def test_unloadable_file_is_a_link_error_naming_it(tmp_path, content):
+    import shutil
+
+    src = Path(__file__).resolve().parents[1] / "examples" / "define"
+    shutil.copytree(src, tmp_path / "t")
+    bad = tmp_path / "t" / "codelists" / "broken.yaml"
+    bad.write_bytes(content)
+    with pytest.raises(LinkError, match="broken.yaml"):
+        load_tree(tmp_path / "t")

@@ -13,18 +13,19 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from defineyaml import html_render
+from defineyaml import html_render, tree
 from defineyaml import oid as oidmod
-from .cdisc import csv_db, local_standards, nci_evs, standard_csv
+from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.linker import LinkError
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
+
 from . import config as editor_config
 from . import copy_variables as copy_variables_module
 from . import standard_scaffold
 from . import state as state_module
-from defineyaml import tree
 from . import usages as usages_module
+from .cdisc import csv_db, local_standards, nci_evs, standard_csv
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -597,8 +598,8 @@ def _tree_label(root: Path) -> dict:
         study = (tree.read_object(root, "study", "study") or {}).get("study") or {}
         name = str(study.get("name") or "") or root.name
         protocol = str(study["protocol_name"]) if study.get("protocol_name") else None
-    except Exception:
-        pass
+    except (*LOAD_ERRORS, tree.NotFoundError, AttributeError):
+        pass  # best-effort label; fall back to the directory name
     return {"name": name, "protocol": protocol}
 
 

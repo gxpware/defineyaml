@@ -18,8 +18,7 @@ from ruamel.yaml import YAML
 from defineyaml.linker import SymbolTable
 from defineyaml.models.dataset import Origin
 from defineyaml.xml_emit import DEF_NS, _origin
-from defineyaml.xml_import import ReverseIndex, _import_origin
-from defineyaml.xml_import import ImportContext
+from defineyaml.xml_import import ImportContext, ReverseIndex, _import_origin
 
 _NS = {"def": DEF_NS}
 

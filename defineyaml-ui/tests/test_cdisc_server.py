@@ -17,8 +17,8 @@ from unittest.mock import patch
 import pytest
 from fastapi import HTTPException
 
-from defineyaml_ui.cdisc import csv_db, nci_evs
 from defineyaml import tree as tree_module
+from defineyaml_ui.cdisc import csv_db, nci_evs
 from defineyaml_ui.server import create_app
 
 
@@ -184,11 +184,13 @@ def test_nci_evs_codelist_terms_route(app):
 
 
 def test_nci_evs_codelist_terms_route_404s_for_unknown_oid(app):
-    with patch("urllib.request.urlopen", side_effect=_dispatch):
-        with pytest.raises(HTTPException) as exc_info:
-            _route(app, "/api/cdisc/nci-evs/{standard}/codelists/{oid}").endpoint(
-                "ADaM", "NOPE", version="current"
-            )
+    with (
+        patch("urllib.request.urlopen", side_effect=_dispatch),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        _route(app, "/api/cdisc/nci-evs/{standard}/codelists/{oid}").endpoint(
+            "ADaM", "NOPE", version="current"
+        )
     assert exc_info.value.status_code == 404
 
 
@@ -285,11 +287,13 @@ def test_nci_evs_save_to_folder_route_writes_a_scaffolded_ct_csv(std_app, csv_fo
 
 
 def test_nci_evs_save_to_folder_400_without_a_configured_folder(std_app):
-    with patch("urllib.request.urlopen", side_effect=_dispatch):
-        with pytest.raises(HTTPException) as exc_info:
-            _route(
-                std_app, "/api/cdisc/nci-evs/{standard}/save-to-folder", "POST"
-            ).endpoint("ADaM", version="current")
+    with (
+        patch("urllib.request.urlopen", side_effect=_dispatch),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        _route(
+            std_app, "/api/cdisc/nci-evs/{standard}/save-to-folder", "POST"
+        ).endpoint("ADaM", version="current")
     assert exc_info.value.status_code == 400
 
 

@@ -115,9 +115,8 @@ def test_unknown_standard_raises():
 
 
 def test_invalid_version_raises():
-    with _patch_net():
-        with pytest.raises(nci_evs.NciEvsError, match="invalid version"):
-            nci_evs.ensure_downloaded("ADaM", "latest")
+    with _patch_net(), pytest.raises(nci_evs.NciEvsError, match="invalid version"):
+        nci_evs.ensure_downloaded("ADaM", "latest")
 
 
 def test_list_available_versions_returns_archived_dates_newest_first():
@@ -170,9 +169,11 @@ def test_ensure_downloaded_archived_version():
 
 
 def test_ensure_downloaded_unknown_version_raises():
-    with _patch_net():
-        with pytest.raises(nci_evs.NciEvsError, match="no '1999-01-01' release"):
-            nci_evs.ensure_downloaded("ADaM", "1999-01-01")
+    with (
+        _patch_net(),
+        pytest.raises(nci_evs.NciEvsError, match="no '1999-01-01' release"),
+    ):
+        nci_evs.ensure_downloaded("ADaM", "1999-01-01")
 
 
 def test_ensure_downloaded_does_not_refetch_once_cached():
@@ -216,9 +217,8 @@ def test_get_codelist_terms_returns_real_term_fields():
 
 
 def test_get_codelist_terms_raises_for_unknown_oid():
-    with _patch_net():
-        with pytest.raises(nci_evs.NciEvsError, match="no codelist"):
-            nci_evs.get_codelist_terms("ADaM", "current", "DOES-NOT-EXIST")
+    with _patch_net(), pytest.raises(nci_evs.NciEvsError, match="no codelist"):
+        nci_evs.get_codelist_terms("ADaM", "current", "DOES-NOT-EXIST")
 
 
 def test_to_ct_csv_round_trips_through_standard_csv(tmp_path):
@@ -255,15 +255,19 @@ def test_download_failure_raises_nci_evs_error():
             return _FakeResponse(json.dumps(_ARCHIVE_LISTING).encode())
         raise urllib.error.URLError("unreachable")
 
-    with patch("urllib.request.urlopen", side_effect=_boom):
-        with pytest.raises(nci_evs.NciEvsError, match="unreachable"):
-            nci_evs.ensure_downloaded("ADaM", "current")
+    with (
+        patch("urllib.request.urlopen", side_effect=_boom),
+        pytest.raises(nci_evs.NciEvsError, match="unreachable"),
+    ):
+        nci_evs.ensure_downloaded("ADaM", "current")
 
 
 def test_listing_failure_raises_nci_evs_error():
-    with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("no dns")):
-        with pytest.raises(nci_evs.NciEvsError, match="could not list"):
-            nci_evs.list_available_versions("ADaM")
+    with (
+        patch("urllib.request.urlopen", side_effect=urllib.error.URLError("no dns")),
+        pytest.raises(nci_evs.NciEvsError, match="could not list"),
+    ):
+        nci_evs.list_available_versions("ADaM")
 
 
 def test_cache_info_is_none_before_any_download():

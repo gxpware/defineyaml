@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString, LiteralScalarString
 
 _QUOTED_KEYS = {"code", "name", "nci_code", "oid"}
@@ -25,6 +26,11 @@ def _make_yaml() -> YAML:
     yaml.indent(mapping=2, sequence=2, offset=0)
     yaml.width = 100
     return yaml
+
+
+# Everything `load()` can raise for an unreadable or malformed file - for callers that
+# tolerate one bad file instead of failing a whole tree scan.
+LOAD_ERRORS: tuple[type[Exception], ...] = (OSError, UnicodeDecodeError, YAMLError)
 
 
 def load(path: Path | IO[str]) -> Any:

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Union
-
 from pydantic import BaseModel, ConfigDict
 
 
@@ -39,7 +37,7 @@ class RefByOid(DefineBaseModel):
     oid: str
 
 
-Ref = Union[str, RefByOid]
+Ref = str | RefByOid
 
 
 def ref_oid(ref: Ref) -> str | None:

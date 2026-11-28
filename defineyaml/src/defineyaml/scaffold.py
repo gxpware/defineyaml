@@ -54,14 +54,14 @@ def _tool_version() -> str:
         from ._version import __version__
 
         return __version__
-    except Exception:
+    except ImportError:
         return "0"
 
 
 def _current_user() -> str:
     try:
         return getpass.getuser()
-    except Exception:  # no password entry / no USER env - rare, but don't crash init
+    except (OSError, KeyError):  # no password entry / no USER env - don't crash init
         return "unknown"
 
 

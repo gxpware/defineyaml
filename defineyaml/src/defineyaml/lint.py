@@ -28,9 +28,9 @@ from pydantic import BaseModel, ValidationError
 
 from . import ct
 from . import oid as oidmod
+from . import tree as treemod
 from .linker import LinkError, build_symbol_table, load_tree
 from .models.common import RefByOid
-from . import tree as treemod
 from .xml_emit import build_odm
 
 _COLLECTION_KINDS = (
@@ -103,7 +103,8 @@ def _load_tolerant(root: Path, findings: list[LintFinding]) -> LoadedObjects:
             except ValidationError as exc:
                 findings.append(LintFinding("error", "schema", str(exc), str(path)))
                 continue
-            except Exception as exc:  # a YAML file that doesn't even parse as a mapping
+            # Deliberately broad: lint reports any one broken file and keeps going.
+            except Exception as exc:  # noqa: BLE001
                 findings.append(
                     LintFinding("error", "schema", f"failed to load: {exc}", str(path))
                 )

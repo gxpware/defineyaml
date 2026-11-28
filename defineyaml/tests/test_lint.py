@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 from defineyaml.lint import LintFinding, run_lint
 
 _STUDY_YAML = """\

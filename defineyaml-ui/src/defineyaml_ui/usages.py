@@ -26,6 +26,7 @@ from pathlib import Path
 
 from defineyaml import oid as oidmod
 from defineyaml import tree as treemod
+from defineyaml.io.yaml_io import LOAD_ERRORS
 
 # Trailing field name -> the kind of object a string value there names. Fields not
 # listed are walked into (if a dict/list) but never treated as a reference themselves.
@@ -126,8 +127,8 @@ def build_usage_graph(root: Path) -> dict[tuple[str, str], list[Usage]]:
             key = item["key"]
             try:
                 data = treemod.read_object(root, kind, key)
-            except Exception:
-                continue
+            except (*LOAD_ERRORS, treemod.NotFoundError):
+                continue  # an unparseable file can't reference anything
             if not isinstance(data, dict):
                 continue
             raw[(kind, key)] = data

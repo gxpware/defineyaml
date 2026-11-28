@@ -138,7 +138,7 @@ uv run pyinstaller packaging/define.spec        # run from the repo root
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 a = Analysis(
-    ["define_entry.py"],           # PyInstaller resolves this relative to the spec dir
+    ["define_entry.py"],  # PyInstaller resolves this relative to the spec dir
     binaries=[],
     datas=collect_data_files("defineyaml"),
     hiddenimports=collect_submodules("uvicorn"),
@@ -148,7 +148,7 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,                    # binaries + datas in EXE(...)  ->  onefile
+    a.binaries,  # binaries + datas in EXE(...)  ->  onefile
     a.datas,
     [],
     name="define",
