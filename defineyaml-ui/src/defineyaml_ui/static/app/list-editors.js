@@ -1,0 +1,410 @@
+// Card/table list editors: collapse, duplicate, reorder, building controls from field specs.
+// Part of the editor frontend: classic scripts sharing one global scope, loaded in
+// order by index.html (no build step). See core.js for the editing model.
+
+
+// Per-item collapse state, keyed by object identity rather than list index (so it
+// survives reordering/insertion/removal of *other* items) and kept out of the data
+// object itself (it must never end up in the JSON sent to the server). A list
+// longer than COLLAPSE_DEFAULT_THRESHOLD starts collapsed - useful for a 150-variable
+// dataset - a short one starts open.
+const collapseState = new WeakMap();
+const COLLAPSE_DEFAULT_THRESHOLD = 5;
+
+function isCollapsed(item, list) {
+  return collapseState.has(item) ? collapseState.get(item) : list.length > COLLAPSE_DEFAULT_THRESHOLD;
+}
+
+// Which field identifies an item within its list (checked in this order - the first
+// one present on the item wins), and which field is its human-readable companion, per
+// kind of card: Variable {name, label}, Term {code, decode}, Expression {context, -},
+// StandardDef/Document/ValueListEntry/AnalysisResult {name, -}. A card with neither
+// (RangeCheck: variable/comparator/values) duplicates with no prompt - nothing on it
+// works as a name two entries could collide on.
+const DUPLICATE_IDENTITY_FIELDS = ["name", "code", "context"];
+const DUPLICATE_LABEL_FIELDS = ["label", "decode"];
+
+// Resolves to a non-blank value not in `existingValues`, or null when cancelled - a clash
+// is reported inline and the dialog stays open.
+function promptUniqueValue(message, suggested, existingValues, title = "Choose a name") {
+  return uiPrompt(message, suggested, {
+    title,
+    validate: (v) => (existingValues.includes(v) ? `"${v}" is already used in this list - duplicate names collide when the file builds. Pick a different one.` : null),
+  });
+}
+
+// Deep-clones `item` and, if it has a name/code/context, prompts for a new one (and a
+// new label/decode, if it has one) before returning it - never silently produces two
+// list entries with the same identity, which would derive the same OID and hard-fail
+// `define build`'s collision check. Returns null if the user cancels the identity
+// prompt (a cancelled label prompt just keeps the original label).
+async function duplicateItem(item, list) {
+  const clone = JSON.parse(JSON.stringify(item));
+  const idField = DUPLICATE_IDENTITY_FIELDS.find((f) => f in item);
+  if (idField) {
+    const existing = list.map((i) => i[idField]).filter((v) => v !== undefined);
+    const newValue = await promptUniqueValue(`New ${idField} for the duplicate (must be unique in this list):`, `${item[idField]}_COPY`, existing, "Duplicate");
+    if (newValue === null) return null;
+    clone[idField] = newValue;
+  }
+  const labelField = DUPLICATE_LABEL_FIELDS.find((f) => f in item);
+  if (labelField) {
+    const newLabel = await uiPrompt(`New ${labelField} for the duplicate:`, item[labelField] || "", { title: "Duplicate", allowBlank: true });
+    if (newLabel) clone[labelField] = newLabel;
+  }
+  return clone;
+}
+
+// A reusable "list of objects" editor: collapsible cards with a summary header, a
+// remove button, and per-item fields built from `fields` (a spec array consumed by
+// buildFieldFromSpec). `list` is mutated in place; card summaries are only re-read
+// on add/remove/collapse-toggle, not on every keystroke, to avoid fighting
+// text-input focus.
+function cardListEditor(list, fields, opts) {
+  const container = el("div", { class: "card-list" });
+  const summary = opts.summary || ((item) => item.name || item.code || item.context || "");
+  // Native HTML5 drag-and-drop: set on drag start, read (and cleared) on drop. Module-
+  // scoped to this call's closure, not global, so dragging in one list can't be dropped
+  // into another list's editor.
+  let dragFromIdx = null;
+
+  // Order is content here (CLAUDE.md §3: OrderNumber/KeySequence/etc. are always derived
+  // from list position, never stored) - moving an item in this list is literally how a
+  // user changes it, so this mutates `list` in place and marks the object dirty exactly
+  // like editing any other field would.
+  function moveItem(fromIdx, toIdx) {
+    if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    notifyDirty();
+    rerender();
+  }
+
+  function renderCard(item, idx) {
+    const collapsed = isCollapsed(item, list);
+    const card = el("div", {
+      class: "expr-block",
+      ondragover: (e) => {
+        e.preventDefault();
+        card.classList.add("drag-over");
+      },
+      ondragleave: () => card.classList.remove("drag-over"),
+      ondrop: (e) => {
+        e.preventDefault();
+        card.classList.remove("drag-over");
+        if (dragFromIdx !== null) moveItem(dragFromIdx, idx);
+        dragFromIdx = null;
+      },
+    });
+    const body = el("div", { hidden: collapsed || null });
+    for (const spec of fields) {
+      body.appendChild(buildFieldFromSpec(spec, item, { rerender }));
+    }
+    if (opts.extra) {
+      const extra = opts.extra(item, () => (toggle.firstChild.textContent = `${collapsed ? "▸" : "▾"} ${summary(item) || `#${idx + 1}`}`));
+      if (extra) body.appendChild(extra);
+    }
+    const toggle = el(
+      "button",
+      {
+        type: "button",
+        style: "border:none;background:none;cursor:pointer;font-weight:600;text-align:left;flex:1;padding:0;font-size:13px;",
+        onclick: () => {
+          collapseState.set(item, !isCollapsed(item, list));
+          body.hidden = isCollapsed(item, list);
+          toggle.firstChild.textContent = `${isCollapsed(item, list) ? "▸" : "▾"} ${summary(item) || `#${idx + 1}`}`;
+        },
+      },
+      [el("span", {}, `${collapsed ? "▸" : "▾"} ${summary(item) || `#${idx + 1}`}`)]
+    );
+    const dragHandle = el(
+      "span",
+      {
+        class: "drag-handle",
+        draggable: "true",
+        title: "Drag to reorder",
+        ondragstart: (e) => {
+          dragFromIdx = idx;
+          e.dataTransfer.effectAllowed = "move";
+        },
+        ondragend: () => (dragFromIdx = null),
+      },
+      "⠿"
+    );
+    card.appendChild(
+      el("div", { class: "expr-block-header" }, [
+        dragHandle,
+        toggle,
+        el("button", { class: "row-move", type: "button", title: "Move up", disabled: idx === 0 ? "" : null, onclick: () => moveItem(idx, idx - 1) }, "▲"),
+        el("button", { class: "row-move", type: "button", title: "Move down", disabled: idx === list.length - 1 ? "" : null, onclick: () => moveItem(idx, idx + 1) }, "▼"),
+        ...(opts.rowActions ? opts.rowActions(item) : []),
+        el(
+          "button",
+          {
+            class: "row-duplicate",
+            type: "button",
+            title: "Duplicate",
+            onclick: async () => {
+              const copy = await duplicateItem(item, list);
+              if (copy === null) return; // cancelled
+              collapseState.set(copy, false); // a freshly duplicated item always opens expanded
+              list.splice(idx + 1, 0, copy);
+              notifyDirty();
+              rerender();
+            },
+          },
+          "⧉"
+        ),
+        el(
+          "button",
+          {
+            class: "row-remove",
+            type: "button",
+            onclick: () => {
+              list.splice(idx, 1);
+              notifyDirty();
+              rerender();
+            },
+          },
+          "✕ remove"
+        ),
+      ])
+    );
+    card.appendChild(body);
+    return card;
+  }
+
+  function rerender() {
+    clear(container);
+    if (list.length > 1) {
+      container.appendChild(
+        el("div", { style: "margin-bottom:8px;" }, [
+          el("button", { class: "secondary", type: "button", style: "font-size:11px;padding:3px 8px;margin-right:6px;", onclick: () => { list.forEach((i) => collapseState.set(i, true)); rerender(); } }, "Collapse all"),
+          el("button", { class: "secondary", type: "button", style: "font-size:11px;padding:3px 8px;", onclick: () => { list.forEach((i) => collapseState.set(i, false)); rerender(); } }, "Expand all"),
+        ])
+      );
+    }
+    list.forEach((item, idx) => container.appendChild(renderCard(item, idx)));
+    container.appendChild(
+      el(
+        "button",
+        {
+          class: "row-add",
+          type: "button",
+          onclick: () => {
+            const item = opts.newItem();
+            collapseState.set(item, false); // a freshly added item always opens expanded
+            list.push(item);
+            notifyDirty();
+            rerender();
+          },
+        },
+        opts.addLabel || "+ Add"
+      )
+    );
+  }
+
+  rerender();
+  return container;
+}
+
+// Same list/fields/opts shape as cardListEditor - one row per item, one column per
+// field, for a kind where a spreadsheet-style overview reads better than a stack of
+// cards (a handful of fields each, many items: standards, documents, ...). Reuses
+// duplicateItem()'s identity-uniqueness prompt and the same in-place moveItem()
+// mutation cardListEditor uses, so the two layouts can't drift in what they allow.
+function tableListEditor(list, fields, opts) {
+  const container = el("div", { class: "table-list" });
+  let dragFromIdx = null;
+
+  function moveItem(fromIdx, toIdx) {
+    if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    notifyDirty();
+    rerender();
+  }
+
+  function renderRow(item, idx) {
+    const row = el("tr", {
+      class: "array-item",
+      ondragover: (e) => {
+        e.preventDefault();
+        row.classList.add("drag-over");
+      },
+      ondragleave: () => row.classList.remove("drag-over"),
+      ondrop: (e) => {
+        e.preventDefault();
+        row.classList.remove("drag-over");
+        if (dragFromIdx !== null) moveItem(dragFromIdx, idx);
+        dragFromIdx = null;
+      },
+    });
+    row.appendChild(
+      el("td", { class: "row-table-handle" }, [
+        el("span", { class: "drag-handle", draggable: "true", title: "Drag to reorder", ondragstart: (e) => { dragFromIdx = idx; e.dataTransfer.effectAllowed = "move"; }, ondragend: () => (dragFromIdx = null) }, "⠿"),
+        el("button", { class: "row-move", type: "button", title: "Move up", disabled: idx === 0 ? "" : null, onclick: () => moveItem(idx, idx - 1) }, "▲"),
+        el("button", { class: "row-move", type: "button", title: "Move down", disabled: idx === list.length - 1 ? "" : null, onclick: () => moveItem(idx, idx + 1) }, "▼"),
+      ])
+    );
+    for (const spec of fields) {
+      row.appendChild(el("td", {}, buildCellFromSpec(spec, item, { rerender })));
+    }
+    row.appendChild(
+      el("td", { class: "row-table-actions" }, [
+        ...(opts.rowActions ? opts.rowActions(item) : []),
+        el(
+          "button",
+          {
+            class: "row-duplicate",
+            type: "button",
+            title: "Duplicate",
+            onclick: async () => {
+              const copy = await duplicateItem(item, list);
+              if (copy === null) return; // cancelled
+              list.splice(idx + 1, 0, copy);
+              notifyDirty();
+              rerender();
+            },
+          },
+          "⧉"
+        ),
+        el("button", { class: "row-remove", type: "button", title: "Remove", onclick: () => { list.splice(idx, 1); notifyDirty(); rerender(); } }, "✕"),
+      ])
+    );
+    return row;
+  }
+
+  // opts.extra (a nested Origin editor, a where-clause/Item sub-form, ...) has no
+  // column of its own - it goes in a full-width row directly under the item's row, so
+  // switching views never hides something the card layout could edit. The refresh
+  // callback cardListEditor passes to opts.extra (for updating a collapsed card's own
+  // summary text) has no equivalent here - table rows aren't collapsible - so it's a
+  // no-op; nothing currently defined uses that callback anyway.
+  function renderExtraRow(item) {
+    const content = opts.extra(item, () => {});
+    if (!content) return null;
+    return el("tr", { class: "array-item-extra" }, [el("td", { colspan: String(fields.length + 2) }, [content])]);
+  }
+
+  function rerender() {
+    clear(container);
+    const tbody = el("tbody", {});
+    list.forEach((item, idx) => {
+      tbody.appendChild(renderRow(item, idx));
+      if (opts.extra) {
+        const extraRow = renderExtraRow(item);
+        if (extraRow) tbody.appendChild(extraRow);
+      }
+    });
+    const table = el("table", { class: "rows" }, [
+      el("thead", {}, [el("tr", {}, [el("th", {}, ""), ...fields.map((f) => el("th", {}, f.label)), el("th", {}, "")])]),
+      tbody,
+    ]);
+    container.appendChild(table);
+    container.appendChild(
+      el(
+        "button",
+        {
+          class: "row-add",
+          type: "button",
+          onclick: () => {
+            list.push(opts.newItem());
+            notifyDirty();
+            rerender();
+          },
+        },
+        opts.addLabel || "+ Add"
+      )
+    );
+  }
+
+  rerender();
+  return container;
+}
+
+// spec: {key, label, kind: 'text'|'number'|'checkbox'|'select'|'ref'|'stringlist', options?, hint?, validate?}
+// `validate(value, item)` -> null | "error" | {msg, warn:true}; wired through attachValidation.
+function buildFieldFromSpec(spec, item, ctx = {}) {
+  const value = get(item, spec.key);
+  const onChange = (v) => set(item, spec.key, v);
+  const v = spec.validate ? (x) => spec.validate(x, item) : undefined;
+  switch (spec.kind) {
+    case "custom":
+      return spec.render(item, ctx); // returns a complete element (its own .field-row)
+    case "number":
+      return numberField(spec.label, value, onChange, { hint: spec.hint, validate: v });
+    case "checkbox":
+      return checkboxField(spec.label, value, onChange);
+    case "yesonly":
+      return yesOnlyField(spec.label, item, spec.key, spec.hint);
+    case "oid":
+      return fieldRow(spec.label, oidOverrideControl(item), spec.hint || "Blank = derived (the normal case).");
+    case "select":
+      return selectField(spec.label, value, typeof spec.options === "function" ? spec.options(item) : spec.options, onChange, { ...spec, validate: v });
+    case "ref":
+      return refField(spec.label, value, onChange, { hint: spec.hint, validate: v, suggestions: spec.suggest ? spec.suggest(item) : undefined, onPicker: spec.picker });
+    case "stringlist":
+      return attachValidation(stringListField(spec.label, value, onChange, spec.hint), v);
+    case "textarea":
+      return textareaField(spec.label, value, onChange, { ...spec, validate: v });
+    default:
+      return textField(spec.label, value, onChange, { ...textOpts(spec, item, ctx), validate: v });
+  }
+}
+
+// A text field spec can carry `suggest(item) -> string[]` (datalist), `disabled(item)`,
+// and `onCommit(item, value)` (mutate the item, then re-render the whole list so
+// sibling fields reflect it) - used by the CT-aware codelist term editor.
+function textOpts(spec, item, ctx) {
+  const opts = { hint: spec.hint, placeholder: spec.placeholder };
+  if (spec.suggest) opts.suggestions = spec.suggest(item) || [];
+  if (spec.disabled) opts.disabled = spec.disabled(item);
+  if (spec.onCommit) {
+    opts.onCommit = (v) => {
+      set(item, spec.key, v);
+      spec.onCommit(item, v);
+      notifyDirty();
+      if (ctx.rerender) ctx.rerender();
+    };
+  }
+  return opts;
+}
+
+// Same field specs as buildFieldFromSpec, bare (no label/hint) - one <td> cell in
+// tableListEditor's row-per-item layout, where the column header already is the label.
+function buildCellFromSpec(spec, item, ctx = {}) {
+  const value = get(item, spec.key);
+  const onChange = (v) => set(item, spec.key, v);
+  // In a table cell the column header is the only label, so an empty control shows the
+  // field name as placeholder text.
+  const ph = spec.label;
+  let control;
+  switch (spec.kind) {
+    case "custom":
+      return spec.render(item, { ...ctx, cell: true });
+    case "number":
+      control = numberControl(value, onChange, { placeholder: ph }); break;
+    case "checkbox":
+      return checkboxControl(value, onChange);
+    case "yesonly":
+      return yesOnlyControl(item, spec.key);
+    case "oid":
+      return oidOverrideControl(item);
+    case "select":
+      control = selectControl(value, typeof spec.options === "function" ? spec.options(item) : spec.options, onChange, { ...spec, placeholder: ph }); break;
+    case "ref":
+      control = refControl(value, onChange, { placeholder: ph, suggestions: spec.suggest ? spec.suggest(item) : undefined, onPicker: spec.picker }); break;
+    case "stringlist":
+      control = stringListControl(value, onChange, { placeholder: ph }); break;
+    case "textarea":
+      control = textareaControl(value, onChange, { ...spec, placeholder: ph }); break;
+    default: {
+      const opts = textOpts(spec, item, ctx);
+      if (!opts.placeholder) opts.placeholder = ph;
+      control = textControl(value, onChange, opts);
+    }
+  }
+  if (!spec.validate) return control;
+  return attachValidation(el("div", { class: "cell-wrap" }, [control]), (v) => spec.validate(v, item));
+}

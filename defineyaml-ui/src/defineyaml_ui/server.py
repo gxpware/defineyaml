@@ -68,9 +68,9 @@ def create_app(source: Path | None) -> FastAPI:
     @app.middleware("http")
     async def no_cache_static(request, call_next):
         # A named window.open() target (the sidebar's "CDISC Standards Viewer" link,
-        # app.js) navigates rather than reloading from scratch, and browsers apply
+        # in static/app/) navigates rather than reloading from scratch, and browsers apply
         # heuristic freshness to a static response with no explicit Cache-Control at
-        # all - either can serve a stale app.js/cdisc-viewer.js after this tool's own
+        # all - either can serve stale JS after this tool's own
         # source changes underneath it, on a machine that's just built it from source
         # and iterates on it, not a deployed app with a real release cadence to key
         # cache invalidation off of. Simplest fix for a localhost-only, single-user

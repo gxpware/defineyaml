@@ -1,5 +1,5 @@
 """/api/info: the frontend's only way to tell two `define edit` tabs on different
-studies apart (webui/static/app.js's applyTreeIdentity(), which sets the browser tab
+studies apart (static/app/boot.js's applyTreeIdentity(), which sets the browser tab
 title and sidebar header from this plus study.yaml). Calls the route's endpoint
 function directly rather than through an HTTP client - this repo doesn't otherwise
 test server.py over real HTTP (httpx isn't a dependency), and the handler here takes
