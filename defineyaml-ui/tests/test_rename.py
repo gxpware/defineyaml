@@ -27,20 +27,26 @@ def root(tmp_path):
 
 
 def test_rename_codelist_rewrites_codelist_refs(root):
-    result = rename.rename_object(root, "codelists", "ny", new_name="NOYES", new_key="noyes")
+    result = rename.rename_object(
+        root, "codelists", "ny", new_name="NOYES", new_key="noyes"
+    )
     assert result["key"] == "noyes"
     assert not (root / "codelists" / "ny.yaml").exists()
     assert tree.read_object(root, "codelists", "noyes")["name"] == "NOYES"
-    assert "# -> CL.NY" in (root / "codelists" / "noyes.yaml").read_text()  # comment kept
+    assert (
+        "# -> CL.NY" in (root / "codelists" / "noyes.yaml").read_text()
+    )  # comment kept
     assert {u["key"] for u in result["updated"]} >= {"adsl", "ADAE"}
     adsl = (root / "datasets" / "adsl.yaml").read_text()
     assert "codelist: NOYES" in adsl and "codelist: NY" not in adsl
     xml = render_xml_bytes(root).decode()
-    assert 'OID="CL.NOYES"' in xml and "CL.NY\"" not in xml
+    assert 'OID="CL.NOYES"' in xml and 'CL.NY"' not in xml
 
 
 def test_move_method_rewrites_method_refs(root):
-    result = rename.rename_object(root, "methods", "adsl/trtsdt", new_key="shared/trt-start")
+    result = rename.rename_object(
+        root, "methods", "adsl/trtsdt", new_key="shared/trt-start"
+    )
     assert (root / "methods" / "shared" / "trt-start.yaml").exists()
     assert not (root / "methods" / "adsl" / "trtsdt.yaml").exists()
     assert result["updated"]
@@ -55,7 +61,9 @@ def test_move_where_clause_and_comment(root):
     text = (root / "analysis-results" / "t14-2-1.yaml").read_text()
     assert "where: alt-wk24" in text
     assert "join_comment: joins/adsl-adlb" in text
-    assert "# required whenever >1 dataset" in text  # comment on a rewritten line survives
+    assert (
+        "# required whenever >1 dataset" in text
+    )  # comment on a rewritten line survives
     render_xml_bytes(root)
 
 
@@ -77,9 +85,17 @@ def test_rename_dataset_updates_dataset_order_and_predecessors(root):
     study["dataset_order"] = ["ADSL", "ADLB"]
     tree.save_object(root, "study", "study", study)
     rename.rename_object(root, "datasets", "adsl", new_name="ADSUBJ")
-    assert tree.read_object(root, "study", "study")["dataset_order"] == ["ADSUBJ", "ADLB"]
+    assert tree.read_object(root, "study", "study")["dataset_order"] == [
+        "ADSUBJ",
+        "ADLB",
+    ]
     adae = tree.read_object(root, "datasets", "ADAE")
-    sources = [v["origin"]["source"] for v in adae["variables"] if isinstance(v.get("origin"), dict) and v["origin"].get("type") == "Predecessor"]
+    sources = [
+        v["origin"]["source"]
+        for v in adae["variables"]
+        if isinstance(v.get("origin"), dict)
+        and v["origin"].get("type") == "Predecessor"
+    ]
     assert sources and all(s.startswith("ADSUBJ.") for s in sources)
     render_xml_bytes(root)
 
@@ -99,7 +115,9 @@ def test_rename_value_list_variable_and_analysis_variables(root):
     rename.rename_variable(root, "adlb", "AVAL", "AVALN")
     assert tree.read_object(root, "valuelists", "adlb__aval")["variable"] == "AVALN"
     ds = tree.read_object(root, "datasets", "adlb")
-    assert next(v for v in ds["variables"] if v["name"] == "AVALN")["valuelist"] == "AVALN"
+    assert (
+        next(v for v in ds["variables"] if v["name"] == "AVALN")["valuelist"] == "AVALN"
+    )
     ar = tree.read_object(root, "analysis_results", "t14-2-1")
     assert "AVALN" in ar["results"][0]["datasets"][0]["variables"]
     render_xml_bytes(root)
@@ -108,11 +126,28 @@ def test_rename_value_list_variable_and_analysis_variables(root):
 @pytest.mark.parametrize(
     ("call", "match"),
     [
-        (lambda r: rename.rename_object(r, "codelists", "ny", new_name="SEX"), "already exists"),
-        (lambda r: rename.rename_object(r, "codelists", "ny", new_key="sex"), "already exists"),
-        (lambda r: rename.rename_object(r, "methods", "labaval", new_name="x"), "file path"),
-        (lambda r: rename.rename_object(r, "study", "study", new_key="x"), "can't be renamed"),
-        (lambda r: rename.rename_object(r, "comments", "studyid_com", new_key="../x"), "invalid"),
+        (
+            lambda r: rename.rename_object(r, "codelists", "ny", new_name="SEX"),
+            "already exists",
+        ),
+        (
+            lambda r: rename.rename_object(r, "codelists", "ny", new_key="sex"),
+            "already exists",
+        ),
+        (
+            lambda r: rename.rename_object(r, "methods", "labaval", new_name="x"),
+            "file path",
+        ),
+        (
+            lambda r: rename.rename_object(r, "study", "study", new_key="x"),
+            "can't be renamed",
+        ),
+        (
+            lambda r: rename.rename_object(
+                r, "comments", "studyid_com", new_key="../x"
+            ),
+            "invalid",
+        ),
         (lambda r: rename.rename_variable(r, "adlb", "PARAMCD", "AVAL"), "already has"),
         (lambda r: rename.rename_variable(r, "adlb", "NOPE", "X"), "no saved variable"),
     ],
@@ -133,11 +168,16 @@ def _route(app, path, method):
 def test_rename_routes(root):
     app = create_app(root)
     rename_route = _route(app, "/api/kinds/{kind}/items/{key:path}/rename", "POST")
-    assert rename_route("methods", "labaval", {"new_key": "adlb/aval"})["key"] == "adlb/aval"
+    assert (
+        rename_route("methods", "labaval", {"new_key": "adlb/aval"})["key"]
+        == "adlb/aval"
+    )
     with pytest.raises(HTTPException) as exc:
         rename_route("methods", "nope", {"new_key": "x"})
     assert exc.value.status_code == 404
-    var_route = _route(app, "/api/kinds/datasets/items/{key:path}/rename-variable", "POST")
+    var_route = _route(
+        app, "/api/kinds/datasets/items/{key:path}/rename-variable", "POST"
+    )
     with pytest.raises(HTTPException) as exc:
         var_route("adlb", {"old": "AVAL", "new": "AVAL"})
     assert exc.value.status_code == 400

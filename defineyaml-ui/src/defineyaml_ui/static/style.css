@@ -653,3 +653,11 @@ details.advanced[open] > summary { margin-bottom: 6px; }
 .check-row.error { border-left-color: var(--danger); }
 .check-row.warning { border-left-color: #d97706; }
 .check-row.info { border-left-color: var(--border); }
+
+/* uiAlert / uiConfirm / uiPrompt (smallDialog in app.js) - in-page replacements for the
+   browser's native dialogs. */
+.modal.modal-small { width: 420px; }
+.dialog-message { white-space: pre-wrap; line-height: 1.45; margin-bottom: 12px; }
+.dialog-input { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
+.dialog-error { color: var(--danger, #b42318); font-size: 12px; margin: 4px 0 0; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }

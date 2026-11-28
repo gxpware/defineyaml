@@ -19,6 +19,8 @@
 // than one file per item - no "new"/"delete", and "used by/orphan" isn't a meaningful
 // question at that granularity (see usages.py's own note on this).
 const SINGLETON_KINDS = { study: true, standards: true, documents: true };
+// Kinds whose references resolve by `name:` (the rest by file path) - a Name edit is a rename.
+const NAME_KINDS = new Set(["datasets", "codelists"]);
 
 const state = {
   kinds: [],
@@ -42,12 +44,14 @@ function notifyDirty() {
   updateDirtyIndicator();
   if (!state.autosave || !currentSave) return;
   clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => currentSave(), AUTOSAVE_DEBOUNCE_MS);
+  autosaveTimer = setTimeout(() => currentSave({ keepName: true }), AUTOSAVE_DEBOUNCE_MS);
 }
 
 function updateDirtyIndicator() {
   const el = document.getElementById("dirty-indicator");
-  if (el) el.textContent = state.dirty ? (state.autosave ? "saving…" : "unsaved changes") : "";
+  if (!el) return;
+  if (state.pendingRename) el.textContent = "Name change - press Save to rename everywhere";
+  else el.textContent = state.dirty ? (state.autosave ? "saving…" : "unsaved changes") : "";
 }
 
 // Closing/reloading the tab with an unsaved edit would silently discard it - same risk
@@ -895,22 +899,13 @@ function isCollapsed(item, list) {
 const DUPLICATE_IDENTITY_FIELDS = ["name", "code", "context"];
 const DUPLICATE_LABEL_FIELDS = ["label", "decode"];
 
-function promptUniqueValue(message, suggested, existingValues) {
-  let value = suggested;
-  for (;;) {
-    value = prompt(message, value);
-    if (value === null) return null; // cancelled
-    value = value.trim();
-    if (!value) {
-      alert("This can't be blank.");
-      continue;
-    }
-    if (existingValues.includes(value)) {
-      alert(`"${value}" is already used in this list - duplicate names collide when the file builds. Pick a different one.`);
-      continue;
-    }
-    return value;
-  }
+// Resolves to a non-blank value not in `existingValues`, or null when cancelled - a clash
+// is reported inline and the dialog stays open.
+function promptUniqueValue(message, suggested, existingValues, title = "Choose a name") {
+  return uiPrompt(message, suggested, {
+    title,
+    validate: (v) => (existingValues.includes(v) ? `"${v}" is already used in this list - duplicate names collide when the file builds. Pick a different one.` : null),
+  });
 }
 
 // Deep-clones `item` and, if it has a name/code/context, prompts for a new one (and a
@@ -918,19 +913,19 @@ function promptUniqueValue(message, suggested, existingValues) {
 // list entries with the same identity, which would derive the same OID and hard-fail
 // `define build`'s collision check. Returns null if the user cancels the identity
 // prompt (a cancelled label prompt just keeps the original label).
-function duplicateItem(item, list) {
+async function duplicateItem(item, list) {
   const clone = JSON.parse(JSON.stringify(item));
   const idField = DUPLICATE_IDENTITY_FIELDS.find((f) => f in item);
   if (idField) {
     const existing = list.map((i) => i[idField]).filter((v) => v !== undefined);
-    const newValue = promptUniqueValue(`New ${idField} for the duplicate (must be unique in this list):`, `${item[idField]}_COPY`, existing);
+    const newValue = await promptUniqueValue(`New ${idField} for the duplicate (must be unique in this list):`, `${item[idField]}_COPY`, existing, "Duplicate");
     if (newValue === null) return null;
     clone[idField] = newValue;
   }
   const labelField = DUPLICATE_LABEL_FIELDS.find((f) => f in item);
   if (labelField) {
-    const newLabel = prompt(`New ${labelField} for the duplicate:`, item[labelField] || "");
-    if (newLabel !== null && newLabel.trim()) clone[labelField] = newLabel.trim();
+    const newLabel = await uiPrompt(`New ${labelField} for the duplicate:`, item[labelField] || "", { title: "Duplicate", allowBlank: true });
+    if (newLabel) clone[labelField] = newLabel;
   }
   return clone;
 }
@@ -1024,8 +1019,8 @@ function cardListEditor(list, fields, opts) {
             class: "row-duplicate",
             type: "button",
             title: "Duplicate",
-            onclick: () => {
-              const copy = duplicateItem(item, list);
+            onclick: async () => {
+              const copy = await duplicateItem(item, list);
               if (copy === null) return; // cancelled
               collapseState.set(copy, false); // a freshly duplicated item always opens expanded
               list.splice(idx + 1, 0, copy);
@@ -1139,8 +1134,8 @@ function tableListEditor(list, fields, opts) {
             class: "row-duplicate",
             type: "button",
             title: "Duplicate",
-            onclick: () => {
-              const copy = duplicateItem(item, list);
+            onclick: async () => {
+              const copy = await duplicateItem(item, list);
               if (copy === null) return; // cancelled
               list.splice(idx + 1, 0, copy);
               notifyDirty();
@@ -1738,7 +1733,7 @@ async function renderCodelistTerms(host, working, opts = {}) {
   };
   const commitCode = (item, v) => {
     if (codeClashes(item, v)) {
-      alert(`A term with code "${(v || "").trim()}" is already in this codelist. Codes must be unique.`);
+      uiAlert(`A term with code "${(v || "").trim()}" is already in this codelist. Codes must be unique.`, "Duplicate code");
       item.code = goodCode.get(item) || null;
       return;
     }
@@ -1750,7 +1745,7 @@ async function renderCodelistTerms(host, working, opts = {}) {
     const m = byDecode.get(v.trim().toLowerCase());
     if (!m) return;
     if (codeClashes(item, m.code)) {
-      alert(`Decode "${v.trim()}" maps to code "${m.code}", already in this codelist - not applied.`);
+      uiAlert(`Decode "${v.trim()}" maps to code "${m.code}", already in this codelist - not applied.`, "Duplicate code");
       return;
     }
     item.code = m.code;
@@ -2287,13 +2282,14 @@ const EDITORS = {
       return t.length ? (t[0].decode != null ? "decoded" : "enumerated") : "decoded";
     };
 
-    function switchKind(next) {
+    async function switchKind(next) {
       const cur = currentKind();
       if (next === cur) return;
       const losingTerms = cur !== "external" && next === "external" && (working.terms || []).length;
       const losingDecodes = cur === "decoded" && next === "enumerated" && (working.terms || []).some((t) => t.decode);
-      if (losingTerms && !confirm("Switching to an external dictionary discards this codelist's terms. Continue?")) return renderEditor();
-      if (losingDecodes && !confirm("Switching to EnumeratedItem drops every term's Decode value. Continue?")) return renderEditor();
+      const lose = (msg) => uiConfirm(msg, { title: "Change codelist kind", danger: true });
+      if (losingTerms && !(await lose("Switching to an external dictionary discards this codelist's terms."))) return renderEditor();
+      if (losingDecodes && !(await lose("Switching to EnumeratedItem drops every term's Decode value."))) return renderEditor();
       if (next === "external") {
         for (const k of ["terms", "extended", "standard", "sas_format_name", "comment", "nci_code", "aliases"]) delete working[k];
         working.external = { dictionary: "", version: "" };
@@ -2525,12 +2521,15 @@ function renderUsagesPanel(usagesData) {
 }
 
 // ---------------------------------------------------------------------------
-// A minimal modal dialog - this app's first multi-step interaction that doesn't
-// fit prompt()/confirm(). `bodyBuilder(close)` builds the modal's content; `close()`
-// tears the overlay down (also wired to Escape and clicking outside the modal).
+// Modal dialogs. `bodyBuilder(close)` builds the modal's content; `close()` tears the
+// overlay down (also wired to Escape and clicking outside the modal). Modals stack:
+// Escape only closes the topmost one. The app never uses the browser's own
+// alert()/confirm()/prompt() - uiAlert/uiConfirm/uiPrompt below are the in-page
+// replacements, each a Promise. (The one native dialog left is beforeunload's, which
+// browsers don't let a page replace.)
 // ---------------------------------------------------------------------------
 
-function openModal(title, bodyBuilder, onClose) {
+function openModal(title, bodyBuilder, onClose, opts = {}) {
   const overlay = el("div", { class: "modal-overlay", onclick: (e) => { if (e.target === overlay) close(); } });
   let closed = false;
   function close() {
@@ -2541,16 +2540,103 @@ function openModal(title, bodyBuilder, onClose) {
     if (onClose) onClose();
   }
   function onKeydown(e) {
-    if (e.key === "Escape") close();
+    if (e.key !== "Escape") return;
+    const all = document.querySelectorAll(".modal-overlay");
+    if (all[all.length - 1] !== overlay) return;
+    e.stopPropagation();
+    close();
   }
   document.addEventListener("keydown", onKeydown);
-  const modal = el("div", { class: "modal" }, [
+  const modal = el("div", { class: `modal${opts.small ? " modal-small" : ""}` }, [
     el("div", { class: "modal-header" }, [el("div", { class: "modal-title" }, title), el("button", { class: "modal-close", type: "button", onclick: close }, "✕")]),
     el("div", { class: "modal-body" }, [bodyBuilder(close)]),
   ]);
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
   return close;
+}
+
+// The shared shape of the three small dialogs: a message, an optional text input, and
+// OK/Cancel. Resolves to the input's value (prompt), true (confirm/alert OK), or null
+// when dismissed. `validate(value)` returns an error string to show inline (the dialog
+// stays open), or null.
+function smallDialog({ title, message, input, okLabel = "OK", cancelLabel = "Cancel", danger = false, validate }) {
+  return new Promise((resolve) => {
+    let result = null;
+    openModal(
+      title,
+      (close) => {
+        const field = input ? el("input", { type: "text", class: "dialog-input" }) : null;
+        if (field) field.value = input.value || "";
+        const err = el("div", { class: "dialog-error", hidden: true });
+        const ok = el("button", { class: danger ? "danger" : "primary", type: "button" }, okLabel);
+        const submit = () => {
+          const value = field ? field.value.trim() : true;
+          const problem = validate ? validate(value) : null;
+          if (problem) {
+            err.textContent = problem;
+            err.hidden = false;
+            if (field) field.focus();
+            return;
+          }
+          result = value;
+          close();
+        };
+        ok.onclick = submit;
+        const onEnter = (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          }
+        };
+        if (field) field.addEventListener("keydown", onEnter);
+        else ok.addEventListener("keydown", onEnter);
+        setTimeout(() => {
+          if (field) {
+            field.focus();
+            field.select();
+          } else ok.focus();
+        }, 0);
+        return el("div", { class: "dialog" }, [
+          message ? el("div", { class: "dialog-message" }, message) : null,
+          field,
+          err,
+          el("div", { class: "dialog-buttons" }, [
+            cancelLabel ? el("button", { class: "secondary", type: "button", onclick: close }, cancelLabel) : null,
+            ok,
+          ]),
+        ]);
+      },
+      () => resolve(result),
+      { small: true }
+    );
+  });
+}
+
+async function uiAlert(message, title = "Note") {
+  await smallDialog({ title, message, cancelLabel: null });
+}
+
+// Resolves true only on OK - Escape, ✕, Cancel and a click outside are all "no".
+async function uiConfirm(message, { title = "Confirm", okLabel = "Continue", danger = false } = {}) {
+  return (await smallDialog({ title, message, okLabel, danger })) === true;
+}
+
+// Resolves to the trimmed text, or null when cancelled. Blank is refused inline unless
+// `allowBlank`.
+function uiPrompt(message, value = "", { title = "Enter a value", okLabel = "OK", validate, allowBlank = false } = {}) {
+  return smallDialog({
+    title,
+    message,
+    okLabel,
+    input: { value },
+    validate: (v) => (!allowBlank && !v ? "This can't be blank." : validate ? validate(v) : null),
+  });
+}
+
+// The recurring "unsaved changes will be lost" gate.
+function confirmDiscard(message = "You have unsaved changes that will be lost. Continue?") {
+  return state.dirty ? uiConfirm(message, { title: "Unsaved changes", okLabel: "Discard changes", danger: true }) : Promise.resolve(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -2925,7 +3011,7 @@ function renderEditor() {
     onchange: (e) => {
       state.autosave = e.target.checked;
       API.putEditorState({ autosave: state.autosave }).catch(() => {});
-      if (state.autosave && state.dirty) currentSave();
+      if (state.autosave && state.dirty) currentSave({ keepName: true });
     },
   });
   autosaveToggle.checked = state.autosave;
@@ -2946,7 +3032,9 @@ function renderEditor() {
           class: "danger",
           type: "button",
           onclick: async () => {
-            if (!confirm(`Delete ${kind}/${key}.yaml?`)) return;
+            const n = state.usages ? state.usages.used_by.length : 0;
+            const warn = n ? ` ${n} object(s) reference it - those references will break.` : "";
+            if (!(await uiConfirm(`Delete ${kind}/${key}.yaml?${warn}`, { title: "Delete", okLabel: "Delete", danger: true }))) return;
             try {
               await API.remove(kind, key);
               delete state.itemsByKind[kind];
@@ -2992,7 +3080,14 @@ function renderEditor() {
     }
   }
 
-  async function doSave() {
+  // A changed Name on a saved dataset/codelist is a rename: references resolve by name,
+  // so writing name: alone would break every one of them. The rest of the object saves
+  // under the old name, then rename.py renames it and rewrites the references (and
+  // moves the file when its name followed the old one). `keepName` (autosave, and the
+  // pre-save of a tree operation) saves everything but the name - renaming mid-typing
+  // would rewrite the whole tree on every pause. Returns true when the disk is current
+  // (a kept name change aside).
+  async function doSave({ keepName = false } = {}) {
     let payload = pruneNulls(state.working);
     if (state.raw) {
       try {
@@ -3000,25 +3095,56 @@ function renderEditor() {
         payload = pruneNulls(state.working);
       } catch (err) {
         showStatus(false, err.message);
-        return;
+        return false;
       }
+    }
+    const oldName = state.savedName;
+    const newName = typeof payload.name === "string" ? payload.name.trim() : payload.name;
+    const renaming = !state.isNew && NAME_KINDS.has(kind) && typeof oldName === "string" && newName !== oldName;
+    if (renaming) {
+      if (!newName) {
+        showStatus(false, "Name can't be blank.");
+        return false;
+      }
+      payload = { ...payload, name: oldName };
     }
     saveBtn.disabled = true;
     clear(errorBox);
     try {
       await API.save(kind, key, payload);
-      showStatus(true, "Saved.");
+      if (renaming && !keepName) {
+        const body = { new_name: newName };
+        const newKey = followingKey(key, oldName, newName);
+        if (newKey && newKey !== key) body.new_key = newKey;
+        let r;
+        try {
+          r = await API.rename(kind, key, body);
+        } catch (err) {
+          renderErrors(errorBox, err);
+          showStatus(false, `Saved, but not renamed: ${describeError(err)}`);
+          return false;
+        }
+        resetEditingState();
+        await reloadAfterTreeOperation(kind, r.key);
+        showStatus(true, `Saved and renamed ${oldName} to ${newName}${describeUpdated(r.updated)}.`);
+        return true;
+      }
+      state.pendingRename = renaming;
+      if (!renaming) state.savedName = payload.name;
+      showStatus(true, renaming ? "Saved - the Name change waits for Save, which renames every reference." : "Saved.");
       if (kind === "standards") refreshStandardsCache();
       if (kind === "documents") refreshDocumentsCache();
       if (kind === "datasets" || kind === "valuelists") refreshRefsCache();
       state.isNew = false;
-      state.dirty = false;
+      state.dirty = renaming;
       updateDirtyIndicator();
       await loadKindItems(kind);
       renderSidebar();
+      return true;
     } catch (err) {
       renderErrors(errorBox, err);
       showStatus(false, "Not saved - see errors above.");
+      return false;
     } finally {
       saveBtn.disabled = false;
     }
@@ -3182,6 +3308,7 @@ function renderSidebar() {
 function resetEditingState() {
   clearTimeout(autosaveTimer);
   state.dirty = false;
+  state.pendingRename = false;
   updateDirtyIndicator();
 }
 
@@ -3194,6 +3321,7 @@ async function selectItem(kind, key) {
     resetEditingState();
     state.selection = { kind, key };
     state.working = data;
+    state.savedName = data && typeof data.name === "string" ? data.name : null;
     state.usages = usages || null;
     state.isNew = false;
     state.raw = false;
@@ -3227,16 +3355,21 @@ function newItem(kind) {
   newBlankItem(kind);
 }
 
-function newBlankItem(kind, presetKey, presetPatch) {
+async function newBlankItem(kind, presetKey, presetPatch) {
   let key = presetKey || kind;
   if (!SINGLETON_KINDS[kind] && !presetKey) {
-    key = prompt(`File name for the new ${kind} entry (no .yaml, "/" for a subdirectory):`);
+    const taken = (state.itemsByKind[kind] || []).map((i) => i.key);
+    key = await uiPrompt(`File name for the new ${kind} entry (no .yaml, "/" for a subdirectory):`, "", {
+      title: "New file",
+      validate: (v) => (taken.includes(v) ? `${kind}/${v}.yaml already exists.` : null),
+    });
     if (!key) return;
   }
   resetEditingState();
   state.selection = { kind, key };
   state.working = JSON.parse(JSON.stringify(NEW_ITEM_SKELETONS[kind] || {}));
   if (presetPatch) Object.assign(state.working, presetPatch);
+  state.savedName = null;
   state.usages = null; // nothing can reference an object that doesn't exist on disk yet
   state.isNew = true;
   state.raw = false;
@@ -3337,8 +3470,8 @@ function openNewDatasetDialog() {
 // Start a blank codelist file, optionally pre-naming it (and deriving its file key from
 // that name) - used both by the "Blank codelist" button and by the codelist picker's
 // "create this name" path.
-function startNewBlankCodelist(name) {
-  if (state.dirty && !confirm("You have unsaved changes that will be lost. Continue to the new codelist?")) return;
+async function startNewBlankCodelist(name) {
+  if (!(await confirmDiscard("You have unsaved changes that will be lost. Continue to the new codelist?"))) return;
   const clean = (name || "").trim();
   const slug = clean.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
   newBlankItem("codelists", slug || undefined, clean ? { name: clean } : undefined);
@@ -3591,9 +3724,9 @@ function openRefPicker(cfg, currentText, setValue) {
           {
             class: "primary",
             type: "button",
-            onclick: () => {
+            onclick: async () => {
               close();
-              if (confirm(`"${raw}" ${cfg.createConfirm}`)) {
+              if (await uiConfirm(`"${raw}" ${cfg.createConfirm}`, { title: "Create", okLabel: "Create" })) {
                 setValue(raw);
                 cfg.onCreate(raw);
               }
@@ -3632,8 +3765,8 @@ function openRefPicker(cfg, currentText, setValue) {
 
 // Start a blank one-file-per-object entry (method/comment), keyed by the path the user
 // typed in the picker (which is exactly how the reference resolves - CLAUDE.md §3).
-function startNewBlankRef(kind, key) {
-  if (state.dirty && !confirm(`You have unsaved changes that will be lost. Continue to the new ${kind.replace(/s$/, "")}?`)) return;
+async function startNewBlankRef(kind, key) {
+  if (!(await confirmDiscard(`You have unsaved changes that will be lost. Continue to the new ${kind.replace(/s$/, "")}?`))) return;
   const clean = (key || "").trim().replace(/^\/+|\/+$/g, "");
   newBlankItem(kind, clean || undefined);
 }
@@ -3724,8 +3857,7 @@ function openWhereClausePicker(currentText, setValue) {
 async function saveBeforeTreeOperation() {
   if (!state.dirty) return true;
   if (!currentSave) return false;
-  await currentSave();
-  if (state.dirty) {
+  if (!(await currentSave({ keepName: true }))) {
     showStatus(false, "Save failed - fix the errors before renaming.");
     return false;
   }
@@ -3748,19 +3880,27 @@ function describeUpdated(updated) {
 // comments, where clauses - references use the path; analysis results and value lists
 // aren't referenced by path, so for them it's just the file name). Either way every
 // reference to it is rewritten so the tree still builds.
+// The file name follows the name when it was derived from it (adsl.yaml for ADSL, NY.yaml
+// for NY): returns the new file name, or null when it doesn't follow.
+function followingKey(key, oldName, newName) {
+  if (!oldName || ![oldName, oldName.toLowerCase()].includes(key)) return null;
+  return key === oldName ? newName : newName.toLowerCase();
+}
+
 function openRenameDialog() {
   const { kind, key } = state.selection;
-  const byName = kind === "datasets" || kind === "codelists";
-  const oldName = state.working.name || "";
-  // The file name follows the name when it was derived from it (adsl.yaml for ADSL).
-  const follows = byName && [oldName, oldName.toLowerCase()].includes(key);
+  const byName = NAME_KINDS.has(kind);
+  // The name on disk is what references use; a Name edited but not yet saved is the
+  // proposed new one.
+  const oldName = state.savedName ?? (state.working.name || "");
+  const follows = byName && followingKey(key, oldName, oldName) !== null;
   const nUsers = state.usages ? state.usages.used_by.length : 0;
   openModal(`Rename ${key}`, (close) => {
     const nameInput = el("input", { type: "text" });
-    nameInput.value = oldName;
+    nameInput.value = state.working.name || oldName;
     const keyInput = el("input", { type: "text" });
-    keyInput.value = key;
-    if (follows) nameInput.addEventListener("input", () => (keyInput.value = key === oldName ? nameInput.value.trim() : nameInput.value.trim().toLowerCase()));
+    keyInput.value = follows ? followingKey(key, oldName, nameInput.value.trim()) || key : key;
+    if (follows) nameInput.addEventListener("input", () => (keyInput.value = followingKey(key, oldName, nameInput.value.trim())));
     const err = el("div", { class: "error-list", hidden: true });
     const go = el("button", { class: "primary", type: "button" }, "Rename");
     go.onclick = async () => {
@@ -3770,6 +3910,7 @@ function openRenameDialog() {
       go.disabled = true;
       try {
         const r = await API.rename(kind, key, body);
+        resetEditingState();
         close();
         await reloadAfterTreeOperation(kind, r.key);
         showStatus(true, `Renamed${describeUpdated(r.updated)}.`);
@@ -3811,25 +3952,25 @@ function stripOidOverrides(value) {
 
 // A new, unsaved object pre-filled from the open one. Datasets and codelists need a new
 // name (references resolve by it); a value list needs a different dataset/variable.
-function duplicateObject() {
+async function duplicateObject() {
   const { kind, key } = state.selection;
   const copy = stripOidOverrides(JSON.parse(JSON.stringify(state.working)));
   const existing = (state.itemsByKind[kind] || []).map((i) => i.key);
   if (kind === "datasets" || kind === "codelists") {
     const taken = (state.itemsByKind[kind] || []).map((i) => i.name).filter(Boolean);
-    const name = promptUniqueValue(`Name for the copy of ${copy.name}:`, `${copy.name}2`, taken);
+    const name = await promptUniqueValue(`Name for the copy of ${copy.name}:`, `${copy.name}2`, taken, "Duplicate");
     if (name == null) return;
     copy.name = name;
   }
   if (kind === "valuelists") {
-    const variable = prompt(`The copy describes which variable of ${copy.dataset}?`, copy.variable);
+    const variable = await uiPrompt(`The copy describes which variable of ${copy.dataset}?`, copy.variable, { title: "Duplicate" });
     if (!variable) return;
     copy.variable = variable;
   }
   const suggested = kind === "datasets" || kind === "codelists" ? copy.name.toLowerCase() : `${key}-copy`;
-  const newKey = promptUniqueValue("File name for the copy (no .yaml):", suggested, existing);
+  const newKey = await promptUniqueValue("File name for the copy (no .yaml):", suggested, existing, "Duplicate");
   if (newKey == null) return;
-  if (state.dirty && !confirm("You have unsaved changes to this object that will be lost. Continue?")) return;
+  if (!(await confirmDiscard("You have unsaved changes to this object that will be lost. Continue?"))) return;
   newBlankItem(kind, newKey, copy);
 }
 
@@ -3840,7 +3981,7 @@ async function renameVariableEverywhere(item) {
   if (!(await saveBeforeTreeOperation())) return;
   const oldName = item.name;
   const taken = (state.working.variables || []).map((v) => v.name).filter((n) => n && n !== oldName);
-  const newName = promptUniqueValue(`Rename ${oldName} - and every reference to ${state.working.name}.${oldName} - to:`, oldName, taken);
+  const newName = await promptUniqueValue(`Rename ${oldName} - and every reference to ${state.working.name}.${oldName} - to:`, oldName, taken, "Rename variable");
   if (newName == null || newName === oldName) return;
   const { key } = state.selection;
   try {
@@ -3950,9 +4091,9 @@ function renderSidebarActions() {
         class: "sidebar-action-link",
         href: "#",
         title: "Open a different define tree, or create one",
-        onclick: (e) => {
+        onclick: async (e) => {
           e.preventDefault();
-          if (state.dirty && !confirm("Leave this tree? Unsaved changes will be lost.")) return;
+          if (!(await confirmDiscard("Leave this tree? Unsaved changes will be lost."))) return;
           clearTimeout(autosaveTimer);
           state.dirty = false;
           currentSave = null;
@@ -3980,7 +4121,7 @@ async function openCheckPanel() {
   }
   clear(body);
   const go = (kind, key) => async () => {
-    if (state.dirty && !confirm("You have unsaved changes that will be lost. Continue?")) return;
+    if (!(await confirmDiscard())) return;
     close();
     await selectItem(kind, key);
   };

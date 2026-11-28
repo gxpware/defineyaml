@@ -112,7 +112,9 @@ def _replace_in_list(seq: Any, match: Callable[[str], bool], new: str) -> int:
     return n
 
 
-def _apply_everywhere(root: Path, scalar: Scalar, mapping: Mapping | None) -> list[dict]:
+def _apply_everywhere(
+    root: Path, scalar: Scalar, mapping: Mapping | None
+) -> list[dict]:
     """Run one rewrite over every object file; write only the files that changed."""
     updated = []
     for kind in treemod.KIND_SPECS:
@@ -124,7 +126,10 @@ def _apply_everywhere(root: Path, scalar: Scalar, mapping: Mapping | None) -> li
                 continue  # an unparseable file can't be safely rewritten
             if not isinstance(data, dict):
                 continue
-            ctx = {"kind": kind, "dataset": data.get("name") if kind == "datasets" else None}
+            ctx = {
+                "kind": kind,
+                "dataset": data.get("name") if kind == "datasets" else None,
+            }
             n = _rewrite(data, scalar, mapping, ctx)
             if n:
                 dump(data, path)
@@ -159,11 +164,15 @@ def rename_object(
     data = treemod.read_object(root, kind, key)
     old_name = data.get("name")
     if new_name is not None and kind not in _NAME_KINDS:
-        raise RenameError(f"{kind} are identified by their file path - give a new file name")
+        raise RenameError(
+            f"{kind} are identified by their file path - give a new file name"
+        )
     if new_name == old_name:
         new_name = None
     if new_key is None and new_name is None:
-        raise RenameError("nothing to rename - the new name/path is the same as the old one")
+        raise RenameError(
+            "nothing to rename - the new name/path is the same as the old one"
+        )
     if new_name is not None:
         if _slug(new_name) is None:
             raise RenameError(f"invalid name {new_name!r}")
@@ -175,10 +184,14 @@ def rename_object(
         if kind in ("methods", "comments", "whereclauses", "analysis_results"):
             # The OID derives from the path slug, so two paths slugging alike collide.
             taken = {
-                _path_slug(i["key"]) for i in treemod.list_items(root, kind) if i["key"] != key
+                _path_slug(i["key"])
+                for i in treemod.list_items(root, kind)
+                if i["key"] != key
             }
             if _path_slug(new_key) in taken:
-                raise RenameError(f"{new_key!r} resolves to the same reference as an existing {kind[:-1]}")
+                raise RenameError(
+                    f"{new_key!r} resolves to the same reference as an existing {kind[:-1]}"
+                )
         try:
             treemod.move_object(root, kind, key, new_key)
         except FileExistsError as exc:
@@ -237,10 +250,20 @@ def _rewrite_dataset_refs(root: Path, old_name: str, new_name: str) -> list[dict
 
     def mapping(node: dict, ctx: dict) -> int:
         n = 0
-        if ctx["kind"] == "study" and "dataset_order" in node and ctx.setdefault("_top", node) is node:
-            n += _replace_in_list(node["dataset_order"], lambda s: _slug(s) == old, new_name)
+        if (
+            ctx["kind"] == "study"
+            and "dataset_order" in node
+            and ctx.setdefault("_top", node) is node
+        ):
+            n += _replace_in_list(
+                node["dataset_order"], lambda s: _slug(s) == old, new_name
+            )
         src = node.get("source")
-        if node.get("type") == "Predecessor" and isinstance(src, str) and first_is_old(src, 2):
+        if (
+            node.get("type") == "Predecessor"
+            and isinstance(src, str)
+            and first_is_old(src, 2)
+        ):
             node["source"] = with_first(src)
             n += 1
         return n
@@ -261,9 +284,13 @@ def rename_variable(root: Path, dataset_key: str, old_var: str, new_var: str) ->
         raise RenameError(f"invalid variable name {new_var!r}")
     if old == new and old_var == new_var:
         raise RenameError("nothing to rename - the new name is the same as the old one")
-    names = [_slug(v.get("name")) for v in data.get("variables") or [] if isinstance(v, dict)]
+    names = [
+        _slug(v.get("name")) for v in data.get("variables") or [] if isinstance(v, dict)
+    ]
     if old not in names:
-        raise RenameError(f"{ds_name} has no saved variable {old_var!r} - save the dataset first")
+        raise RenameError(
+            f"{ds_name} has no saved variable {old_var!r} - save the dataset first"
+        )
     if new != old and new in names:
         raise RenameError(f"{ds_name} already has a variable {new_var!r}")
     ds = _slug(ds_name)
@@ -301,7 +328,11 @@ def rename_variable(root: Path, dataset_key: str, old_var: str, new_var: str) ->
                 node["variable"] = new_var
                 n += 1
         # An ARM analysis dataset: bare variable names scoped by its sibling `dataset:`.
-        if isinstance(node.get("dataset"), str) and _slug(node["dataset"]) == ds and "variables" in node:
+        if (
+            isinstance(node.get("dataset"), str)
+            and _slug(node["dataset"]) == ds
+            and "variables" in node
+        ):
             n += _replace_in_list(node["variables"], lambda s: _slug(s) == old, new_var)
         src = node.get("source")
         if node.get("type") == "Predecessor" and isinstance(src, str) and is_item(src):

@@ -67,7 +67,10 @@ and where clauses are referenced by their file path, so renaming the file is how
 rename them. In a dataset's variables list, the **✎** on a saved variable renames it
 and updates `DATASET.VARIABLE` references, `keys:`, value lists, analysis-result
 variables and Predecessor origins. Pending edits are saved first. A rename refuses a
-name or file that's already taken. `{oid: ...}` references aren't touched. Duplicate
+name or file that's already taken. `{oid: ...}` references aren't touched. Editing a
+saved dataset's or codelist's **Name** field and pressing **Save** is the same rename
+(the file name follows when it was derived from the name); autosave saves everything
+else and leaves a Name change pending until Save. Duplicate
 opens an unsaved copy under a new file name (and a new Name, where the name is the
 identity), with `oid:` overrides dropped so the copy can't collide with the original.
 
