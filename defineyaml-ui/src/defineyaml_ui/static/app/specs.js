@@ -43,6 +43,7 @@ function variableFieldSpecs(hints) {
       key: "codelist", label: "Codelist", kind: "ref",
       hint: "Reference by name, or oid:LITERAL. Double-click to search existing codelists or create a new one.",
       suggest: hints ? (item) => listFor(item, "codelist") : undefined,
+      validate: hints ? (v, item) => codelistStandardCheck(v, entryFor(item)) : undefined,
       picker: (text, setValue) => openCodelistPicker(text, setValue),
     },
     {
@@ -297,4 +298,3 @@ function toggleableListEditor(viewKey, list, fields, opts) {
   render();
   return wrap;
 }
-

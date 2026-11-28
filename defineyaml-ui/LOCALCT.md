@@ -275,5 +275,5 @@ search, grouped file browser with a paginated in-file-searchable table).
   `standards.yaml` only so the editor can find them.
 - The NCI EVS cache (`~/.cache/defineyaml/`) and the DuckDB cache
   (`<tree>/.cache/`) are both disposable - delete either and it rebuilds.
-- Wiring CT into the editor's own field-level validation (a `codelist:` /  CT mismatch
-  flag on a variable, say) is still future work.
+- The only CT check on the editor's fields is the variable Codelist-vs-IG nudge (below,
+  amber, never blocking). Nothing else in the editor validates against CT.

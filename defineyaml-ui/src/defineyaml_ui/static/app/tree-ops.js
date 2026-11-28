@@ -147,4 +147,3 @@ async function renameVariableEverywhere(item) {
     showStatus(false, describeError(e));
   }
 }
-

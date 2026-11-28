@@ -94,7 +94,7 @@ def test_unit_variables_adamig_uses_submission_value_column(folder):
 def test_unit_class(folder):
     assert (
         standard_csv.unit_class(folder, "data_tabulation/SDTMIG_v3.4.csv", "AE")
-        == "Events"
+        == "EVENTS"  # the CSV's "Events", as the XSD ItemGroupClass value
     )
     # ADaM has no Class column - the structure name is the class.
     assert (
@@ -103,6 +103,18 @@ def test_unit_class(folder):
         )
         == "BASIC DATA STRUCTURE"
     )
+
+
+def test_xsd_class():
+    assert standard_csv.xsd_class("Special-Purpose") == "SPECIAL PURPOSE"
+    assert (
+        standard_csv.xsd_class("Subject-Level Analysis Dataset")
+        == "SUBJECT LEVEL ANALYSIS DATASET"
+    )
+    assert standard_csv.xsd_class("Findings About") == "FINDINGS ABOUT"
+    assert (
+        standard_csv.xsd_class("Sponsor Thing") == "Sponsor Thing"
+    )  # left to the check
 
 
 def test_list_codelists_and_search(folder):

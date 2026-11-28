@@ -417,6 +417,21 @@ def _template_regex(name: str) -> re.Pattern[str] | None:
         return None
 
 
+def _codelist_ccode(var: dict, ccode_index: dict[str, str]) -> str | None:
+    """The NCI C-code of a standard variable's codelist - its own C-code cell, else its
+    submission value looked up (case-insensitively) in the configured CT files. Lets the
+    editor accept a sponsor-renamed codelist (`SEX_DM`) that carries the standard's C-code.
+    """
+    if var.get("codelist_ccode"):
+        return var["codelist_ccode"]
+    cl = (var.get("codelist") or "").upper()
+    if cl:
+        for ccode, value in ccode_index.items():
+            if value.upper() == cl:
+                return ccode
+    return None
+
+
 def _std_var_detail(
     std_name: str, unit: str, var: dict, ccode_index: dict[str, str]
 ) -> dict:
@@ -429,20 +444,25 @@ def _std_var_detail(
         "mandatory": bool(var.get("mandatory")),
         "role": var.get("role"),
         "codelist": _resolve_codelist_ref(var, ccode_index),
+        "codelist_ccode": _codelist_ccode(var, ccode_index),
         "description": var.get("description"),
     }
 
 
 def _hint_entry(details: list[dict], template: bool) -> dict:
     codelists: list[str] = []
+    ccodes: list[str] = []
     roles: list[str] = []
     for d in details:
         if d["codelist"] and d["codelist"] not in codelists:
             codelists.append(d["codelist"])
+        if d["codelist_ccode"] and d["codelist_ccode"] not in ccodes:
+            ccodes.append(d["codelist_ccode"])
         if d["role"] and d["role"] not in roles:
             roles.append(d["role"])
     return {
         "codelist": codelists,
+        "codelist_ccode": ccodes,
         "role": roles,
         "sources": [{**d, "template": template} for d in details],
     }
@@ -451,8 +471,8 @@ def _hint_entry(details: list[dict], template: bool) -> dict:
 def dataset_standard_hints(root: Path, dataset_key: str) -> dict:
     """For one dataset: the attached-standard units that describe it, plus - per variable
     name - everything those standards say about it (`variables[NAME]` = `{codelist: [...],
-    role: [...], sources: [{standard, unit, name, label, type, mandatory, role, codelist,
-    description, template}]}`). Backs the variables list's Codelist/Role datalist and its
+    codelist_ccode: [...], role: [...], sources: [{standard, unit, name, label, type,
+    mandatory, role, codelist, codelist_ccode, description, template}]}`). Backs the variables list's Codelist/Role datalist and its
     "ⓘ Standard" info overlay. ADaM templated names (`TRTxxP`, `AGEGRy`, `PxxSwEDT`, ...)
     are matched against the dataset's actual variables (`_template_regex`)."""
     try:

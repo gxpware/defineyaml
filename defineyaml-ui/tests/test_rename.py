@@ -185,3 +185,4 @@ def test_rename_routes(root):
     adlb = next(d for d in refs["datasets"] if d["name"] == "ADLB")
     assert "PARAMCD" in adlb["variables"]
     assert refs["valuelists"][0]["dataset"] == "ADLB"
+    assert {"name": "AGEU", "nci_code": "C66781"} in refs["codelists"]

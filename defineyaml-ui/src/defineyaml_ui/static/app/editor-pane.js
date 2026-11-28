@@ -321,7 +321,7 @@ function renderEditor() {
       showStatus(true, renaming ? "Saved - the Name change waits for Save, which renames every reference." : "Saved.");
       if (kind === "standards") refreshStandardsCache();
       if (kind === "documents") refreshDocumentsCache();
-      if (kind === "datasets" || kind === "valuelists") refreshRefsCache();
+      if (kind === "datasets" || kind === "valuelists" || kind === "codelists") refreshRefsCache();
       state.isNew = false;
       state.dirty = renaming;
       updateDirtyIndicator();
@@ -368,4 +368,3 @@ function showStatus(ok, text) {
   clearTimeout(statusTimer);
   statusTimer = setTimeout(() => (bar.className = "status-bar"), 4000);
 }
-

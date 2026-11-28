@@ -132,13 +132,43 @@ function documentNames() {
 // Datasets, their variables and value lists (GET /api/refs), for suggestions on the
 // DATASET.VARIABLE-style reference fields. Refreshed at boot, after saving a dataset or
 // value list, and after a rename. Saved files only - like documentsCache.
-let refsCache = { datasets: [], valuelists: [] };
+let refsCache = { datasets: [], valuelists: [], codelists: [] };
 async function refreshRefsCache() {
   try {
-    refsCache = await API.refs();
+    refsCache = { codelists: [], ...(await API.refs()) };
   } catch {
-    refsCache = { datasets: [], valuelists: [] };
+    refsCache = { datasets: [], valuelists: [], codelists: [] };
   }
+}
+// oid.slugify: how a `codelist:` name reference resolves to a codelist (by slug of name).
+function refSlug(s) {
+  return String(s || "").toUpperCase().replace(/[^A-Z0-9._]+/g, ".").replace(/\.{2,}/g, ".").replace(/^\.+|\.+$/g, "");
+}
+// A variable's Codelist against what an attached IG names for it (`hint` = one
+// variable-hints entry). Matches on name slug, or - for a sponsor-renamed / subset codelist
+// - on the referenced codelist's nci_code equalling the standard's C-code. An amber
+// nudge only (sponsors may legitimately deviate); null when it can't be judged: no hint,
+// an oid: literal, or a reference to a codelist that isn't saved yet.
+function codelistStandardCheck(v, hint) {
+  // A C-code with no resolved name (no attached CT file has it) still counts.
+  const names = (hint && hint.codelist) || [];
+  const ccodes = (hint && hint.codelist_ccode) || [];
+  if (!names.length && !ccodes.length) return null;
+  const labels = (hint.sources || [])
+    .filter((s) => s.codelist || s.codelist_ccode)
+    .map((s) => (s.codelist && s.codelist_ccode ? `${s.codelist} (${s.codelist_ccode})` : s.codelist || s.codelist_ccode));
+  const want = [...new Set(labels.length ? labels : [...names, ...ccodes])].join(" or ");
+  // tree codelists already carrying the standard's C-code - the likely fix
+  const have = refsCache.codelists.filter((c) => c.nci_code && ccodes.includes(c.nci_code)).map((c) => c.name);
+  const tip = have.length ? ` This tree has ${have.join(", ")}.` : "";
+  const ref = typeof v === "string" ? v.trim() : "";
+  if (!ref) return { warn: true, msg: `Standard expects codelist ${want}.${tip}` };
+  if (/^oid:/i.test(ref)) return null;
+  if (names.some((n) => refSlug(n) === refSlug(ref))) return null;
+  const cl = refsCache.codelists.find((c) => refSlug(c.name) === refSlug(ref));
+  if (!cl) return null;
+  if (cl.nci_code && ccodes.includes(cl.nci_code)) return null;
+  return { warn: true, msg: `Standard expects codelist ${want}; "${cl.name}" ${cl.nci_code ? `is ${cl.nci_code}` : "has no NCI Code"}.${tip}` };
 }
 function datasetNameList() {
   return refsCache.datasets.map((d) => d.name);

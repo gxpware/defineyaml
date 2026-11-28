@@ -183,4 +183,3 @@ function set(obj, path, value) {
   }
   node[last] = value;
 }
-

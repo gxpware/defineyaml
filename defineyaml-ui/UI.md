@@ -180,7 +180,10 @@ full definition (label, type, core, role, codelist, notes). ADaM templated names
 like `TRT01PN` match the IG's `TRTxxPN` - a 2-letter lowercase run (`xx`/`yy`/`zz`)
 is two digits, a single letter (`y`/`z`/`w`) is one or more. Role suggestions need
 an SDTM/CDASH IG (ADaM IG CSVs carry no Role column); the note above the list says
-which fields actually have values.
+which fields actually have values. A variable's **Codelist turns amber** when the
+standard names a codelist and the variable has none, or references a different one.
+A renamed or subset codelist (`NY_Y_only`) counts as the same one if its NCI Code
+matches the standard's.
 
 With a CT file attached, the **codelist term editor** gains autocomplete: Code
 and Decode suggest from the standard, picking one fills the rest of the row, and

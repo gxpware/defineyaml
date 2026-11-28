@@ -177,4 +177,3 @@ function openCopyVariablesModal(targetDatasetKey, existingVariableNames, onCopie
     return body;
   });
 }
-

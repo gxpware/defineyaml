@@ -666,4 +666,3 @@ function openWhereClausePicker(currentText, setValue) {
     setValue
   );
 }
-

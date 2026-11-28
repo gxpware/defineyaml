@@ -165,4 +165,3 @@ function uiPrompt(message, value = "", { title = "Enter a value", okLabel = "OK"
 function confirmDiscard(message = "You have unsaved changes that will be lost. Continue?") {
   return state.dirty ? uiConfirm(message, { title: "Unsaved changes", okLabel: "Discard changes", danger: true }) : Promise.resolve(true);
 }
-

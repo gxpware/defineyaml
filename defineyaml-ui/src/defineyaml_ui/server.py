@@ -318,7 +318,8 @@ def create_app(source: Path | None) -> FastAPI:
     def get_refs():
         # Names the reference fields can point at, for the editor's suggestion lists:
         # datasets and their variables (DATASET.VARIABLE item refs, ARM variables:),
-        # value-level items (DATASET.VARIABLE.ENTRY) and value lists. Best-effort like
+        # value-level items (DATASET.VARIABLE.ENTRY), value lists, and codelists (name +
+        # nci_code, for the variable Codelist-vs-standard check). Best-effort like
         # usages.py: a file that won't parse is skipped, not fatal.
         return _ref_index(app.state.root)
 
@@ -668,8 +669,12 @@ def create_app(source: Path | None) -> FastAPI:
 
 
 def _ref_index(root: Path) -> dict:
-    datasets, valuelists = [], []
-    for kind, out in (("datasets", datasets), ("valuelists", valuelists)):
+    datasets, valuelists, codelists = [], [], []
+    for kind, out in (
+        ("datasets", datasets),
+        ("valuelists", valuelists),
+        ("codelists", codelists),
+    ):
         for item in tree.list_items(root, kind):
             try:
                 data = tree.read_object(root, kind, item["key"])
@@ -698,7 +703,9 @@ def _ref_index(root: Path) -> dict:
                         "entries": entries,
                     }
                 )
-    return {"datasets": datasets, "valuelists": valuelists}
+            elif kind == "codelists" and data.get("name"):
+                out.append({"name": data["name"], "nci_code": data.get("nci_code")})
+    return {"datasets": datasets, "valuelists": valuelists, "codelists": codelists}
 
 
 def _require_kind(kind: str) -> None:

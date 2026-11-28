@@ -291,6 +291,9 @@ def test_dataset_standard_hints_matches_and_suggests(scratch):
     hints = ss.dataset_standard_hints(scratch, "dm")
     assert {"standard": "SDTMIG", "unit": "DM"} in hints["matched"]
     assert hints["variables"]["AGEU"]["codelist"] == ["ageu"]
+    # the submission value resolves to its C-code via the CT file, so the editor can
+    # accept a sponsor-renamed codelist that carries the standard's C-code
+    assert hints["variables"]["AGEU"]["codelist_ccode"] == ["C66781"]
     assert hints["variables"]["AGE"]["role"]  # SDTM Role column populated
     src = hints["variables"]["AGEU"]["sources"][0]
     assert (

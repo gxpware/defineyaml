@@ -323,10 +323,14 @@ def rename_variable(root: Path, dataset_key: str, old_var: str, new_var: str) ->
                     var["name"] = new_var
                     n += 1
             n += _replace_in_list(node.get("keys"), lambda s: _slug(s) == old, new_var)
-        if top and ctx["kind"] == "valuelists":
-            if _slug(node.get("dataset")) == ds and _slug(node.get("variable")) == old:
-                node["variable"] = new_var
-                n += 1
+        if (
+            top
+            and ctx["kind"] == "valuelists"
+            and _slug(node.get("dataset")) == ds
+            and _slug(node.get("variable")) == old
+        ):
+            node["variable"] = new_var
+            n += 1
         # An ARM analysis dataset: bare variable names scoped by its sibling `dataset:`.
         if (
             isinstance(node.get("dataset"), str)

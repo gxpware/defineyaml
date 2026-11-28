@@ -298,4 +298,3 @@ function armResultDetails(result) {
   box.appendChild(armProgrammingCodeFields(result));
   return box;
 }
-

@@ -414,4 +414,3 @@ function openAddVariablesFromStandardsModal(existingNames, onAdd) {
 
   close = openModal("Add variables from standards", (c) => { close = c; return body; });
 }
-

@@ -25,6 +25,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from defineyaml.ct import ITEM_GROUP_CLASSES
+
 from . import csv_db, local_standards
 
 # (variable-name col, label col, type col, codelist-submission-value col, core col,
@@ -179,6 +181,16 @@ def list_units(
     return [{"unit": u, "variable_count": counts[u]} for u in order]
 
 
+def xsd_class(value: str) -> str:
+    """An IG CSV's class spelling as the def:Class XSD enumeration value, when it maps
+    to one: the exports write `Special-Purpose` / `Subject-Level Analysis Dataset`
+    where ItemGroupClass has `SPECIAL PURPOSE` / `SUBJECT LEVEL ANALYSIS DATASET`.
+    Anything else is returned unchanged, so the editor's class check still flags it.
+    """
+    norm = " ".join(value.replace("-", " ").upper().split())
+    return norm if norm in ITEM_GROUP_CLASSES else value
+
+
 def unit_class(
     folder: Path, relpath: str, unit: str, *, cache_root: str | Path | None = None
 ) -> str | None:
@@ -188,12 +200,12 @@ def unit_class(
         return None
     if not layout["cls"]:
         # ADaM: the structure name itself is the def:Class value.
-        return unit.upper()
+        return xsd_class(unit.upper())
     for row in rows:
         if _clean(row.get(layout["unit"])) == unit:
             cls = _clean(row.get(layout["cls"]))
             if cls:
-                return cls
+                return xsd_class(cls)
     return None
 
 
