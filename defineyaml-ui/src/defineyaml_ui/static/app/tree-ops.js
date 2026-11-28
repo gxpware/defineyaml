@@ -20,9 +20,10 @@ async function saveBeforeTreeOperation() {
 }
 
 async function reloadAfterTreeOperation(kind, key) {
-  for (const meta of state.kinds) await loadKindItems(meta.kind);
-  await Promise.all([refreshRefsCache(), refreshDocumentsCache()]);
-  await selectItem(kind, key);
+  await Promise.all([...state.kinds.map((meta) => loadKindItems(meta.kind)), refreshRefsCache(), refreshDocumentsCache()]);
+  // The old key no longer exists - replace its history entry rather than leaving a
+  // Back step that would 404.
+  await selectItem(kind, key, { replace: true });
 }
 
 function describeUpdated(updated) {

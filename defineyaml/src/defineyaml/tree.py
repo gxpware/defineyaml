@@ -10,6 +10,7 @@ the XSD gets a chance to produce an opaque one" boundary (§7.2).
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -102,9 +103,34 @@ def _to_plain(obj: Any) -> Any:
     return obj
 
 
+# Read-only parse cache: (path) -> ((mtime_ns, size), plain data). The editor's
+# "used by" / orphan / reference scans read every file in the tree on each request;
+# re-parsing ~150 files through ruamel round-trip mode costs ~1s per scan, so plain
+# (comment-free) data is cached and invalidated by the file's mtime+size. Saves go
+# through `load()` directly (they need the CommentedMap), never through this cache.
+_PLAIN_CACHE: dict[Path, tuple[tuple[int, int], Any]] = {}
+
+
+def _load_plain_shared(path: Path) -> Any:
+    """Plain data for `path`, possibly shared with other callers - don't mutate."""
+    st = path.stat()
+    sig = (st.st_mtime_ns, st.st_size)
+    hit = _PLAIN_CACHE.get(path)
+    if hit and hit[0] == sig:
+        return hit[1]
+    data = _to_plain(load(path))
+    _PLAIN_CACHE[path] = (sig, data)
+    return data
+
+
+def load_plain(path: Path) -> Any:
+    """`_to_plain(load(path))`, served from the mtime-keyed cache; a private copy."""
+    return copy.deepcopy(_load_plain_shared(path))
+
+
 def _name_and_label(path: Path, key: str) -> tuple[str | None, str]:
     try:
-        data = load(path)
+        data = _load_plain_shared(path)
     except LOAD_ERRORS:
         return None, key
     if not isinstance(data, dict):
@@ -132,7 +158,7 @@ def _apply_dataset_order(root: Path, items: list[dict]) -> list[dict]:
     yet, so it can't lean on linker.py's own ordering without first paying for that.
     """
     try:
-        study_data = load(root / "study.yaml")
+        study_data = _load_plain_shared(root / "study.yaml")
     except LOAD_ERRORS:
         return items
     order = study_data.get("dataset_order") if isinstance(study_data, dict) else None
@@ -210,7 +236,7 @@ def search_items(root: Path, kind: str, q: str, limit: int = 200) -> list[dict]:
         if spec.singleton:
             continue
         try:
-            data = _to_plain(load(_path_for(root, spec, it["key"])))
+            data = _load_plain_shared(_path_for(root, spec, it["key"]))
         except LOAD_ERRORS:
             continue
         for field_path, value in _walk_scalars(data):
@@ -234,7 +260,7 @@ def read_object(root: Path, kind: str, key: str) -> dict:
     path = _path_for(root, spec, key)
     if not path.exists():
         raise NotFoundError(f"{kind}/{key} not found")
-    return _to_plain(load(path))
+    return load_plain(path)
 
 
 def model_class(kind: str, data: dict | None = None) -> type[BaseModel]:

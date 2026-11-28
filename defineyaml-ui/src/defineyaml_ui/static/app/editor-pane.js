@@ -17,11 +17,106 @@ function rawJsonEditor(working, onParsed) {
 }
 
 function renderEmptyState(text) {
+  renderOverview(text);
+}
+
+// The landing page when nothing is open: what's in the tree, what needs attention, and
+// the few whole-tree actions - so a first-time user has somewhere to start.
+function renderOverview(notice) {
   const editorEl = document.getElementById("editor");
   if (!editorEl) return; // setup screen replaced the two-pane layout
   clear(editorEl);
-  editorEl.appendChild(el("div", { id: "empty-state" }, text || "Pick an object on the left to edit it."));
+  document.title = treeTitle || "define edit";
+  const wrap = el("div", { class: "overview" });
+  if (notice) wrap.appendChild(el("div", { class: "overview-notice" }, notice));
+  wrap.appendChild(el("h1", { class: "overview-title" }, treeTitle || "Define tree"));
+  if (treeSource) wrap.appendChild(el("div", { class: "overview-path" }, treeSource));
+
+  const actionRow = el("div", { class: "overview-actions" }, [
+    el("button", { class: "primary", type: "button", onclick: openCheckPanel }, "✓ Check define.xml"),
+    el("button", { class: "secondary", type: "button", onclick: () => window.open(currentHtmlHref(), "_blank") }, "View define.html ↗"),
+    el("button", { class: "secondary", type: "button", onclick: () => window.open("/api/render/xml", "_blank") }, "View define.xml ↗"),
+  ]);
+  wrap.appendChild(actionRow);
+
+  const tiles = el("div", { class: "overview-grid" });
+  for (const meta of state.kinds) {
+    const items = state.itemsByKind[meta.kind] || [];
+    if (meta.singleton) {
+      const exists = items.length > 0;
+      tiles.appendChild(el("button", {
+        class: `overview-tile${exists ? "" : " missing"}`,
+        type: "button",
+        onclick: () => (exists ? navigateTo(meta.kind, meta.kind) : newItem(meta.kind)),
+      }, [
+        el("div", { class: "tile-label" }, meta.label),
+        el("div", { class: "tile-value small" }, exists ? `${meta.kind}.yaml` : "not created"),
+        el("div", { class: "tile-sub" }, exists ? "Open →" : "+ Create"),
+      ]));
+      continue;
+    }
+    const unused = items.filter((i) => i.orphan).length;
+    tiles.appendChild(el("button", {
+      class: "overview-tile",
+      type: "button",
+      title: `Show ${meta.label.toLowerCase()} in the sidebar`,
+      onclick: () => revealGroup(meta.kind),
+    }, [
+      el("div", { class: "tile-label" }, meta.label),
+      el("div", { class: "tile-value" }, String(items.length)),
+      el("div", { class: "tile-sub" }, unused ? el("span", { class: "orphan-badge" }, `${unused} unused`) : items.length ? "all referenced" : "none yet"),
+    ]));
+  }
+  wrap.appendChild(el("h2", { class: "overview-h2" }, "Contents"));
+  wrap.appendChild(tiles);
+
+  wrap.appendChild(el("h2", { class: "overview-h2" }, "Shortcuts"));
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const mod = isMac ? "⌘" : "Ctrl";
+  wrap.appendChild(el("div", { class: "shortcut-list" }, [
+    [[mod, "K"], "Find an object (also /)"],
+    [[mod, "S"], "Save the open object"],
+    [["Alt", "←"], "Back to the previous object"],
+    [["Esc"], "Close a dialog / clear the filter"],
+  ].map(([keys, what]) => el("div", { class: "shortcut" }, [el("span", {}, keys.map((k) => el("kbd", {}, k))), el("span", {}, what)]))));
+  editorEl.appendChild(wrap);
 }
+
+function revealGroup(kind) {
+  sidebarCollapsed.delete(kind);
+  if (sidebarFilter) sidebarFilter = "";
+  renderSidebar();
+  const g = document.querySelector(`#sidebar-tree [data-group="${kind}"]`);
+  if (!g) return;
+  g.scrollIntoView({ block: "start", behavior: "smooth" });
+  const first = g.querySelector(".kind-item");
+  if (first) first.focus({ preventScroll: true });
+}
+
+// Global shortcuts. Ctrl/⌘+S saves (instead of the browser's "save page"); Ctrl/⌘+K, or
+// "/" outside a text field, jumps to the sidebar filter.
+document.addEventListener("keydown", (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+  if (mod && key === "s") {
+    e.preventDefault();
+    if (document.querySelector(".modal-overlay")) return; // a dialog owns the keyboard
+    if (currentSave && state.selection) {
+      // Fields write on `input`, but a few commit side effects on `change` (CT
+      // auto-fill) - fire it for the focused field so the save includes them.
+      const ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) ae.dispatchEvent(new Event("change", { bubbles: true }));
+      currentSave();
+    }
+    return;
+  }
+  const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "") || (e.target && e.target.isContentEditable);
+  if ((mod && key === "k") || (key === "/" && !inField && !mod)) {
+    if (document.querySelector(".modal-overlay")) return;
+    e.preventDefault();
+    focusSidebarFilter();
+  }
+});
 
 // `define` with no arguments starts the server with no tree (server.py's /api/setup/*).
 // Replace the two-pane layout with a launcher: reopen a recent tree, browse to one, or
@@ -181,20 +276,44 @@ async function renderSetup() {
   await go(null);
 }
 
+function kindSingular(kind) {
+  const label = kindLabel(kind);
+  return SINGLETON_KINDS[kind] ? label : label.replace(/s$/, "");
+}
+
+// "DM - Demographics" for a saved object (the sidebar's label), else the file key.
+function selectionLabel(kind, key) {
+  const item = (state.itemsByKind[kind] || []).find((i) => i.key === key);
+  return item && item.label ? item.label : key;
+}
+
 function renderEditor() {
   const editorEl = document.getElementById("editor");
   clear(editorEl);
   const { kind, key } = state.selection;
   const isNew = state.isNew;
 
+  const label = isNew ? `New ${kindSingular(kind).toLowerCase()}` : SINGLETON_KINDS[kind] ? kindLabel(kind) : selectionLabel(kind, key);
+  const cut = label.indexOf(" - ");
+  const fileName = SINGLETON_KINDS[kind] ? `${kind}.yaml` : `${kind}/${key}.yaml`;
+  document.title = `${label} · ${treeTitle || "define edit"}`;
   const header = el("div", { class: "editor-header" }, [
-    el("div", {}, [el("div", { class: "editor-title" }, isNew ? `New ${kind} - ${key}` : key), el("div", { class: "editor-subtitle" }, `${kind}/${key}.yaml`)]),
+    el("div", { class: "editor-heading" }, [
+      el("div", { class: "editor-crumbs" }, [
+        el("span", { class: "crumb-kind" }, kindLabel(kind)),
+        el("span", {}, "›"),
+        el("code", { title: "File in the define tree" }, fileName),
+        isNew ? el("span", { class: "dirty-pill" }, "not saved yet") : null,
+      ]),
+      el("div", { class: "editor-title", title: label }, cut > 0 ? [label.slice(0, cut), el("span", { class: "item-desc" }, label.slice(cut))] : label),
+    ]),
   ]);
 
   const actions = el("div", { class: "editor-actions" });
-  actions.appendChild(el("span", { id: "dirty-indicator", style: "font-size:12px;color:var(--text-dim);align-self:center;margin-right:4px;" }, ""));
+  actions.appendChild(el("span", { id: "dirty-indicator", class: "dirty-pill", "aria-live": "polite" }, ""));
   const autosaveToggle = el("input", {
     type: "checkbox",
+    role: "switch",
     onchange: (e) => {
       state.autosave = e.target.checked;
       API.putEditorState({ autosave: state.autosave }).catch(() => {});
@@ -202,43 +321,74 @@ function renderEditor() {
     },
   });
   autosaveToggle.checked = state.autosave;
-  actions.appendChild(
-    el("label", { style: "display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim);align-self:center;margin-right:4px;cursor:pointer;" }, [autosaveToggle, "Autosave"])
-  );
-  const rawBtn = el("button", { class: "secondary", type: "button", onclick: () => { state.raw = !state.raw; renderEditor(); } }, state.raw ? "Structured" : "Raw JSON");
-  actions.appendChild(rawBtn);
-  if (!SINGLETON_KINDS[kind] && !isNew) {
-    actions.appendChild(el("button", { class: "secondary", type: "button", title: "Rename or move this object, updating every reference to it", onclick: openRenameDialog }, "Rename…"));
-    actions.appendChild(el("button", { class: "secondary", type: "button", title: "Start a new object as a copy of this one", onclick: duplicateObject }, "Duplicate…"));
-  }
+  actions.appendChild(el("label", { class: "toggle", title: "Save automatically ~1s after each edit (a Name change still waits for Save)" }, [autosaveToggle, "Autosave"]));
+
+  // Form / JSON: the raw-JSON fallback is a view of the same working copy.
+  const setRaw = (raw) => {
+    if (state.raw === raw) return;
+    if (state.raw && rawTa) {
+      try {
+        state.working = rawTa.parse();
+      } catch (err) {
+        showStatus(false, err.message);
+        return;
+      }
+    }
+    state.raw = raw;
+    renderEditor();
+  };
+  actions.appendChild(el("div", { class: "segmented", role: "group", "aria-label": "Editor view" }, [
+    el("button", { type: "button", class: state.raw ? "" : "active", title: "Structured form", onclick: () => setRaw(false) }, "Form"),
+    el("button", { type: "button", class: state.raw ? "active" : "", title: "Edit the object as raw JSON - for anything the form doesn't cover", onclick: () => setRaw(true) }, "JSON"),
+  ]));
+
   if (!SINGLETON_KINDS[kind]) {
-    actions.appendChild(
-      el(
-        "button",
-        {
-          class: "danger",
-          type: "button",
-          onclick: async () => {
-            const n = state.usages ? state.usages.used_by.length : 0;
-            const warn = n ? ` ${n} object(s) reference it - those references will break.` : "";
-            if (!(await uiConfirm(`Delete ${kind}/${key}.yaml?${warn}`, { title: "Delete", okLabel: "Delete", danger: true }))) return;
-            try {
-              await API.remove(kind, key);
-              delete state.itemsByKind[kind];
-              state.selection = null;
-              await loadKindItems(kind);
-              renderSidebar();
-              renderEmptyState("Deleted. Pick another object on the left.");
-            } catch (err) {
-              showStatus(false, describeError(err));
-            }
-          },
-        },
-        "Delete"
-      )
-    );
+    const menu = el("details", { class: "menu" });
+    const closeMenu = () => menu.removeAttribute("open");
+    const item = (text, title, onclick, cls) => el("button", { type: "button", title, class: cls || "", onclick: () => { closeMenu(); onclick(); } }, text);
+    const list = el("div", { class: "menu-list", role: "menu" });
+    if (!isNew) {
+      list.appendChild(item("Rename…", "Rename or move this object, updating every reference to it", openRenameDialog));
+      list.appendChild(item("Duplicate…", "Start a new object as a copy of this one", duplicateObject));
+      list.appendChild(el("hr"));
+    }
+    list.appendChild(item(isNew ? "Discard" : "Delete…", isNew ? "Drop this unsaved object" : "Delete this file", async () => {
+      if (isNew) {
+        if (!(await confirmDiscard())) return;
+        resetEditingState();
+        state.selection = null;
+        state.isNew = false;
+        renderSidebar();
+        renderOverview();
+        return;
+      }
+      const n = state.usages ? state.usages.used_by.length : 0;
+      const warn = n ? ` ${n} reference(s) to it will break.` : "";
+      if (!(await uiConfirm(`Delete ${fileName}?${warn}`, { title: "Delete", okLabel: "Delete", danger: true }))) return;
+      try {
+        await API.remove(kind, key);
+        resetEditingState();
+        state.selection = null;
+        await loadKindItems(kind);
+        setHash(null, null, { replace: true });
+        renderSidebar();
+        renderOverview();
+        showStatus(true, `Deleted ${fileName}.`);
+      } catch (err) {
+        showStatus(false, describeError(err));
+      }
+    }, "danger-item"));
+    menu.appendChild(el("summary", { class: "secondary icon-summary", title: "More actions", "aria-label": "More actions" }, "⋯"));
+    menu.appendChild(list);
+    // Close on outside click.
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) return;
+      const off = (e) => { if (!menu.contains(e.target)) { closeMenu(); document.removeEventListener("mousedown", off); } };
+      setTimeout(() => document.addEventListener("mousedown", off), 0);
+    });
+    actions.appendChild(menu);
   }
-  const saveBtn = el("button", { class: "primary", type: "button", onclick: () => doSave() }, "Save");
+  const saveBtn = el("button", { class: "primary", type: "button", title: "Save (Ctrl+S)", onclick: () => doSave() }, "Save");
   actions.appendChild(saveBtn);
   header.appendChild(actions);
   editorEl.appendChild(header);
@@ -247,15 +397,16 @@ function renderEditor() {
     editorEl.appendChild(renderUsagesPanel(state.usages));
   }
 
+  let rawTa = null;
   const errorBox = el("div", { id: "error-box" });
   editorEl.appendChild(errorBox);
 
   const body = el("div", { id: "editor-body" });
   editorEl.appendChild(body);
 
-  let rawTa = null;
   if (state.raw) {
     rawTa = rawJsonEditor(state.working);
+    body.appendChild(el("div", { class: "field-hint", style: "margin-bottom:8px;" }, "The whole object as JSON - what Save writes back (comments in the YAML are kept for unchanged keys)."));
     body.appendChild(rawTa);
   } else {
     const builder = EDITORS[kind];
@@ -363,8 +514,13 @@ function showStatus(ok, text) {
     bar = el("div", { id: "status-bar", class: "status-bar" });
     document.body.appendChild(bar);
   }
+  bar.className = "status-bar";
+  void bar.offsetWidth; // restart the entry animation for back-to-back messages
   bar.className = `status-bar ${ok ? "ok" : "error"}`;
   bar.textContent = text;
+  bar.title = "Click to dismiss";
+  bar.onclick = () => (bar.className = "status-bar");
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => (bar.className = "status-bar"), 4000);
+  // Errors stay up longer - they usually need reading.
+  statusTimer = setTimeout(() => (bar.className = "status-bar"), ok ? 3500 : 9000);
 }

@@ -38,13 +38,24 @@ function renderUsagesPanel(usagesData) {
       rows.push(
         el("div", { class: "usage-row" }, [
           el("span", { class: "usage-kind" }, kindLabel(k)),
-          el("button", { class: "usage-link", type: "button", onclick: () => selectItem(k, obj.key) }, obj.label),
+          el("button", { class: "usage-link", type: "button", onclick: () => navigateTo(k, obj.key) }, obj.label),
           el("span", { class: "usage-field" }, `via ${[...obj.fields].join(", ")}`),
         ])
       );
     }
   }
-  return el("div", { class: "usages-panel" }, [el("div", { class: "usages-title" }, `Used by ${usagesData.used_by.length === 1 ? "1 object" : `${rows.length} object(s)`}:`), ...rows]);
+  // A long list (DM is used by every SDTM domain's STUDYID) starts collapsed to a one-line
+  // summary so it doesn't push the form below the fold.
+  const n = rows.length;
+  const names = Object.values(byKind).flat().map((u) => u.label.split(" - ")[0]);
+  const preview = [...new Set(names)].slice(0, 4).join(", ") + (n > 4 ? ", …" : "");
+  return el("details", { class: "usages-panel", open: n <= 4 ? "" : null }, [
+    el("summary", {}, [
+      el("span", { class: "usages-title" }, `Used by ${n} object${n === 1 ? "" : "s"}`),
+      el("span", { class: "usages-preview field-hint" }, preview),
+    ]),
+    ...rows,
+  ]);
 }
 
 // ---------------------------------------------------------------------------

@@ -214,7 +214,7 @@ function cardListEditor(list, fields, opts) {
 // duplicateItem()'s identity-uniqueness prompt and the same in-place moveItem()
 // mutation cardListEditor uses, so the two layouts can't drift in what they allow.
 function tableListEditor(list, fields, opts) {
-  const container = el("div", { class: "table-list" });
+  const container = el("div", { class: "table-list-wrap" });
   let dragFromIdx = null;
 
   function moveItem(fromIdx, toIdx) {
@@ -241,14 +241,14 @@ function tableListEditor(list, fields, opts) {
       },
     });
     row.appendChild(
-      el("td", { class: "row-table-handle" }, [
+      el("td", { class: "row-table-handle" }, filterText ? [] : [
         el("span", { class: "drag-handle", draggable: "true", title: "Drag to reorder", ondragstart: (e) => { dragFromIdx = idx; e.dataTransfer.effectAllowed = "move"; }, ondragend: () => (dragFromIdx = null) }, "⠿"),
         el("button", { class: "row-move", type: "button", title: "Move up", disabled: idx === 0 ? "" : null, onclick: () => moveItem(idx, idx - 1) }, "▲"),
         el("button", { class: "row-move", type: "button", title: "Move down", disabled: idx === list.length - 1 ? "" : null, onclick: () => moveItem(idx, idx + 1) }, "▼"),
       ])
     );
     for (const spec of fields) {
-      row.appendChild(el("td", {}, buildCellFromSpec(spec, item, { rerender })));
+      row.appendChild(el("td", { "data-col": spec.key || null }, buildCellFromSpec(spec, item, { rerender })));
     }
     row.appendChild(
       el("td", { class: "row-table-actions" }, [
@@ -287,21 +287,51 @@ function tableListEditor(list, fields, opts) {
     return el("tr", { class: "array-item-extra" }, [el("td", { colspan: String(fields.length + 2) }, [content])]);
   }
 
+  // A long list (ADSL's ~150 variables, a 40-term codelist) gets a filter box that hides
+  // rows not containing the text in any field. View-only: it never changes `list`, and
+  // add/reorder still act on the full list (reordering while filtered is disabled so a
+  // "move up" can't jump over hidden rows unexpectedly).
+  const FILTER_MIN_ROWS = 12;
+  let filterText = "";
+  const filterInput = el("input", { type: "search", placeholder: "Filter rows…", "aria-label": "Filter rows" });
+  const countLabel = el("span", { class: "list-count" });
+  filterInput.addEventListener("input", () => { filterText = filterInput.value.trim().toLowerCase(); rerender(); });
+  filterInput.addEventListener("keydown", (e) => { if (e.key === "Escape" && filterInput.value) { e.stopPropagation(); filterInput.value = ""; filterText = ""; rerender(); } });
+  const toolbar = el("div", { class: "list-toolbar" }, [filterInput, countLabel]);
+  const host = el("div", { class: "table-list" });
+
+  function matches(item) {
+    if (!filterText) return true;
+    return JSON.stringify(item).toLowerCase().includes(filterText);
+  }
+
   function rerender() {
     clear(container);
+    clear(host);
+    if (list.length >= FILTER_MIN_ROWS || filterText) container.appendChild(toolbar);
+    // An empty list is just its "+ Add" button - no empty bordered grid.
+    if (list.length) container.appendChild(host);
     const tbody = el("tbody", {});
+    let shown = 0;
     list.forEach((item, idx) => {
+      if (!matches(item)) return;
+      shown += 1;
       tbody.appendChild(renderRow(item, idx));
       if (opts.extra) {
         const extraRow = renderExtraRow(item);
         if (extraRow) tbody.appendChild(extraRow);
       }
     });
+    countLabel.textContent = filterText ? `${shown} of ${list.length} rows` : `${list.length} rows`;
+    container.classList.toggle("is-filtered", !!filterText);
+    if (filterText && !shown) {
+      tbody.appendChild(el("tr", {}, [el("td", { colspan: String(fields.length + 2), class: "field-hint", style: "padding:12px;" }, "No rows match the filter.")]));
+    }
     const table = el("table", { class: "rows" }, [
-      el("thead", {}, [el("tr", {}, [el("th", {}, ""), ...fields.map((f) => el("th", {}, f.label)), el("th", {}, "")])]),
+      el("thead", {}, [el("tr", {}, [el("th", {}, ""), ...fields.map((f) => el("th", { "data-col": f.key || null }, f.label)), el("th", {}, "")])]),
       tbody,
     ]);
-    container.appendChild(table);
+    host.appendChild(table);
     container.appendChild(
       el(
         "button",
@@ -309,9 +339,18 @@ function tableListEditor(list, fields, opts) {
           class: "row-add",
           type: "button",
           onclick: () => {
+            if (filterText) { filterInput.value = ""; filterText = ""; }
             list.push(opts.newItem());
             notifyDirty();
             rerender();
+            // Bring the new row into view and focus its first field.
+            const rows = host.querySelectorAll("tr.array-item");
+            const last = rows[rows.length - 1];
+            if (last) {
+              last.scrollIntoView({ block: "nearest" });
+              const f = last.querySelector("input:not([type=checkbox]):not([disabled]), select");
+              if (f) f.focus();
+            }
           },
         },
         opts.addLabel || "+ Add"

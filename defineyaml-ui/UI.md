@@ -9,8 +9,8 @@ Install: `uv sync --all-packages` (workspace), or `pip install ./defineyaml ./de
 
 Starts a local web editor (FastAPI + a dependency-free vanilla-JS frontend,
 `defineyaml-ui/src/defineyaml_ui/`) over the file tree: browse every object kind in the
-sidebar, edit it in a structured form (or as raw JSON, for whatever a form
-doesn't cover yet), Save writes back through `ruamel.yaml`'s round-trip mode
+sidebar, edit it in a structured form (or switch the header's **Form / JSON**
+control to edit it as raw JSON), Save writes back through `ruamel.yaml`'s round-trip mode
 so comments, key order and untouched fields survive - the same guarantee
 `define fmt` is built on ([core CLAUDE.md](../defineyaml/CLAUDE.md) §1). No auth; it's a localhost-only tool.
 Opening a tree here also adds it to the Recent list a bare `define` (above)
@@ -19,10 +19,29 @@ offers.
 If `--source` isn't a directory (the default `define/` doesn't exist, or a
 typo'd path), `define edit` doesn't error - it starts on the same launcher a
 bare `define` shows, so you can pick or create a tree from the browser. And
-once a tree is open, an **"Open another tree"** link in the sidebar switches
-to a different one without restarting the server.
+once a tree is open, **Switch…** (beside the tree's path in the sidebar
+header) switches to a different one without restarting the server.
 
-Two links under the sidebar header, "View define.xml" and "View define.html",
+**Finding your way around.** With nothing open, the editor shows an
+**overview** of the tree: how many objects of each kind it holds, how many
+nothing references ("unused"), and buttons for Check / View define.html /
+View define.xml. Clicking the study name in the sidebar returns to it. The
+sidebar's **filter box** (Ctrl/⌘+K, or `/`) narrows every group to the
+objects whose name, label or file name contains the text; Enter opens the
+first match, Escape clears it. Study, Standards and Documents sit together
+under one *Study* group; each other group shows its count. The open object
+is in the address bar (`#/datasets/dm`), so a reload stays on it, a link
+opens it directly, and the browser's Back/Forward step between objects
+you've visited. **Ctrl/⌘+S** saves. Moving to another object (sidebar,
+"Used by" links, Back, a Check-panel link, "+" for a new one) with unsaved
+edits asks first - Discard or stay.
+
+Tables with 12 or more rows (a dataset's variables, a codelist's terms)
+get a **Filter rows** box; reordering is paused while a filter is on. In
+wide tables the row handle and Name column stay in view while scrolling
+sideways. The editor follows the system's light/dark setting.
+
+The sidebar's **define.html ↗** and **define.xml ↗** links
 build the current tree on demand and open it in a new browser tab -
 `GET /api/render/xml`/`GET /api/render/html`, the same linker pass and XML
 emission `define build` runs, plus (for HTML) an XSLT transform through the
@@ -60,7 +79,8 @@ flagged - define.xml requires one. Clearing a field removes its line from the
 YAML, and an optional list left empty isn't written.
 
 **Rename and duplicate.** Every object (except the study, standards and documents
-files) has **Rename…** and **Duplicate…** in its header. Rename changes a dataset's
+files) has **Rename…** and **Duplicate…** in its header's **⋯** menu (with
+Delete…). Rename changes a dataset's
 or codelist's Name, and/or any object's file name (a `/` makes a subdirectory), then
 updates every reference to it across the tree so it still builds. Methods, comments
 and where clauses are referenced by their file path, so renaming the file is how you
@@ -107,8 +127,8 @@ editor says so and points you to a named where clause.
 
 Drop additional `*.xsl` files into `src/defineyaml/stylesheets/` (a restyled
 fork, a sponsor's house variant - each must be self-contained XSLT 1.0, same
-as the bundled one) and a small stylesheet picker appears next to "View
-define.html"; with only the bundled stylesheet present it stays a plain
+as the bundled one) and a small stylesheet picker appears under the
+define.html link; with only the bundled stylesheet present it stays a plain
 link. `GET /api/render/stylesheets` lists what's available;
 `GET /api/render/html?stylesheet=<stem>` renders with a chosen one (unknown
 name → 400).
@@ -120,7 +140,7 @@ into whatever order matters for a review - the ItemGroupDef sequence
 every other kind's document order is cosmetic, since each object is
 independently OID-referenced rather than read in sequence.
 
-A "CDISC Standards Browser" link opens a separate window (`/cdisc-viewer`,
+The sidebar's "Standards & CT browser" link opens a separate window (`/cdisc-viewer`,
 [CLAUDE.md](CLAUDE.md) §2) - a local-first lookup for Controlled Terminology and standards
 metadata, independent of any one `define/` tree (so a window, not a tab).
 Two panels:

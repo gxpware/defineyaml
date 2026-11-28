@@ -262,7 +262,7 @@ const EDITORS = {
       copyVariablesButton(
         state.selection.key,
         () => new Set(working.variables.map((v) => v.name)),
-        () => selectItem("datasets", state.selection.key)
+        () => selectItem("datasets", state.selection.key, { replace: true })
       )
     );
     wrap.appendChild(actionRow);

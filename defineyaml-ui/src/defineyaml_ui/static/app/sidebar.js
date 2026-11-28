@@ -14,84 +14,165 @@ async function loadKindItems(kind) {
 // server-persisted last-view/autosave state) - resets on reload, same as any
 // ordinary tree-view expand state.
 const sidebarCollapsed = new Set();
+// The sidebar's filter box (renderSidebarSearch). While it holds text, every group
+// shows only its matching items, groups with no match are hidden, and collapse /
+// dataset reordering are suspended (reordering a filtered list would be ambiguous).
+let sidebarFilter = "";
+// Study, Standards and Documents are one file each - shown as three items under one
+// "Study" group rather than three one-item groups.
+const SETUP_GROUP = "__setup__";
+
+function itemMatches(item, q) {
+  return `${item.label || ""} ${item.key || ""}`.toLowerCase().includes(q);
+}
+
+// "DM - Demographics" -> bold name + dim description; the query (if any) highlighted.
+function itemLabelNode(label, q) {
+  const text = String(label || "");
+  const cut = text.indexOf(" - ");
+  const parts = cut > 0 ? [["item-name", text.slice(0, cut)], ["item-desc", text.slice(cut)]] : [[null, text]];
+  return el("span", { class: "kind-item-label" }, parts.map(([cls, t]) => el("span", cls ? { class: cls } : {}, highlight(t, q))));
+}
+
+function highlight(text, q) {
+  if (!q) return text;
+  const at = text.toLowerCase().indexOf(q);
+  if (at < 0) return text;
+  return [text.slice(0, at), el("mark", {}, text.slice(at, at + q.length)), text.slice(at + q.length)];
+}
+
+// The filter input is created once and kept (re-creating it on every renderSidebar()
+// would drop focus mid-typing); only the collapse-all button beside it re-renders.
+function renderSidebarSearch() {
+  const box = document.getElementById("sidebar-search");
+  if (!box) return;
+  let input = document.getElementById("sidebar-filter-input");
+  if (!input) {
+    input = el("input", {
+      id: "sidebar-filter-input",
+      type: "search",
+      placeholder: "Filter objects…",
+      "aria-label": "Filter objects in the sidebar",
+      autocomplete: "off",
+      spellcheck: "false",
+    });
+    input.addEventListener("input", () => { sidebarFilter = input.value; renderSidebar(); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        input.value = "";
+        sidebarFilter = "";
+        renderSidebar();
+        input.blur();
+      } else if (e.key === "Enter" || e.key === "ArrowDown") {
+        // Enter opens the first match; ArrowDown moves into the list (then Tab/arrows).
+        const first = document.querySelector("#sidebar-tree .kind-item");
+        if (!first) return;
+        e.preventDefault();
+        if (e.key === "Enter") first.click();
+        else first.focus();
+      }
+    });
+    clear(box);
+    box.appendChild(el("div", { class: "sidebar-filter" }, [input, el("kbd", { title: "Ctrl+K or / focuses the filter" }, "Ctrl K")]));
+    box.appendChild(el("span", { id: "sidebar-collapse-slot" }));
+  }
+  if (input.value !== sidebarFilter) input.value = sidebarFilter;
+  const slot = document.getElementById("sidebar-collapse-slot");
+  clear(slot);
+  const groupIds = sidebarGroups().map((g) => g.id);
+  const allCollapsed = groupIds.length > 0 && groupIds.every((id) => sidebarCollapsed.has(id));
+  slot.appendChild(el("button", {
+    class: "icon-btn",
+    type: "button",
+    title: allCollapsed ? "Expand all groups" : "Collapse all groups",
+    "aria-label": allCollapsed ? "Expand all groups" : "Collapse all groups",
+    onclick: () => {
+      if (allCollapsed) sidebarCollapsed.clear();
+      else for (const id of groupIds) sidebarCollapsed.add(id);
+      renderSidebar();
+    },
+  }, allCollapsed ? "⊞" : "⊟"));
+}
+
+function focusSidebarFilter() {
+  const input = document.getElementById("sidebar-filter-input");
+  if (!input) return;
+  input.focus();
+  input.select();
+}
+
+// Sidebar groups: one "Study" group for the three singleton files, then one group per
+// collection kind, in /api/kinds order.
+function sidebarGroups() {
+  const singles = state.kinds.filter((m) => m.singleton);
+  const groups = [];
+  if (singles.length) groups.push({ id: SETUP_GROUP, label: "Study", singles });
+  for (const meta of state.kinds) if (!meta.singleton) groups.push({ id: meta.kind, label: meta.label, meta });
+  return groups;
+}
 
 function renderSidebar() {
+  renderSidebarSearch();
   const tree = document.getElementById("sidebar-tree");
+  const scroll = tree.scrollTop;
   clear(tree);
-  tree.appendChild(
-    el("div", { class: "sidebar-toolbar" }, [
-      el(
-        "button",
-        {
-          class: "secondary",
-          type: "button",
-          style: "font-size:11px;padding:3px 8px;margin-right:6px;",
-          onclick: () => { sidebarCollapsed.clear(); renderSidebar(); },
-        },
-        "Expand all"
-      ),
-      el(
-        "button",
-        {
-          class: "secondary",
-          type: "button",
-          style: "font-size:11px;padding:3px 8px;",
-          onclick: () => { for (const meta of state.kinds) sidebarCollapsed.add(meta.kind); renderSidebar(); },
-        },
-        "Collapse all"
-      ),
-    ])
-  );
-  for (const meta of state.kinds) {
-    const items = state.itemsByKind[meta.kind] || [];
+  const q = sidebarFilter.trim().toLowerCase();
+  let shown = 0;
+
+  for (const g of sidebarGroups()) {
+    if (g.singles) {
+      const rows = g.singles
+        .map((meta) => ({ meta, exists: (state.itemsByKind[meta.kind] || []).length > 0 }))
+        .filter(({ meta }) => !q || meta.label.toLowerCase().includes(q));
+      if (q && !rows.length) continue;
+      shown += rows.length;
+      const containsSelection = state.selection && g.singles.some((m) => m.kind === state.selection.kind);
+      const collapsed = !q && sidebarCollapsed.has(g.id) && !containsSelection;
+      const itemsBox = el("div", { class: "kind-items", hidden: collapsed || null });
+      for (const { meta, exists } of rows) {
+        if (!exists) {
+          itemsBox.appendChild(el("button", { class: "kind-item", type: "button", title: `${meta.label.toLowerCase()}.yaml doesn't exist yet`, onclick: () => newItem(meta.kind) }, [
+            el("span", { class: "kind-item-label" }, [el("span", { class: "item-desc" }, `+ Create ${meta.label.toLowerCase()}.yaml`)]),
+          ]));
+          continue;
+        }
+        const selected = state.selection && state.selection.kind === meta.kind;
+        itemsBox.appendChild(el("button", { class: `kind-item${selected ? " selected" : ""}`, type: "button", "data-kind": meta.kind, "data-key": meta.kind, onclick: () => navigateTo(meta.kind, meta.kind) }, itemLabelNode(meta.label, q)));
+      }
+      tree.appendChild(el("div", { class: "kind-group" }, [groupHeader(g, null, collapsed), itemsBox]));
+      continue;
+    }
+
+    const meta = g.meta;
+    const all = state.itemsByKind[meta.kind] || [];
+    const items = q ? all.filter((i) => itemMatches(i, q)) : all;
+    if (q && !items.length) continue;
+    shown += items.length;
     // Never render a group collapsed if it contains the current selection - the
     // selected item should always stay visible in the sidebar.
     const containsSelection = state.selection && state.selection.kind === meta.kind;
-    const collapsed = sidebarCollapsed.has(meta.kind) && !containsSelection;
-
-    const group = el("div", { class: "kind-group" });
+    const collapsed = !q && sidebarCollapsed.has(meta.kind) && !containsSelection;
     const itemsBox = el("div", { class: "kind-items", hidden: collapsed || null });
-    const chevron = el("span", { style: "display:inline-block;width:12px;" }, collapsed ? "▸" : "▾");
-    const header = el(
-      "div",
-      {
-        class: "kind-group-header",
-        onclick: () => {
-          if (sidebarCollapsed.has(meta.kind)) sidebarCollapsed.delete(meta.kind);
-          else sidebarCollapsed.add(meta.kind);
-          renderSidebar();
-        },
-      },
-      [
-        el("span", {}, [chevron, meta.label]),
-        meta.singleton ? null : el("button", { class: "kind-add", type: "button", title: `New ${meta.label}`, onclick: (e) => { e.stopPropagation(); newItem(meta.kind); } }, "+"),
-      ]
-    );
-    group.appendChild(header);
-    if (items.length === 0) {
-      itemsBox.appendChild(el("div", { class: "kind-empty" }, meta.singleton ? "not created yet" : "none"));
-      if (meta.singleton) {
-        itemsBox.appendChild(el("button", { class: "row-add", type: "button", onclick: () => newItem(meta.kind) }, `+ Create ${meta.label.toLowerCase()}.yaml`));
-      }
-    }
+    if (all.length === 0) itemsBox.appendChild(el("div", { class: "kind-empty" }, "none yet"));
+
     // Datasets are the one kind whose sequence is real content - the ItemGroupDef
     // order define.html is read top-to-bottom in (CLAUDE.md's study.yaml
     // dataset_order:) - so they're the only kind that gets reorder controls here.
     // Every other kind's document order is cosmetic (each object is independently
     // OID-referenced), so reordering there would just be UI for its own sake.
-    const reorderable = meta.kind === "datasets";
+    const reorderable = meta.kind === "datasets" && !q;
     function moveDatasetItem(fromIdx, toIdx) {
-      if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length) return;
-      const [moved] = items.splice(fromIdx, 1);
-      items.splice(toIdx, 0, moved);
-      API.putDatasetOrder(items.map((i) => i.name).filter(Boolean)).catch(() => {});
+      if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= all.length || toIdx < 0 || toIdx >= all.length) return;
+      const [moved] = all.splice(fromIdx, 1);
+      all.splice(toIdx, 0, moved);
+      API.putDatasetOrder(all.map((i) => i.name).filter(Boolean)).catch((err) => showStatus(false, `Dataset order not saved: ${describeError(err)}`));
       renderSidebar();
     }
     let dragFromIdx = null;
     items.forEach((item, idx) => {
       const selected = state.selection && state.selection.kind === meta.kind && state.selection.key === item.key;
-      const label = item.orphan ? [item.label, el("span", { class: "orphan-badge", title: "Nothing else references this" }, "unused")] : item.label;
-      const button = el("button", { class: `kind-item${selected ? " selected" : ""}`, type: "button", onclick: () => selectItem(meta.kind, item.key) }, label);
+      const label = [itemLabelNode(item.label, q), item.orphan ? el("span", { class: "orphan-badge", title: "Nothing else in the tree references this" }, "unused") : null];
+      const button = el("button", { class: `kind-item${selected ? " selected" : ""}`, type: "button", title: `${meta.kind}/${item.key}.yaml`, "data-kind": meta.kind, "data-key": item.key, onclick: () => navigateTo(meta.kind, item.key) }, label);
       if (!reorderable) {
         itemsBox.appendChild(button);
         return;
@@ -107,7 +188,7 @@ function renderSidebar() {
           dragFromIdx = null;
         },
       });
-      row.appendChild(el("span", { class: "drag-handle", draggable: "true", title: "Drag to reorder", ondragstart: (e) => { dragFromIdx = idx; e.dataTransfer.effectAllowed = "move"; }, ondragend: () => (dragFromIdx = null) }, "⠿"));
+      row.appendChild(el("span", { class: "drag-handle", draggable: "true", title: "Drag to reorder (the dataset order in define.xml)", ondragstart: (e) => { dragFromIdx = idx; e.dataTransfer.effectAllowed = "move"; }, ondragend: () => (dragFromIdx = null) }, "⠿"));
       row.appendChild(button);
       row.appendChild(
         el("span", { class: "kind-item-move" }, [
@@ -117,9 +198,36 @@ function renderSidebar() {
       );
       itemsBox.appendChild(row);
     });
-    group.appendChild(itemsBox);
-    tree.appendChild(group);
+    tree.appendChild(el("div", { class: "kind-group", "data-group": meta.kind }, [groupHeader(g, q ? `${items.length}/${all.length}` : all.length, collapsed), itemsBox]));
   }
+  if (q && !shown) tree.appendChild(el("div", { class: "sidebar-no-match" }, `Nothing matches “${sidebarFilter.trim()}”.`));
+  tree.scrollTop = scroll;
+}
+
+function groupHeader(g, count, collapsed) {
+  return el(
+    "div",
+    {
+      class: "kind-group-header",
+      role: "button",
+      tabindex: "0",
+      "aria-expanded": collapsed ? "false" : "true",
+      onclick: () => {
+        if (sidebarCollapsed.has(g.id)) sidebarCollapsed.delete(g.id);
+        else sidebarCollapsed.add(g.id);
+        renderSidebar();
+      },
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } },
+    },
+    [
+      el("span", { class: "kind-group-title" }, [
+        el("span", { class: `kind-chevron${collapsed ? " collapsed" : ""}` }, "▼"),
+        g.label,
+        count !== null && count !== undefined ? el("span", { class: "kind-count" }, String(count)) : null,
+      ]),
+      g.meta ? el("button", { class: "kind-add", type: "button", title: `New ${g.meta.label.replace(/s$/, "").toLowerCase()}`, onclick: (e) => { e.stopPropagation(); newItem(g.meta.kind); } }, "+") : null,
+    ]
+  );
 }
 
 // Cancel any pending autosave debounced against the *previous* selection - otherwise
@@ -132,7 +240,79 @@ function resetEditingState() {
   updateDirtyIndicator();
 }
 
-async function selectItem(kind, key) {
+// ---------------------------------------------------------------------------
+// Routing: the open object lives in the URL hash (#/datasets/dm), so a reload stays
+// put, a link can be bookmarked or shared within the machine, and the browser's
+// Back/Forward walk the objects you've visited. Every user-initiated navigation goes
+// through navigateTo(), which asks before discarding unsaved edits.
+// ---------------------------------------------------------------------------
+
+function hashFor(kind, key) {
+  return kind ? `#/${kind}/${encodeKey(key)}` : "#/";
+}
+
+function parseHash() {
+  const m = location.hash.match(/^#\/([^/]+)\/(.+)$/);
+  if (!m) return null;
+  try {
+    return { kind: m[1], key: m[2].split("/").map(decodeURIComponent).join("/") };
+  } catch {
+    return null;
+  }
+}
+
+function setHash(kind, key, { replace = false } = {}) {
+  const h = hashFor(kind, key);
+  if (location.hash === h) return;
+  if (replace) history.replaceState(null, "", h);
+  else history.pushState(null, "", h);
+}
+
+function isSelected(kind, key) {
+  return !!(state.selection && !state.isNew && state.selection.kind === kind && state.selection.key === key);
+}
+
+async function navigateTo(kind, key) {
+  if (isSelected(kind, key)) return;
+  if (!(await confirmDiscard())) return;
+  await selectItem(kind, key);
+}
+
+async function goHome() {
+  if (!state.selection) return renderOverview();
+  if (!(await confirmDiscard())) return;
+  resetEditingState();
+  state.selection = null;
+  state.working = null;
+  state.isNew = false;
+  currentSave = null;
+  setHash(null);
+  renderSidebar();
+  renderOverview();
+}
+
+// Back/Forward (and a hand-edited hash). The browser has already moved, so a declined
+// "discard changes?" pushes the current object's hash back.
+window.addEventListener("popstate", async () => {
+  const target = parseHash();
+  if (target ? isSelected(target.kind, target.key) : !state.selection) return;
+  if (!(await confirmDiscard())) {
+    setHash(state.selection ? state.selection.kind : null, state.selection ? state.selection.key : null);
+    return;
+  }
+  if (!target) {
+    resetEditingState();
+    state.selection = null;
+    state.working = null;
+    currentSave = null;
+    renderSidebar();
+    renderOverview();
+    return;
+  }
+  await selectItem(target.kind, target.key, { fromHistory: true });
+});
+
+async function selectItem(kind, key, { fromHistory = false, replace = false } = {}) {
   const editorEl = document.getElementById("editor");
   clear(editorEl);
   editorEl.appendChild(loadingBlock(`Loading ${key}…`));
@@ -145,14 +325,23 @@ async function selectItem(kind, key) {
     state.usages = usages || null;
     state.isNew = false;
     state.raw = false;
+    if (!fromHistory) setHash(kind, key, { replace });
     renderSidebar();
     renderEditor();
+    editorEl.scrollTop = 0;
+    const btn = document.querySelector(`#sidebar-tree .kind-item.selected`);
+    if (btn) btn.scrollIntoView({ block: "nearest" });
     API.putEditorState({ kind, key }).catch(() => {});
   } catch (err) {
     showStatus(false, describeError(err));
-    // Put the pane back the way it was - the previous object, or the empty state.
-    if (state.selection) renderEditor();
-    else renderEmptyState();
+    // Put the pane back the way it was - the previous object, or the overview.
+    if (state.selection) {
+      setHash(state.selection.kind, state.selection.key, { replace: true });
+      renderEditor();
+    } else {
+      setHash(null, null, { replace: true });
+      renderOverview();
+    }
   }
 }
 
@@ -169,9 +358,12 @@ const NEW_ITEM_SKELETONS = {
   analysis_results: { name: "", title: "", document: { ref: "" }, results: [] },
 };
 
-function newItem(kind) {
+async function newItem(kind) {
+  // The dataset/codelist dialogs ask about unsaved edits themselves, only once the
+  // user picks a path that leaves this object (a dialog may just be cancelled).
   if (kind === "datasets") return openNewDatasetDialog();
   if (kind === "codelists") return openNewCodelistDialog();
+  if (!(await confirmDiscard())) return;
   newBlankItem(kind);
 }
 
@@ -193,6 +385,9 @@ async function newBlankItem(kind, presetKey, presetPatch) {
   state.usages = null; // nothing can reference an object that doesn't exist on disk yet
   state.isNew = true;
   state.raw = false;
+  // An unsaved object has no URL of its own yet; leave the hash on the overview so a
+  // reload doesn't try to open a file that doesn't exist.
+  setHash(null);
   renderSidebar();
   renderEditor();
 }
@@ -214,7 +409,7 @@ function openNewDatasetDialog() {
   const body = el("div", {});
   body.appendChild(
     el("div", { style: "margin-bottom:14px;" }, [
-      el("button", { class: "secondary", type: "button", onclick: () => { close(); newBlankItem("datasets"); } }, "Blank dataset"),
+      el("button", { class: "secondary", type: "button", onclick: async () => { close(); if (await confirmDiscard()) newBlankItem("datasets"); } }, "Blank dataset"),
     ])
   );
   const section = el("div", {});
@@ -259,6 +454,7 @@ function openNewDatasetDialog() {
     unitSelect.onchange = () => { if (unitSelect.value && !nameInput.value.trim() && !/\s/.test(unitSelect.value)) nameInput.value = unitSelect.value; refreshCreate(); };
     nameInput.oninput = refreshCreate;
     createBtn.onclick = async () => {
+      if (!(await confirmDiscard("You have unsaved changes that will be lost when the new dataset opens. Continue?"))) return;
       createBtn.disabled = true;
       clear(errorBox);
       try {
@@ -269,7 +465,8 @@ function openNewDatasetDialog() {
         await loadKindItems("datasets");
         renderSidebar();
         showStatus(true, `Created dataset ${res.key} with ${res.variable_count} variables - fill in label/structure, then review types.`);
-        selectItem("datasets", res.key);
+        resetEditingState();
+        await selectItem("datasets", res.key);
       } catch (err) {
         errorBox.appendChild(el("div", { class: "error-list" }, [el("div", {}, describeError(err))]));
         createBtn.disabled = false;
