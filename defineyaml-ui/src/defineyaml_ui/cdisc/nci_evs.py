@@ -13,8 +13,10 @@ be a real directory - passing a narrow prefix like `CDISC/SDTM/Archive/SDTM Term
 returns just that standard's files (`IsTruncated: false`), which is how this avoids the
 1000-key pagination the raw `CDISC/SDTM/Archive/` listing would need.
 
-`CDISC/{SDTM,ADaM,SEND}/Archive/` holds every quarterly release as
-`{Standard} Terminology YYYY-MM-DD.odm.xml`, newest included - the undated
+`CDISC/{ADaM,SEND}/Archive/` and (since NCI's 2026-11-06 reorganisation)
+`CDISC/SDTM/Archive/SDTM/` hold every quarterly release as
+`{Standard} Terminology YYYY-MM-DD.odm.xml`, newest included (both archive layouts are
+listed - see `_archive_dirs`) - the undated
 `{Standard} Terminology.odm.xml` one level up is byte-identical to the newest of those
 (same S3 Size + upload time), so this only lists and downloads the dated files. The
 user picks a `YYYY-MM-DD` release (or passes `"current"`, an alias resolved to the
@@ -146,6 +148,21 @@ def _folder_listing(prefix: str) -> list[dict[str, Any]]:
     return contents if isinstance(contents, list) else []
 
 
+# Bumped when where releases are looked up changes, so a cached version list (whose
+# `key`s point at the old location) is re-fetched instead of 404ing on download.
+_LISTING_LAYOUT = 2
+
+
+def _archive_dirs(standard: str) -> list[str]:
+    """Where `standard`'s dated releases may live. NCI moved SDTM's into a per-standard
+    subfolder (`CDISC/SDTM/Archive/SDTM/`, beside new `CDASH/` and `QRS/` ones) on
+    2026-11-06, leaving the flat `Archive/` with only ReadMe files; ADaM and SEND are
+    still flat. Both are listed, so the same move for another standard doesn't break it.
+    """
+    archive = f"{STANDARDS[standard]['dir']}/Archive"
+    return [archive, f"{archive}/{standard}"]
+
+
 def _versions_from_listing(entries: list[dict], folder: str, prefix: str) -> list[dict]:
     """Every `{prefix} YYYY-MM-DD.odm.xml` entry in an S3 Contents list. The undated
     `{prefix}.odm.xml` (the "current" pointer) is skipped - it duplicates the newest
@@ -155,14 +172,15 @@ def _versions_from_listing(entries: list[dict], folder: str, prefix: str) -> lis
     pattern = re.compile(rf"^{re.escape(prefix)} (\d{{4}}-\d{{2}}-\d{{2}})\.odm\.xml$")
     found: list[dict] = []
     for entry in entries:
-        basename = (entry.get("Key") or "").rsplit("/", 1)[-1]
+        raw_key = entry.get("Key") or ""
+        basename = raw_key.rsplit("/", 1)[-1]
         match = pattern.match(basename)
         if not match:
             continue
         found.append(
             {
                 "version": match.group(1),
-                "key": f"{folder}/{basename}",
+                "key": raw_key if "/" in raw_key else f"{folder}/{basename}",
                 "size": entry.get("Size"),
                 "last_modified": entry.get("LastModified"),
             }
@@ -184,9 +202,12 @@ def list_available_versions(standard: str, *, force: bool = False) -> list[dict]
             cached = json.loads(cache_path.read_text())
             if (
                 isinstance(cached, dict)
+                and cached.get("layout") == _LISTING_LAYOUT
                 and time.time() - cached.get("fetched_at", 0) < VERSIONS_TTL_SECONDS
             ):
-                versions = cached.get("versions")
+                # An empty listing is never a real answer (every standard has releases);
+                # don't let one pin "no versions" for a whole TTL.
+                versions = cached.get("versions") or None
         except (OSError, json.JSONDecodeError):
             versions = None
     if versions is not None:
@@ -194,19 +215,22 @@ def list_available_versions(standard: str, *, force: bool = False) -> list[dict]
         versions = [v for v in versions if _VERSION_RE.match(v.get("version", ""))]
 
     if versions is None:
-        folder, prefix = spec["dir"], spec["prefix"]
-        by_version = {
-            v["version"]: v
-            for v in _versions_from_listing(
-                _folder_listing(f"{folder}/Archive/{prefix}"),
-                f"{folder}/Archive",
-                prefix,
-            )
-        }
+        by_version: dict[str, dict] = {}
+        # Flat layout first, so the per-standard subfolder (the newer layout) wins a tie.
+        for archive in _archive_dirs(standard):
+            listing = _folder_listing(f"{archive}/{spec['prefix']}")
+            for v in _versions_from_listing(listing, archive, spec["prefix"]):
+                by_version[v["version"]] = v
         versions = sorted(by_version.values(), key=lambda v: v["version"], reverse=True)
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(
-            json.dumps({"fetched_at": time.time(), "versions": versions})
+            json.dumps(
+                {
+                    "fetched_at": time.time(),
+                    "layout": _LISTING_LAYOUT,
+                    "versions": versions,
+                }
+            )
         )
 
     downloaded = set(downloaded_versions(standard))

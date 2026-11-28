@@ -273,3 +273,38 @@ def test_listing_failure_raises_nci_evs_error():
 def test_cache_info_is_none_before_any_download():
     assert nci_evs.cache_info("ADaM", "2026-03-27") is None
     assert nci_evs.downloaded_versions("ADaM") == []
+
+
+def test_list_available_versions_finds_releases_in_the_per_standard_subfolder():
+    # NCI's 2026-11-06 layout: SDTM's releases moved to Archive/SDTM/, and the flat
+    # Archive/ prefix matches nothing. Both must be listed; the real Key is kept.
+    sub = {
+        "Contents": [
+            {
+                "Key": "CDISC/SDTM/Archive/SDTM/SDTM Terminology 2026-09-25.odm.xml",
+                "Size": 1,
+                "LastModified": "2026-11-06T17:33:09.000Z",
+            }
+        ]
+    }
+
+    def dispatch(req, *a, **k):
+        url = req.full_url
+        body = sub if "Archive/SDTM/SDTM" in url else {"Contents": []}
+        return _FakeResponse(json.dumps(body).encode())
+
+    with patch("urllib.request.urlopen", side_effect=dispatch):
+        versions = nci_evs.list_available_versions("SDTM")
+    assert [v["version"] for v in versions] == ["2026-09-25"]
+    assert versions[0]["key"] == sub["Contents"][0]["Key"]
+
+
+def test_empty_cached_version_list_is_refetched():
+    nci_evs.CACHE_DIR.mkdir(parents=True)
+    nci_evs._versions_cache_path("ADaM").write_text(
+        json.dumps(
+            {"fetched_at": 9e12, "layout": nci_evs._LISTING_LAYOUT, "versions": []}
+        )
+    )
+    with _patch_net():
+        assert nci_evs.list_available_versions("ADaM")
