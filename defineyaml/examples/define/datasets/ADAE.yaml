@@ -1,6 +1,6 @@
 name: "ADAE"
 label: AE Analysis Dataset
-class: A
+class: OCCURRENCE DATA STRUCTURE
 structure: ssdf
 variables:
 - name: "STUDYID"

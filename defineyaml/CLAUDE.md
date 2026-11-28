@@ -275,7 +275,7 @@ Everything after `#` and every word of prose above is preserved on save and neve
 | YAML I/O | `ruamel.yaml` (round-trip mode) | Comment/order preservation, YAML 1.2 |
 | Model + validation | `pydantic` v2 | Typed model, precise error messages, and `model_json_schema()` gives JSON Schema for free |
 | XML emission | `lxml` | Namespace handling, pretty-printing |
-| XSD validation | `lxml.etree.XMLSchema` against `define2-1-0.xsd` | Runs in CI on every commit |
+| XSD validation | `lxml.etree.XMLSchema` against `arm1-0-0.xsd` (pulls in define2-1-0 + ODM) | Runs in CI on every commit (round-trip tests); `defineyaml.xsd` does the same at runtime for the editor's Check panel - schemas aren't in the wheel, so it reports "not run" outside a checkout unless `DEFINEYAML_SCHEMA_DIR` is set |
 | define.html | `lxml` XSLT (libxslt) | The CDISC 2.1 stylesheet is XSLT 1.0, which libxslt covers; no Saxon dependency needed |
 | CLI | `typer` | `define build` / `fmt` / `lint` / `import` / `edit` |
 | Web editor | `fastapi` + `uvicorn` (separate `defineyaml-ui` package), dependency-free vanilla JS frontend | `define edit` - local-only, no build step, no auth |

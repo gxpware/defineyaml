@@ -38,5 +38,7 @@ results:
   description: Mixed random results
   reason: SPECIFIED IN SAP
   purpose: EXPLORATORY OUTCOME MEASURE
-  datasets: []
+  datasets:
+  - dataset: ADLB
+    variables: [AVAL]
   parameter: ADLB.PARAM

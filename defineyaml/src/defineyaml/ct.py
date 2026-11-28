@@ -20,3 +20,41 @@ ANALYSIS_PURPOSE_CT = (
     "SECONDARY OUTCOME MEASURE",
     "EXPLORATORY OUTCOME MEASURE",
 )
+
+# Closed XSD enumerations (cdisc-define-2.1/define-enumerations.xsd) - a value outside
+# these makes the built define.xml schema-invalid. Kept out of the pydantic models on
+# purpose: tightening a model would make an existing tree that holds an off-list value
+# unloadable - and so unfixable - in the editor; the editor offers only these values,
+# and the XSD check (defineyaml.xsd) reports a stray one.
+STANDARD_NAMES = (  # def:Standard/@Name - StandardName
+    "ADaMIG",
+    "ADaMIG-MD",
+    "BIMO",
+    "CDISC/NCI",
+    "SDTMIG",
+    "SDTMIG-AP",
+    "SDTMIG-MD",
+    "SENDIG",
+    "SENDIG-AR",
+    "SENDIG-DART",
+    "SENDIG-GENETOX",
+)
+STANDARD_PUBLISHING_SETS = ("ADaM", "CDASH", "DEFINE-XML", "SDTM", "SEND")
+ITEM_GROUP_CLASSES = (  # def:Class/@Name and ItemGroupDef/@def:Class - ItemGroupClass
+    "ADAM OTHER",
+    "BASIC DATA STRUCTURE",
+    "DEVICE LEVEL ANALYSIS DATASET",
+    "EVENTS",
+    "FINDINGS",
+    "FINDINGS ABOUT",
+    "INTERVENTIONS",
+    "MEDICAL DEVICE BASIC DATA STRUCTURE",
+    "MEDICAL DEVICE OCCURRENCE DATA STRUCTURE",
+    "OCCURRENCE DATA STRUCTURE",
+    "REFERENCE DATA STRUCTURE",
+    "RELATIONSHIP",
+    "SPECIAL PURPOSE",
+    "STUDY REFERENCE",
+    "SUBJECT LEVEL ANALYSIS DATASET",
+    "TRIAL DESIGN",
+)

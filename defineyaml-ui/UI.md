@@ -31,6 +31,27 @@ https://github.com/lexjansen/define-xml-2.1-stylesheets, MIT-licensed). A
 tree with an unresolved reference or a naming collision returns a 422 with
 the same message `define build` would print, rather than a broken page.
 
+**Check define.xml** (sidebar) saves pending edits, then reports in one panel:
+whether the tree builds, whether the built define.xml is valid against the
+Define-XML 2.1 / ARM 1.0 schema (each error with the OID of the object it's in),
+and every `define lint` finding with a link to open the object. Schema validation
+needs the Define-XML XSDs: found automatically in a source checkout, otherwise set
+`DEFINEYAML_SCHEMA_DIR` to a `define-xml/schema` folder - without them the panel
+says validation didn't run rather than reporting the file valid.
+
+**Every Define-XML field has a form widget** - Raw JSON is a fallback, not a
+requirement. Fields the schema restricts to fixed values are drop-downs: a
+standard's Name and Publishing Set, a dataset's Class, a subclass. A value already
+in a file that isn't allowed still shows, outlined red. Datasets edit subclasses,
+aliases, *Non-standard* and *Has no data*; variables (and value-list items) edit
+*Non-standard* and *No data*; codelists and individual terms edit aliases (the
+NCI C-code stays in NCI Code). Every object has an **Advanced - OID override**
+section, blank by default (the OID is derived). Standard references on datasets
+and codelists suggest the standards defined in Standards; Comment fields
+double-click to search or create. An analysis result with no analysis dataset is
+flagged - define.xml requires one. Clearing a field removes its line from the
+YAML, and an optional list left empty isn't written.
+
 **Where clauses.** A value-list entry's *Applies when* switches between "a named
 where clause matches" (a reference to a file under `whereclauses/`) and "these
 conditions match" (a condition table on the entry itself, saved as an inline

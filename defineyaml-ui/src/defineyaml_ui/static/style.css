@@ -636,3 +636,20 @@ table.rows tr.array-item-extra td {
 }
 .setup-folder[open] > summary { margin-bottom: 8px; border-bottom: 1px solid var(--border); }
 .sub-heading { font-size: 12px; font-weight: 600; margin: 14px 0 6px; color: var(--text); }
+
+/* "Advanced - OID override" under every collection object's form */
+details.advanced { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 8px; }
+details.advanced > summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
+details.advanced[open] > summary { margin-bottom: 6px; }
+
+/* "Check define.xml" panel */
+.check-verdict { padding: 8px 12px; border-radius: 6px; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.check-verdict.ok { background: #e6f4ea; color: var(--ok); }
+.check-verdict.warn { background: #fff4e5; color: #b45309; }
+.check-verdict.error { background: var(--danger-bg); color: var(--danger); }
+.check-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+.check-row { padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; border-left: 3px solid transparent; }
+.check-row:last-child { border-bottom: none; }
+.check-row.error { border-left-color: var(--danger); }
+.check-row.warning { border-left-color: #d97706; }
+.check-row.info { border-left-color: var(--border); }

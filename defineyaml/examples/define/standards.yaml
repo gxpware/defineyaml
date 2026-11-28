@@ -1,6 +1,7 @@
 standards:
-- name: "SDTM CT"
+- name: "CDISC/NCI"
   type: CT
+  publishing_set: SDTM
   version: '2026-03-27'
   status: Final
   standards_file: terminology/sdtm/SDTM_CT_2026-03-27.csv

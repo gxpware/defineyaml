@@ -1,6 +1,6 @@
 name: "ADCM"
 label: Conmed Analysis Dataset
-class: ''
+class: OCCURRENCE DATA STRUCTURE
 structure: ''
 variables:
 - name: "STUDYID"

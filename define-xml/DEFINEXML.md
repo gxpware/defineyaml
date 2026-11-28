@@ -42,6 +42,8 @@ suite; no XSD ships in the `define` binary.
 | `def:PDFPageRef/@Type` is `PhysicalRef` (page numbers) or `NamedDestination` (PDF bookmark names, e.g. `section2.1`); `@FirstPage` / `@LastPage` are `odm:integer` with no named alternative | define extension |
 | `def:DocumentRef` under `CommentDef` and `MethodDef` is `maxOccurs="unbounded"` | define extension |
 | `def:SubClass/@Name` (`ItemGroupSubClass`) is a closed 2-value restriction: `TIME-TO-EVENT`, `ADVERSE EVENT`; `@ParentClass` is a union of `ItemGroupClass` and `ItemGroupSubClass` | define enumerations |
+| `def:Standard/@Name` (`StandardName`), `@PublishingSet` (`StandardPublishingSet`) and `def:Class/@Name` / `ItemGroupDef/@def:Class` (`ItemGroupClass`) are *closed* enumerations - any other value is schema-invalid. `def:Standard/@Status` (`StandardStatus`) is a union with free text | `define-enumerations.xsd`; `test_closed_define_enumerations_match_the_vendored_xsd` (against `ct.py`) |
+| `arm:AnalysisDatasets` needs at least one `arm:AnalysisDataset` (`minOccurs="1"`) | `arm-ns.xsd` |
 | `def:StandardOID` is optional on `ItemGroupDef` and `CodeList`; `def:leaf` is optional on `ItemGroupDef` | define extension |
 | `def:WhereClauseDef` has no `Name` attribute - only `@OID` | define extension |
 | `Alias` is `maxOccurs="unbounded"` with unrestricted `Context`; per-element `Context` uniqueness (`UC-CL-5`, `UC-CLI-1`) allows any number of *differently*-contexted aliases | ODM foundation |

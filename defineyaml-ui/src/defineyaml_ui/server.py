@@ -13,10 +13,11 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from defineyaml import html_render, tree
+from defineyaml import ct, html_render, tree, xsd
 from defineyaml import oid as oidmod
 from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.linker import LinkError
+from defineyaml.lint import run_lint
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 
@@ -28,6 +29,24 @@ from . import usages as usages_module
 from .cdisc import csv_db, local_standards, nci_evs, standard_csv
 
 STATIC_DIR = Path(__file__).parent / "static"
+
+
+def _object_for_path(root: Path, path: str | None) -> dict:
+    """{kind, key} of the tree object a lint finding's file path names, so the
+    editor can link the finding to it; {} when it names no single object."""
+    if not path:
+        return {}
+    try:
+        rel = Path(path).resolve().relative_to(root.resolve())
+    except ValueError:
+        return {}
+    for spec in tree.KIND_SPECS.values():
+        if spec.singleton and rel.as_posix() == spec.filename:
+            return {"kind": spec.kind, "key": spec.kind}
+        if not spec.singleton and rel.parts[:1] == (spec.subdir,):
+            key = Path(*rel.parts[1:]).with_suffix("").as_posix()
+            return {"kind": spec.kind, "key": key}
+    return {}
 
 
 @asynccontextmanager
@@ -285,6 +304,54 @@ def create_app(source: Path | None) -> FastAPI:
         except LinkError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return Response(content=data, media_type="application/xml")
+
+    @app.get("/api/schema/enums")
+    def schema_enums():
+        # Closed XSD enumerations the editor renders as selects, plus the extensible
+        # ARM CT it offers as suggestions - one source (defineyaml.ct) for both sides.
+        return {
+            "standard_names": list(ct.STANDARD_NAMES),
+            "standard_publishing_sets": list(ct.STANDARD_PUBLISHING_SETS),
+            "item_group_classes": list(ct.ITEM_GROUP_CLASSES),
+            "analysis_reasons": list(ct.ANALYSIS_REASON_CT),
+            "analysis_purposes": list(ct.ANALYSIS_PURPOSE_CT),
+        }
+
+    @app.get("/api/check")
+    def check_tree():
+        # One "is this a correct define.xml?" answer for the editor: `define lint`'s
+        # findings, then the real build (linker + emission), then XSD validation of
+        # what the build produced. `xsd` is null when no schema was found - the
+        # frontend must say validation didn't run, never imply it passed.
+        root = app.state.root
+        findings = [
+            {
+                "severity": f.severity,
+                "rule": f.rule,
+                "message": f.message,
+                **_object_for_path(root, f.path),
+            }
+            for f in run_lint(root)
+        ]
+        build_error = None
+        xsd_errors = None
+        try:
+            data = render_xml_bytes(root)
+        except LinkError as exc:
+            build_error = str(exc)
+        else:
+            errors = xsd.validate_bytes(data)
+            if errors is not None:
+                xsd_errors = [
+                    {"line": e.line, "message": e.message, "context": e.context}
+                    for e in errors
+                ]
+        return {
+            "findings": findings,
+            "build_error": build_error,
+            "xsd": xsd_errors,
+            "xsd_available": xsd.schema_path() is not None,
+        }
 
     @app.get("/api/render/stylesheets")
     def render_stylesheets():

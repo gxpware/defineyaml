@@ -9,12 +9,21 @@ from pathlib import Path
 
 from lxml import etree
 
-from defineyaml.ct import ANALYSIS_PURPOSE_CT, ANALYSIS_REASON_CT
+from defineyaml.ct import (
+    ANALYSIS_PURPOSE_CT,
+    ANALYSIS_REASON_CT,
+    ITEM_GROUP_CLASSES,
+    STANDARD_NAMES,
+    STANDARD_PUBLISHING_SETS,
+)
 from defineyaml.models import Origin
 
 FIXTURES = Path(__file__).resolve().parents[2] / "define-xml"
 SCHEMA_PATH = FIXTURES / "schema" / "cdisc-arm-1.0" / "arm1-0-0.xsd"
 ARM_NS_XSD_PATH = FIXTURES / "schema" / "cdisc-arm-1.0" / "arm-ns.xsd"
+DEFINE_ENUMS_XSD_PATH = (
+    FIXTURES / "schema" / "cdisc-define-2.1" / "define-enumerations.xsd"
+)
 
 _SCHEMA = etree.XMLSchema(etree.parse(str(SCHEMA_PATH)))
 
@@ -164,4 +173,17 @@ def test_analysis_reason_and_purpose_ct_matches_the_vendored_xsd():
     )
     assert _xsd_enum_values(ARM_NS_XSD_PATH, "AnalysisPurpose") == set(
         ANALYSIS_PURPOSE_CT
+    )
+
+
+def test_closed_define_enumerations_match_the_vendored_xsd():
+    # The editor offers only these values (selects), so they must be exactly the XSD's.
+    assert _xsd_enum_values(DEFINE_ENUMS_XSD_PATH, "StandardName") == set(
+        STANDARD_NAMES
+    )
+    assert _xsd_enum_values(DEFINE_ENUMS_XSD_PATH, "StandardPublishingSet") == set(
+        STANDARD_PUBLISHING_SETS
+    )
+    assert _xsd_enum_values(DEFINE_ENUMS_XSD_PATH, "ItemGroupClass") == set(
+        ITEM_GROUP_CLASSES
     )

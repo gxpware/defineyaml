@@ -133,6 +133,32 @@ def test_merge_reorders_and_preserves_matched_list_items(scratch_tree: Path):
     assert len(reloaded["terms"]) == len(data["terms"])
 
 
+def test_merge_keeps_unchanged_identityless_list_items_verbatim(tmp_path: Path):
+    # Where-clause conditions have no name/code/context to match on; an unchanged one
+    # must keep its on-disk node (comment, flow style, quoting), and an edited one is
+    # the only line that changes.
+    root = tmp_path / "define"
+    (root / "whereclauses").mkdir(parents=True)
+    path = root / "whereclauses" / "wc.yaml"
+    path.write_text(
+        "conditions:\n"
+        "- variable: ADLB.PARAMCD  # the parameter\n"
+        "  comparator: EQ\n"
+        '  values: ["ALT"]\n'
+        "- variable: ADLB.AVISITN\n"
+        "  comparator: EQ\n"
+        '  values: ["4"]\n',
+        encoding="utf-8",
+    )
+    data = tree.read_object(root, "whereclauses", "wc")
+    data["conditions"][1]["values"] = ["8"]
+    tree.save_object(root, "whereclauses", "wc", data)
+    text = path.read_text(encoding="utf-8")
+    assert "- variable: ADLB.PARAMCD  # the parameter" in text
+    assert 'values: ["ALT"]' in text
+    assert "8" in text and '"4"' not in text
+
+
 def test_search_items_blank_query_lists_all_as_name_matches(scratch_tree: Path):
     results = tree.search_items(scratch_tree, "codelists", "")
     assert results == [

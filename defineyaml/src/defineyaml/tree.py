@@ -268,6 +268,17 @@ def _identity(item: Any) -> tuple[str, Any] | None:
     return None
 
 
+def _plain(node: Any) -> Any:
+    """A loaded ruamel node as plain dict/list/scalars, for content comparison."""
+    if isinstance(node, dict):
+        return {k: _plain(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_plain(v) for v in node]
+    if isinstance(node, str):
+        return str(node)
+    return node
+
+
 def _merge(existing: Any, new: Any) -> Any:
     """Merge `new` (plain JSON-derived data) into `existing` (a ruamel node loaded
     from disk) in place where the shapes line up, so an untouched key or list item
@@ -288,14 +299,27 @@ def _merge(existing: Any, new: Any) -> Any:
         by_identity = {
             ident: item for item in existing if (ident := _identity(item)) is not None
         }
+        # Items with no identity key (a where-clause condition, an ARM analysis
+        # dataset, a DocumentRef) can't be matched by name; an *unchanged* one is
+        # matched by equal content instead, so it keeps its node - comments, flow
+        # style, quoting - rather than being rewritten on every save.
+        unmatched = [item for item in existing if _identity(item) is None]
         merged_items = []
         for item in new:
             ident = _identity(item)
-            merged_items.append(
-                _merge(by_identity[ident], item)
-                if ident is not None and ident in by_identity
-                else item
+            if ident is not None and ident in by_identity:
+                merged_items.append(_merge(by_identity[ident], item))
+                continue
+            same = (
+                next((old for old in unmatched if _plain(old) == item), None)
+                if ident is None
+                else None
             )
+            if same is not None:
+                unmatched.remove(same)
+                merged_items.append(same)
+            else:
+                merged_items.append(item)
         existing[:] = merged_items
         return existing
     return new

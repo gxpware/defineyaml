@@ -339,6 +339,17 @@ function lazyObject(parent, key) {
   };
   return { obj, commit };
 }
+// An optional list field (`subclasses:`, `documents:`, ...): the list editor works on
+// `list`, and `commit()` attaches it to `parent[key]` while it has items and deletes the
+// key when it's empty - so opening and saving an object never adds a `key: []` line.
+function optionalList(parent, key) {
+  const list = Array.isArray(parent[key]) ? parent[key] : [];
+  const commit = () => {
+    if (list.length) parent[key] = list;
+    else delete parent[key];
+  };
+  return { list, commit };
+}
 function commitOnEdit(scope, commit) {
   for (const ev of ["input", "change", "click"]) scope.addEventListener(ev, commit);
 }
@@ -433,6 +444,11 @@ function armResultDetails(result) {
       }
     )
   );
+  const none = el("div", { class: "field-error" });
+  const updateNone = () => (none.textContent = (result.datasets || []).length ? "" : "A result needs at least one analysis dataset - define.xml requires one (arm:AnalysisDatasets).");
+  for (const ev of ["input", "change", "click"]) box.addEventListener(ev, updateNone);
+  updateNone();
+  box.appendChild(none);
   const join = refField("Join comment", result.join_comment, (v) => (result.join_comment = v), {
     hint: "Needed only when the result uses more than one dataset: say how their records are matched (e.g. by USUBJID).",
     onPicker: openCommentPicker,
@@ -446,10 +462,129 @@ function armResultDetails(result) {
   return box;
 }
 
-// arm-ns.xsd AnalysisReason / AnalysisPurpose enumerations - suggestions only: both XSD
-// types are a union with free text (extensible).
-const ARM_REASONS = ["SPECIFIED IN PROTOCOL", "SPECIFIED IN SAP", "DATA DRIVEN", "REQUESTED BY REGULATORY AGENCY"];
-const ARM_PURPOSES = ["PRIMARY OUTCOME MEASURE", "SECONDARY OUTCOME MEASURE", "EXPLORATORY OUTCOME MEASURE"];
+// Schema vocabularies, from GET /api/schema/enums (core defineyaml.ct, pinned to the
+// vendored XSDs by tests): the closed enumerations (StandardName, StandardPublishingSet,
+// ItemGroupClass) render as selects - any other value makes define.xml schema-invalid -
+// while ARM's AnalysisReason / AnalysisPurpose are unions with free text, so suggestions
+// only. Filled in place by boot() before anything renders.
+const ENUMS = { standard_names: [], standard_publishing_sets: [], item_group_classes: [], analysis_reasons: [], analysis_purposes: [] };
+const SUBCLASS_NAMES = ["TIME-TO-EVENT", "ADVERSE EVENT"]; // ItemGroupSubClass, closed (models/dataset.py)
+
+// A closed enumeration's options, plus the current value when it's off-list - so a
+// select still shows what the file holds (flagged by enumCheck) instead of silently
+// rendering it as blank.
+function enumOptions(options, current) {
+  return current && !options.includes(current) ? [...options, current] : options;
+}
+function enumCheck(label, getOptions) {
+  return (v) => {
+    const options = getOptions();
+    if (!v || !options.length || options.includes(v)) return null;
+    return `"${v}" isn't a Define-XML ${label} - the schema allows only the listed values`;
+  };
+}
+
+// An odm:YesOnly attribute (def:IsNonStandard, def:HasNoData, ...): present as "Yes" or
+// absent, so the key is deleted when unticked rather than saved as `false`.
+function yesOnlyControl(item, key) {
+  const input = el("input", { type: "checkbox", onchange: (e) => {
+    if (e.target.checked) item[key] = true;
+    else delete item[key];
+    notifyDirty();
+  } });
+  input.checked = !!item[key];
+  return input;
+}
+function yesOnlyField(label, item, key, hint) {
+  const wrap = el("label", { style: "display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px;color:var(--text-dim);" }, [yesOnlyControl(item, key), label]);
+  return el("div", { class: "field-row" }, [wrap, hint ? el("div", { class: "field-hint" }, hint) : null]);
+}
+
+// `aliases:` ({context, name} list - ODM Alias) on a dataset, codelist or term. A chip
+// summarising what's set, opening a list editor in an overlay, so a terms table gets one
+// compact cell rather than a nested table per row. `nci:ExtCodeID` is refused here: on a
+// codelist/term that one is the NCI Code field (the model rejects it in aliases:).
+function aliasesField(item, ctx = {}, opts = {}) {
+  const box = el("div", ctx.cell ? {} : { class: "field-row" });
+  const summary = () => (item.aliases || []).map((a) => `${a.context || "?"}: ${a.name || "?"}`).join(" · ");
+  function render() {
+    clear(box);
+    if (!ctx.cell) box.appendChild(el("label", {}, "Aliases"));
+    const has = (item.aliases || []).length > 0;
+    box.appendChild(el("button", {
+      class: `origin-chip${has ? "" : " empty"}`, type: "button", title: "Edit aliases (ODM Alias)",
+      onclick: () => openModal("Aliases", () => {
+        if (!item.aliases) item.aliases = [];
+        const wrap = el("div", {}, [
+          el("div", { class: "field-hint", style: "margin-bottom:8px;" }, opts.hint || "Alternative names in another context, e.g. Context DomainDescription on a SUPPxx dataset. Context must be unique per element."),
+          toggleableListEditor("aliases", item.aliases, [
+            { key: "context", label: "Context", kind: "text", validate: (v) => requiredField("Context")(v) || (opts.noNci && v === "nci:ExtCodeID" ? "Use the NCI Code field for nci:ExtCodeID" : null) },
+            { key: "name", label: "Name", kind: "text", validate: requiredField("Name") },
+          ], { newItem: () => ({ context: "", name: "" }), addLabel: "+ Add alias", summary: (a) => `${a.context || "?"}: ${a.name || "?"}` }),
+        ]);
+        return wrap;
+      }, () => {
+        if (item.aliases && !item.aliases.length) delete item.aliases;
+        render();
+      }),
+    }, has ? summary() : "+ Add alias"));
+  }
+  render();
+  return box;
+}
+
+// `oid:` - core CLAUDE.md §3's override of the derived OID. Blank deletes the key, so the
+// OID is derived again; kept out of the way (collapsed) since it's for round-tripping
+// another tool's OIDs, not everyday authoring.
+function oidOverrideControl(item) {
+  const input = el("input", { type: "text", placeholder: "derived", oninput: (e) => {
+    const v = e.target.value.trim();
+    if (v) item.oid = v; else delete item.oid;
+    notifyDirty();
+  } });
+  input.value = item.oid || "";
+  return input;
+}
+function oidOverrideSection(item) {
+  const details = el("details", { class: "advanced" }, [
+    el("summary", {}, item.oid ? `Advanced - OID override: ${item.oid}` : "Advanced - OID override"),
+    fieldRow("OID override", oidOverrideControl(item), "Leave blank to derive the OID from the name/path (the normal case). Set only to keep another tool's OID, e.g. after define import."),
+  ]);
+  if (item.oid) details.open = true;
+  return details;
+}
+
+// Every key whose value is null is dropped before a save: the models treat a missing
+// optional field and an explicit null identically, and a cleared field then removes its
+// line from the YAML instead of leaving `key:` behind.
+// standards.yaml's entries, for the Standard reference suggestions on datasets and
+// codelists. Refreshed at boot and after the standards file is saved.
+let standardsCache = [];
+async function refreshStandardsCache() {
+  try {
+    const { data } = await API.get("standards", "standards");
+    standardsCache = (data && data.standards) || [];
+  } catch {
+    standardsCache = [];
+  }
+}
+// Names a `standard:` reference can use: only a Name unique across standards.yaml
+// resolves by name (core linker.standard_lookup_key); a shared one needs oid:LITERAL.
+function standardNames(type) {
+  const counts = {};
+  for (const st of standardsCache) counts[st.name] = (counts[st.name] || 0) + 1;
+  return standardsCache.filter((st) => (!type || st.type === type) && st.name && counts[st.name] === 1).map((st) => st.name);
+}
+
+function pruneNulls(value) {
+  if (Array.isArray(value)) return value.map(pruneNulls);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) if (v !== null && v !== undefined) out[k] = pruneNulls(v);
+    return out;
+  }
+  return value;
+}
 const JOIN_COMMENT_HINT ="Needed only when the conditions use more than one dataset: say how their records are matched (e.g. by USUBJID).";
 
 // A CDISC / SAS-v5-transport variable name is uppercase, ≤8 chars, starts with a letter or
@@ -1009,8 +1144,12 @@ function buildFieldFromSpec(spec, item, ctx = {}) {
       return numberField(spec.label, value, onChange, { hint: spec.hint, validate: v });
     case "checkbox":
       return checkboxField(spec.label, value, onChange);
+    case "yesonly":
+      return yesOnlyField(spec.label, item, spec.key, spec.hint);
+    case "oid":
+      return fieldRow(spec.label, oidOverrideControl(item), spec.hint || "Blank = derived (the normal case).");
     case "select":
-      return selectField(spec.label, value, spec.options, onChange, { ...spec, validate: v });
+      return selectField(spec.label, value, typeof spec.options === "function" ? spec.options(item) : spec.options, onChange, { ...spec, validate: v });
     case "ref":
       return refField(spec.label, value, onChange, { hint: spec.hint, validate: v, suggestions: spec.suggest ? spec.suggest(item) : undefined, onPicker: spec.picker });
     case "stringlist":
@@ -1056,8 +1195,12 @@ function buildCellFromSpec(spec, item, ctx = {}) {
       control = numberControl(value, onChange, { placeholder: ph }); break;
     case "checkbox":
       return checkboxControl(value, onChange);
+    case "yesonly":
+      return yesOnlyControl(item, spec.key);
+    case "oid":
+      return oidOverrideControl(item);
     case "select":
-      control = selectControl(value, spec.options, onChange, { ...spec, placeholder: ph }); break;
+      control = selectControl(value, typeof spec.options === "function" ? spec.options(item) : spec.options, onChange, { ...spec, placeholder: ph }); break;
     case "ref":
       control = refControl(value, onChange, { placeholder: ph, suggestions: spec.suggest ? spec.suggest(item) : undefined, onPicker: spec.picker }); break;
     case "stringlist":
@@ -1129,6 +1272,9 @@ function variableFieldSpecs(hints) {
     { key: "valuelist", label: "Value List", kind: "ref" },
     { key: "same_as", label: "Same As (alias target)", kind: "ref" },
     { key: "origin", label: "Origin", kind: "custom", render: (item, ctx) => originField(item, ctx) },
+    { key: "is_non_standard", label: "Non-standard", kind: "yesonly", hint: "def:IsNonStandard - a sponsor-defined variable that isn't part of the standard." },
+    { key: "has_no_data", label: "No data", kind: "yesonly", hint: "def:HasNoData - the variable is submitted, but has no values." },
+    { key: "oid", label: "OID override", kind: "oid" },
   ];
   if (hints) {
     specs.push({ key: "__standard", label: "Standard", kind: "custom", render: (item, ctx) => standardInfoField(entryFor(item), ctx) });
@@ -1251,13 +1397,23 @@ function openOriginOverlay(item, refresh) {
 }
 
 const STANDARD_FIELDS = [
-  { key: "name", label: "Name", kind: "text" },
+  {
+    key: "name", label: "Name", kind: "select", options: (item) => enumOptions(ENUMS.standard_names, item.name),
+    hint: "Controlled terminology is always CDISC/NCI (Publishing Set says which).",
+    validate: (v, item) => requiredField("Name")(v) || enumCheck("standard name", () => ENUMS.standard_names)(v) ||
+      (item && item.type === "CT" && v && v !== "CDISC/NCI" ? { warn: true, msg: "A CT standard is normally named CDISC/NCI" } : null),
+  },
   { key: "type", label: "Type", kind: "select", options: ["IG", "CT"], required: true },
-  { key: "version", label: "Version", kind: "text" },
-  { key: "publishing_set", label: "Publishing Set", kind: "text" },
+  { key: "version", label: "Version", kind: "text", validate: requiredField("Version") },
+  {
+    key: "publishing_set", label: "Publishing Set", kind: "select", options: (item) => enumOptions(ENUMS.standard_publishing_sets, item.publishing_set),
+    hint: "Which CT package (SDTM, ADaM, DEFINE-XML, ...) - for a CT standard.",
+    validate: (v, item) => enumCheck("publishing set", () => ENUMS.standard_publishing_sets)(v) ||
+      (item && item.type === "CT" && !v ? { warn: true, msg: "A CT standard normally names its publishing set" } : null),
+  },
   { key: "status", label: "Status", kind: "select", options: ["Final", "Draft"] },
-  { key: "comment", label: "Comment", kind: "ref" },
-  { key: "oid", label: "OID override", kind: "text" },
+  { key: "comment", label: "Comment", kind: "ref", picker: (text, setValue) => openCommentPicker(text, setValue) },
+  { key: "oid", label: "OID override", kind: "oid" },
   { key: "standards_file", label: "Local CSV", kind: "text", hint: "Path in the Standards folder, e.g. data_tabulation/SDTMIG_v3.4.csv. Drives 'new dataset / codelists from standard'." },
 ];
 
@@ -1504,7 +1660,8 @@ async function renderCodelistTerms(host, working, opts = {}) {
   specs.push(
     { key: "rank", label: "Rank", kind: "number", hint: "Optional ranking key - not display order. All terms or none; distinct.", validate: rankValidate },
     { key: "nci_code", label: "NCI Code", kind: "text", disabled: hasCt ? (item) => !!item.code && !inCt(item.code) : undefined },
-    { key: "extended", label: "Extended (this term is beyond the standard)", kind: "checkbox" }
+    { key: "extended", label: "Extended (this term is beyond the standard)", kind: "checkbox" },
+    { key: "aliases", label: "Aliases", kind: "custom", render: (item, ctx) => aliasesField(item, ctx, { noNci: true, hint: "Sponsor aliases for this term. Its NCI C-code goes in NCI Code, not here." }) }
   );
 
   host.appendChild(
@@ -1566,7 +1723,7 @@ async function renderDatasetVariables(host, working) {
 // the picked variables to the working dataset (client-side, like "+ Add variable").
 function openAddVariablesFromStandardsModal(existingNames, onAdd) {
   let close = () => {};
-  const selected = new Map(); // "std unit name" -> clean variable dict
+  const selected = new Map(); // "std\u0000unit\u0000name" -> clean variable dict
   const filters = { standard: "", unit: "", q: "" };
   let catalog = { standards: [] };
 
@@ -1586,7 +1743,7 @@ function openAddVariablesFromStandardsModal(existingNames, onAdd) {
     if (v.codelist) out.codelist = v.codelist;
     return out;
   };
-  const rowKey = (v) => `${v.standard} ${v.unit} ${v.name}`;
+  const rowKey = (v) => `${v.standard}\u0000${v.unit}\u0000${v.name}`;
 
   function refreshAddBtn() {
     addBtn.disabled = selected.size === 0;
@@ -1849,7 +2006,9 @@ const EDITORS = {
       }),
     ]));
     meta.appendChild(el("div", { class: "two-col" }, [
-      textField("Class", working.class, (v) => (working.class = v), { validate: requiredField("Class") }),
+      selectField("Class", working.class, enumOptions(ENUMS.item_group_classes, working.class), (v) => (working.class = v), {
+        validate: (v) => requiredField("Class")(v) || enumCheck("dataset class", () => ENUMS.item_group_classes)(v),
+      }),
       textField("Structure", working.structure, (v) => (working.structure = v), { validate: requiredField("Structure") }),
     ]));
     meta.appendChild(el("div", { class: "two-col" }, [
@@ -1861,10 +2020,25 @@ const EDITORS = {
       checkboxField("Is Reference Data", working.is_reference_data, (v) => (working.is_reference_data = v)),
     ]));
     meta.appendChild(el("div", { class: "two-col" }, [
-      refField("Standard", working.standard, (v) => (working.standard = v)),
-      refField("Comment", working.comment, (v) => (working.comment = v)),
+      yesOnlyField("Non-standard dataset", working, "is_non_standard", "def:IsNonStandard - a sponsor-defined dataset that isn't part of the standard."),
+      yesOnlyField("Has no data", working, "has_no_data", "def:HasNoData - the dataset is described but submitted with no records."),
     ]));
-    meta.appendChild(stringListField("Keys", working.keys, (v) => (working.keys = v)));
+    meta.appendChild(el("div", { class: "two-col" }, [
+      refField("Standard", working.standard, (v) => (working.standard = v), { hint: "The implementation guide, by its name in Standards.", suggestions: standardNames("IG") }),
+      refField("Comment", working.comment, (v) => (working.comment = v), { hint: "Double-click to search existing comments or create a new one.", onPicker: openCommentPicker }),
+    ]));
+    meta.appendChild(stringListField("Keys", working.keys, (v) => (working.keys = v), "Comma-separated key variables, in sort order."));
+    const subclasses = optionalList(working, "subclasses");
+    const subBox = el("div", {});
+    commitOnEdit(subBox, subclasses.commit);
+    meta.appendChild(subBox);
+    subBox.appendChild(el("h4", { class: "sub-heading" }, "Subclasses (def:SubClass)"));
+    subBox.appendChild(el("div", { class: "field-hint", style: "margin-bottom:6px;" }, "ADaM only - e.g. OCCURRENCE DATA STRUCTURE › ADVERSE EVENT."));
+    subBox.appendChild(toggleableListEditor("datasets.subclasses", subclasses.list, [
+      { key: "name", label: "Subclass", kind: "select", options: SUBCLASS_NAMES, required: true },
+      { key: "parent_class", label: "Parent class", kind: "text", hint: "Optional: the class or subclass this one sits under.", suggest: () => [...ENUMS.item_group_classes, ...SUBCLASS_NAMES] },
+    ], { newItem: () => ({ name: SUBCLASS_NAMES[1] }), addLabel: "+ Add subclass" }));
+    meta.appendChild(aliasesField(working));
 
     const leafBox = el("div", {});
     function renderLeaf() {
@@ -2013,10 +2187,13 @@ const EDITORS = {
           textField("NCI Code", working.nci_code, (v) => (working.nci_code = v)),
         ]));
         shapeBox.appendChild(el("div", { class: "two-col" }, [
-          refField("Standard (CT version)", working.standard, (v) => (working.standard = v)),
+          refField("Standard (CT version)", working.standard, (v) => (working.standard = v), { hint: "The CT standard its terms come from, by name in Standards.", suggestions: standardNames("CT") }),
           textField("SAS Format Name", working.sas_format_name, (v) => (working.sas_format_name = v)),
         ]));
-        shapeBox.appendChild(refField("Comment", working.comment, (v) => (working.comment = v)));
+        shapeBox.appendChild(el("div", { class: "two-col" }, [
+          refField("Comment", working.comment, (v) => (working.comment = v), { hint: "Double-click to search existing comments or create a new one.", onPicker: openCommentPicker }),
+          aliasesField(working, {}, { noNci: true, hint: "Sponsor aliases (e.g. Context Sponsor). The NCI C-code goes in NCI Code, not here." }),
+        ]));
         shapeBox.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Terms"));
         const termsHost = el("div", {});
         shapeBox.appendChild(termsHost);
@@ -2042,12 +2219,13 @@ const EDITORS = {
       selectField("Type", working.type, ["Computation", "Imputation", "Other"], (v) => (working.type = v)),
     ]));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "Required whenever expressions: are present." }));
-    if (!working.expressions) working.expressions = [];
+    const expressions = optionalList(working, "expressions");
+    commitOnEdit(wrap, expressions.commit);
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Formal Expressions"));
     wrap.appendChild(
       toggleableListEditor(
         "methods.expressions",
-        working.expressions,
+        expressions.list,
         [
           { key: "context", label: "Context", kind: "text", hint: 'e.g. "SAS 9.4" - must be unique per method.' },
           { key: "code", label: "Code", kind: "textarea", code: true },
@@ -2055,19 +2233,21 @@ const EDITORS = {
         { newItem: () => ({ context: "", code: "" }), addLabel: "+ Add expression" }
       )
     );
-    if (!working.documents) working.documents = [];
+    const mdocs = optionalList(working, "documents");
+    commitOnEdit(wrap, mdocs.commit);
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Documentation references"));
     wrap.appendChild(el("div", { class: "field-hint", style: "margin-bottom:6px;" }, "Documents (with optional PDF page references) where this method is specified - e.g. an ADRG section."));
-    wrap.appendChild(documentRefListEditor("methods.documents", working.documents));
+    wrap.appendChild(documentRefListEditor("methods.documents", mdocs.list));
     return wrap;
   },
 
   comments(working) {
     const wrap = el("div", {});
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v)));
-    if (!working.documents) working.documents = [];
+    const cdocs = optionalList(working, "documents");
+    commitOnEdit(wrap, cdocs.commit);
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Documents"));
-    wrap.appendChild(documentRefListEditor("comments.documents", working.documents));
+    wrap.appendChild(documentRefListEditor("comments.documents", cdocs.list));
     return wrap;
   },
 
@@ -2130,8 +2310,9 @@ const EDITORS = {
           { key: "name", label: "Name", kind: "text", validate: requiredField("Name") },
           { key: "description", label: "Description", kind: "textarea", validate: requiredField("Description") },
           { key: "parameter", label: "Parameter", kind: "ref", hint: "The parameter variable, if any: DATASET.VARIABLE, e.g. ADLB.PARAMCD." },
-          { key: "reason", label: "Analysis Reason", kind: "text", suggest: () => ARM_REASONS, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Reason") },
-          { key: "purpose", label: "Analysis Purpose", kind: "text", suggest: () => ARM_PURPOSES, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Purpose") },
+          { key: "reason", label: "Analysis Reason", kind: "text", suggest: () => ENUMS.analysis_reasons, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Reason") },
+          { key: "purpose", label: "Analysis Purpose", kind: "text", suggest: () => ENUMS.analysis_purposes, hint: "Pick one, or type your own (the list is extensible).", validate: requiredField("Analysis Purpose") },
+          { key: "oid", label: "OID override", kind: "oid" },
         ],
         {
           newItem: () => ({ name: "", description: "", reason: "", purpose: "", datasets: [] }),
@@ -2647,17 +2828,18 @@ function renderEditor() {
     const builder = EDITORS[kind];
     if (builder) {
       body.appendChild(builder(state.working));
+      if (!SINGLETON_KINDS[kind]) body.appendChild(oidOverrideSection(state.working));
     } else {
       body.appendChild(el("div", { class: "field-hint" }, "No structured editor for this kind yet - use Raw JSON."));
     }
   }
 
   async function doSave() {
-    let payload = state.working;
+    let payload = pruneNulls(state.working);
     if (state.raw) {
       try {
-        payload = rawTa.parse();
-        state.working = payload;
+        state.working = rawTa.parse();
+        payload = pruneNulls(state.working);
       } catch (err) {
         showStatus(false, err.message);
         return;
@@ -2668,6 +2850,7 @@ function renderEditor() {
     try {
       await API.save(kind, key, payload);
       showStatus(true, "Saved.");
+      if (kind === "standards") refreshStandardsCache();
       state.isNew = false;
       state.dirty = false;
       updateDirtyIndicator();
@@ -3403,6 +3586,11 @@ function renderSidebarActions() {
   box.appendChild(el("a", { class: "sidebar-action-link", href: "/api/render/xml", target: "_blank", title: "Build define.xml from the current tree and open it" }, "View define.xml"));
   const htmlLink = el("a", { class: "sidebar-action-link", href: "/api/render/html", target: "_blank", title: "Build define.xml and render define.html from it" }, "View define.html");
   box.appendChild(htmlLink);
+  box.appendChild(el("a", {
+    class: "sidebar-action-link", href: "#",
+    title: "Lint the tree, build define.xml and validate it against the Define-XML 2.1 schema",
+    onclick: (e) => { e.preventDefault(); openCheckPanel(); },
+  }, "Check define.xml"));
 
   // The stylesheet picker only appears when defineyaml/stylesheets/ holds more than
   // one *.xsl (a house variant dropped in beside the bundled one). Fetched after the
@@ -3459,6 +3647,58 @@ function renderSidebarActions() {
   );
 }
 
+// "Check define.xml": GET /api/check - lint findings, the build, then XSD validation of
+// the built document. Saved files only, so unsaved edits are saved (or flagged) first.
+async function openCheckPanel() {
+  if (state.dirty && currentSave) await currentSave();
+  const body = el("div", {}, [loadingBlock("Building and validating…")]);
+  const close = openModal("Check define.xml", () => body);
+  let r;
+  try {
+    r = await apiGet("/api/check");
+  } catch (err) {
+    clear(body);
+    body.appendChild(el("div", { class: "error-list" }, describeError(err)));
+    return;
+  }
+  clear(body);
+  const go = (kind, key) => async () => {
+    if (state.dirty && !confirm("You have unsaved changes that will be lost. Continue?")) return;
+    close();
+    await selectItem(kind, key);
+  };
+  const errors = r.findings.filter((f) => f.severity === "error");
+  const xsdErrors = r.xsd || [];
+  let verdict;
+  if (r.build_error) verdict = ["error", "define.xml can't be built - fix the error below first."];
+  else if (!r.xsd_available) verdict = ["warn", "define.xml builds, but schema validation didn't run: the Define-XML schemas weren't found (set DEFINEYAML_SCHEMA_DIR to the define-xml/schema folder)."];
+  else if (xsdErrors.length) verdict = ["error", `define.xml builds but is not schema-valid: ${xsdErrors.length} error(s).`];
+  else verdict = ["ok", "define.xml builds and is valid against the Define-XML 2.1 / ARM 1.0 schema."];
+  body.appendChild(el("div", { class: `check-verdict ${verdict[0]}` }, verdict[1]));
+  if (verdict[0] === "ok" && errors.length) body.appendChild(el("div", { class: "field-hint" }, "Lint still reports errors below - rules the schema can't express."));
+
+  const section = (title, rows) => {
+    if (!rows.length) return;
+    body.appendChild(el("h4", { class: "sub-heading" }, `${title} (${rows.length})`));
+    body.appendChild(el("div", { class: "check-list" }, rows));
+  };
+  if (r.build_error) section("Build", [el("div", { class: "check-row error" }, r.build_error)]);
+  section("Schema (XSD)", xsdErrors.map((e) => el("div", { class: "check-row error" }, [
+    el("div", {}, e.message.replace(/\{https?:[^}]*\}/g, "")),
+    el("div", { class: "field-hint" }, `${e.context ? e.context + " · " : ""}define.xml line ${e.line}`),
+  ])));
+  const order = { error: 0, warning: 1, info: 2 };
+  const findings = [...r.findings].sort((a, b) => order[a.severity] - order[b.severity]);
+  section("Lint", findings.map((f) => el("div", { class: `check-row ${f.severity}` }, [
+    el("div", {}, [el("b", {}, `${f.severity} · ${f.rule}`), "  ", f.message]),
+    f.kind ? el("a", { href: "#", class: "field-hint", onclick: (e) => { e.preventDefault(); go(f.kind, f.key)(); } }, `open ${f.kind}/${f.key}`) : null,
+  ])));
+  body.appendChild(el("div", { style: "margin-top:10px;display:flex;gap:8px;" }, [
+    el("button", { class: "secondary", type: "button", onclick: () => { close(); openCheckPanel(); } }, "Re-check"),
+    el("button", { class: "secondary", type: "button", onclick: () => window.open("/api/render/xml", "_blank") }, "View define.xml"),
+  ]));
+}
+
 async function boot() {
   // First run (bare `define`, no remembered tree): the server is up but has no tree -
   // show the folder picker instead of the editor, then this page reloads once a tree
@@ -3475,6 +3715,12 @@ async function boot() {
   }
 
   await applyTreeIdentity();
+  try {
+    Object.assign(ENUMS, await apiGet("/api/schema/enums"));
+  } catch {
+    /* older server - enum selects fall back to showing the current value only */
+  }
+  await refreshStandardsCache();
   renderSidebarActions();
   state.kinds = await API.kinds();
   for (const meta of state.kinds) {
