@@ -77,17 +77,26 @@ function revalidateOnEdit(scope, row) {
 
 // The condition list of a where clause - shared by named where clauses and a value-list
 // entry's own (inline) conditions, so both read and behave the same.
+// The Values column is the where clause builder (where-builder.js): it suggests the
+// variable's codes from its codelist or its standard's CT, and a preview line reads the
+// whole clause back in words.
 function whereConditionsEditor(viewKey, conditions) {
-  return toggleableListEditor(
+  whereValuesCache = new Map(); // a codelist edited since the last view is re-read
+  const preview = whereClausePreview(conditions);
+  const editor = toggleableListEditor(
     viewKey,
     conditions,
     [
       { key: "variable", label: "Variable", kind: "ref", hint: "DATASET.VARIABLE (e.g. ADLB.PARAMCD), or oid:LITERAL.", suggest: () => itemRefList(), validate: itemRefCheck },
       { key: "comparator", label: "Comparator", kind: "select", options: ["EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOTIN"], required: true },
-      { key: "values", label: "Values", kind: "stringlist", hint: "More than one value requires IN or NOTIN." },
+      { key: "values", label: "Values", kind: "custom", hint: "Suggested from the variable's codelist (or its standard's CT). A second value switches EQ/NE to IN/NOTIN.", render: (item, ctx) => whereValuesCell(item, ctx) },
     ],
     { newItem: () => ({ variable: "", comparator: "EQ", values: [] }), addLabel: "+ Add condition", summary: (item) => `${refToText(item.variable) || "?"} ${item.comparator || ""} ${(item.values || []).join(",")}` }
   );
+  const box = el("div", { class: "where-builder" }, [editor, preview]);
+  // Rows re-render on add/remove/move; reading the list again keeps the preview current.
+  for (const ev of ["input", "change", "click", "where-change"]) box.addEventListener(ev, () => setTimeout(preview.refresh, 0));
+  return box;
 }
 // The "Applies when" sub-form for a `where:` field - a named where clause (a string
 // ref), or conditions written in place (a list), plus "all records" (no `where:` at all)

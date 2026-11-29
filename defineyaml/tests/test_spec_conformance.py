@@ -9,9 +9,9 @@ this suite is the guard for every feature it lists.
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import pytest
 from lxml import etree
@@ -76,7 +76,10 @@ def _origin_other(root):  # OriginType enum includes "Other"
 def _itemdef_alias(root):  # §4.3.3.6, §5.3.11.1: ItemDef/Alias Context="SAS"
     item = _mdv(root).find(f"{_o('ItemDef')}[@OID='IT.DM.AGE']")
     origin = item.find(_d("Origin"))
-    item.insert(list(item).index(origin), etree.Element(_o("Alias"), Context="SAS", Name="AGE_LONG_NAME"))
+    item.insert(
+        list(item).index(origin),
+        etree.Element(_o("Alias"), Context="SAS", Name="AGE_LONG_NAME"),
+    )
 
 
 def _collected_origin(root) -> etree._Element:
@@ -92,18 +95,24 @@ def _origin_two_documents(root):  # def:Origin/def:DocumentRef maxOccurs=unbound
 
 def _two_page_refs(root):  # def:DocumentRef/def:PDFPageRef maxOccurs=unbounded
     dr = _collected_origin(root).find(_d("DocumentRef"))
-    etree.SubElement(dr, _d("PDFPageRef"), Type="NamedDestination", PageRefs="dm", Title="DM page")
+    etree.SubElement(
+        dr, _d("PDFPageRef"), Type="NamedDestination", PageRefs="dm", Title="DM page"
+    )
 
 
 def _vld_description(root):  # §5.3.9.1
-    _mdv(root).find(_d("ValueListDef")).insert(0, _description("Value list description"))
+    _mdv(root).find(_d("ValueListDef")).insert(
+        0, _description("Value list description")
+    )
 
 
 def _second_where_clause_ref(root):  # §4.5.1, §5.3.9.2.1: several = logical OR
     mdv = _mdv(root)
     ir = mdv.find(f"{_d('ValueListDef')}/{_o('ItemRef')}")
     used = ir.find(_d("WhereClauseRef")).get("WhereClauseOID")
-    other = next(w.get("OID") for w in mdv.findall(_d("WhereClauseDef")) if w.get("OID") != used)
+    other = next(
+        w.get("OID") for w in mdv.findall(_d("WhereClauseDef")) if w.get("OID") != used
+    )
     etree.SubElement(ir, _d("WhereClauseRef"), WhereClauseOID=other)
 
 
@@ -150,22 +159,84 @@ def _documentation_two_documents(root):
 
 
 CASES = [
-    Case("standard-status-provisional", "sdtm", _status_provisional, "//d:Standard[@Status='Provisional']"),
+    Case(
+        "standard-status-provisional",
+        "sdtm",
+        _status_provisional,
+        "//d:Standard[@Status='Provisional']",
+    ),
     Case("origin-type-other", "sdtm", _origin_other, "//d:Origin[@Type='Other']"),
-    Case("itemdef-alias", "sdtm", _itemdef_alias, "//o:ItemDef[@OID='IT.DM.AGE']/o:Alias"),
-    Case("origin-two-documents", "sdtm", _origin_two_documents, "//o:ItemDef[@OID='IT.DM.BRTHDTC']/d:Origin/d:DocumentRef"),
-    Case("two-page-refs", "sdtm", _two_page_refs, "//o:ItemDef[@OID='IT.DM.BRTHDTC']//d:PDFPageRef"),
-    Case("valuelist-description", "sdtm", _vld_description, "//d:ValueListDef/o:Description"),
-    Case("where-clause-or", "sdtm", _second_where_clause_ref, "//d:ValueListDef/o:ItemRef/d:WhereClauseRef"),
-    Case("codelist-description", "sdtm", _codelist_description, "//o:CodeList/o:Description"),
-    Case("external-href-ref", "sdtm", _external_href_ref, "//o:ExternalCodeList[@href][@ref]"),
-    Case("external-codelist-comment", "sdtm", lambda r: None, "//o:CodeList[o:ExternalCodeList][@d:CommentOID]"),
-    Case("external-codelist-alias", "sdtm", _external_alias, "//o:CodeList[o:ExternalCodeList]/o:Alias"),
+    Case(
+        "itemdef-alias", "sdtm", _itemdef_alias, "//o:ItemDef[@OID='IT.DM.AGE']/o:Alias"
+    ),
+    Case(
+        "origin-two-documents",
+        "sdtm",
+        _origin_two_documents,
+        "//o:ItemDef[@OID='IT.DM.BRTHDTC']/d:Origin/d:DocumentRef",
+    ),
+    Case(
+        "two-page-refs",
+        "sdtm",
+        _two_page_refs,
+        "//o:ItemDef[@OID='IT.DM.BRTHDTC']//d:PDFPageRef",
+    ),
+    Case(
+        "valuelist-description",
+        "sdtm",
+        _vld_description,
+        "//d:ValueListDef/o:Description",
+    ),
+    Case(
+        "where-clause-or",
+        "sdtm",
+        _second_where_clause_ref,
+        "//d:ValueListDef/o:ItemRef/d:WhereClauseRef",
+    ),
+    Case(
+        "codelist-description",
+        "sdtm",
+        _codelist_description,
+        "//o:CodeList/o:Description",
+    ),
+    Case(
+        "external-href-ref",
+        "sdtm",
+        _external_href_ref,
+        "//o:ExternalCodeList[@href][@ref]",
+    ),
+    Case(
+        "external-codelist-comment",
+        "sdtm",
+        lambda r: None,
+        "//o:CodeList[o:ExternalCodeList][@d:CommentOID]",
+    ),
+    Case(
+        "external-codelist-alias",
+        "sdtm",
+        _external_alias,
+        "//o:CodeList[o:ExternalCodeList]/o:Alias",
+    ),
     Case("role-codelist", "sdtm", _role_codelist, "//o:ItemRef[@RoleCodeListOID]"),
     Case("no-class", "sdtm", _no_class, "//o:ItemGroupDef[@OID='IG.SUPPVS']/d:Class"),
-    Case("result-display-two-documents", "adam", _result_display_two_documents, "//a:ResultDisplay/d:DocumentRef"),
-    Case("result-display-no-document", "adam", _result_display_no_document, "//a:ResultDisplay/d:DocumentRef"),
-    Case("documentation-two-documents", "adam", _documentation_two_documents, "//a:Documentation/d:DocumentRef"),
+    Case(
+        "result-display-two-documents",
+        "adam",
+        _result_display_two_documents,
+        "//a:ResultDisplay/d:DocumentRef",
+    ),
+    Case(
+        "result-display-no-document",
+        "adam",
+        _result_display_no_document,
+        "//a:ResultDisplay/d:DocumentRef",
+    ),
+    Case(
+        "documentation-two-documents",
+        "adam",
+        _documentation_two_documents,
+        "//a:Documentation/d:DocumentRef",
+    ),
 ]
 
 
@@ -197,7 +268,9 @@ def test_cdisc_example_imports_with_nothing_unmodelled(example, tmp_path, capsys
     import_define_xml(FIXTURES / "examples" / f"{example}.xml", tmp_path / "tree")
     assert "not implemented" not in capsys.readouterr().out
     write_define_xml(tmp_path / "tree", tmp_path / "out.xml")
-    assert SCHEMA.validate(etree.parse(str(tmp_path / "out.xml"))), str(SCHEMA.error_log)
+    assert SCHEMA.validate(etree.parse(str(tmp_path / "out.xml"))), str(
+        SCHEMA.error_log
+    )
 
 
 def test_soft_hard_is_reported_not_silently_rewritten(tmp_path, capsys):

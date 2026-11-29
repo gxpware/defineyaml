@@ -1,6 +1,8 @@
 """Where clauses (join comment rule) and value lists (Applies-when radio, inline
 conditions, variable check)."""
 
+import re
+
 from lib import expect
 
 
@@ -145,3 +147,97 @@ def run(s):
         n = first_ref.count("WhereClauseRef")
         ev.append(f"WhereClauseRef in the first ItemRef: {n}")
         expect(n == 2, "two def:WhereClauseRef")
+
+    @s.case(
+        "W-06",
+        "Builder: a condition's Values suggest the variable's codelist codes with decodes; a second value switches EQ to IN; the preview reads the clause",
+        "where clauses",
+    )
+    def _(ev):
+        s.open("whereclauses", "alt-week24")
+        pg.click("button.row-add:text-is('+ Add condition')")
+        pg.wait_for_timeout(300)
+        row = pg.locator(".table-list tbody tr").last
+        row.locator("td[data-col=variable] input").fill("ADSL.SAFFL")
+        row.locator("td[data-col=variable] input").press("Tab")
+        pg.wait_for_timeout(700)
+        cell = row.locator("td[data-col=values]")
+        inp = cell.locator("input.where-values-input")
+        lst = inp.get_attribute("list")
+        opts = pg.locator(f"datalist#{lst} option").evaluate_all(
+            "os => os.map(o => o.value + '=' + o.textContent)"
+        )
+        ev.append(
+            f"suggestions: {opts}; title: {cell.locator('.where-values').get_attribute('title')!r}"
+        )
+        expect(
+            "Y=Yes" in opts and "N=No" in opts, "codes with decodes from codelist NY"
+        )
+        inp.fill("Y")
+        inp.press("Enter")
+        inp.fill("N")
+        inp.press("Enter")
+        pg.wait_for_timeout(300)
+        comparator = row.locator("td[data-col=comparator] select").input_value()
+        chips = cell.locator(".value-chip").all_inner_texts()
+        ev.append(f"chips: {chips}; comparator: {comparator}")
+        expect(comparator == "IN", "EQ switched to IN")
+        expect(any("Yes" in c for c in chips), "chips show the decode")
+        preview = pg.locator(".where-preview").first.inner_text()
+        ev.append(f"preview: {preview!r}")
+        expect(
+            'ADSL.SAFFL in ("Y" (Yes), "N" (No))' in preview, "preview reads the clause"
+        )
+        inp.fill("Maybe")
+        inp.press("Enter")
+        pg.wait_for_timeout(300)
+        state = s.row_state(inp)
+        ev.append(
+            f"off-list value: {state!r} {cell.locator('.where-values-note').inner_text()!r}"
+        )
+        expect(state == "warn", "an off-codelist value is amber")
+        cell.locator(".value-chip-x[title='Remove Maybe']").click()
+        pg.wait_for_timeout(200)
+        s.save()
+        text = s.file("whereclauses/alt-week24.yaml")
+        ev.append(text.replace("\n", "⏎")[-160:])
+        expect(
+            re.search(
+                r"ADSL\.SAFFL\s+comparator: IN\s+values:\s*(- \"?Y\"?\s+- \"?N\"?|\[\"?Y\"?, \"?N\"?\])",
+                text,
+            ),
+            "saved as IN [Y, N]",
+        )
+
+    @s.case(
+        "W-07",
+        "Builder: ☰ ticks values from the list; with no codelist in the tree the values come from the standard's CT",
+        "where clauses",
+    )
+    def _(ev):
+        dm = s.tree / "datasets" / "dm.yaml"
+        dm.write_text(re.sub(r"\n  codelist: sex\b", "", dm.read_text(), count=1))
+        s.open("whereclauses", "alt-week24")
+        pg.click("button.row-add:text-is('+ Add condition')")
+        pg.wait_for_timeout(300)
+        row = pg.locator(".table-list tbody tr").last
+        row.locator("td[data-col=variable] input").fill("DM.SEX")
+        row.locator("td[data-col=variable] input").press("Tab")
+        pg.wait_for_timeout(900)
+        cell = row.locator("td[data-col=values]")
+        title = cell.locator(".where-values").get_attribute("title")
+        ev.append(f"source: {title!r}")
+        expect(title and "CT SEX" in title, "values from the standard's CT SEX")
+        cell.locator("button.where-values-pick").click()
+        pg.wait_for_timeout(400)
+        m = s.modal()
+        m.locator(".where-values-picker-row:has(code:text-is('F')) input").check()
+        m.locator(".where-values-picker-row:has(code:text-is('M')) input").check()
+        s.modal_click("Use these values")
+        chips = cell.locator(".value-chip").all_inner_texts()
+        comparator = row.locator("td[data-col=comparator] select").input_value()
+        ev.append(f"chips: {chips}; comparator: {comparator}")
+        expect(
+            len(chips) == 2 and comparator == "IN", "two ticked values, comparator IN"
+        )
+        s.discard()

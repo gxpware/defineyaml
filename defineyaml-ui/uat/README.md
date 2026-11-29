@@ -1,6 +1,6 @@
 # Editor UAT
 
-Browser-driven acceptance tests for the editor and the Standards & CT window: 108 cases
+Browser-driven acceptance tests for the editor and the Standards & CT window: 110 cases
 in 14 areas, acting through the UI and checking files on disk and/or the built
 define.xml. Not in `pytest` (needs a browser, ~15 min). Design notes:
 [`../CLAUDE.md`](../CLAUDE.md) §1 "Testing".

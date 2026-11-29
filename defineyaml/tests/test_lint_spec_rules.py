@@ -147,44 +147,226 @@ ADSL_Y = "datasets/adsl.yaml"
 DM_Y = "datasets/dm.yaml"
 CASES = [
     # (id, edit, rule, severity)
-    ("derived-method", _replace(ADSL_Y, "  method: age\n", ""), "derived-method", "error"),
+    (
+        "derived-method",
+        _replace(ADSL_Y, "  method: age\n", ""),
+        "derived-method",
+        "error",
+    ),
     ("text-length", _replace(ADSL_Y, "  length: 12\n", ""), "length", "error"),
-    ("float-digits", _replace(ADSL_Y, "  significant_digits: 1\n", ""), "significant-digits", "error"),
-    ("date-length", _replace(ADSL_Y, "type: text\n  length: 12", "type: date\n  length: 12"), "length", "warning"),
-    ("non-define-type", _replace(ADSL_Y, "type: text\n  length: 12", "type: boolean"), "data-type", "warning"),
-    ("date-codelist", _replace(ADSL_Y, "type: text\n  length: 1\n", "type: date\n"), "date-codelist", "error"),
-    ("adam-source", _replace(ADSL_Y, "data_source: Sponsor", "data_source: Investigator"), "origin-source", "error"),
-    ("adam-no-source", _replace(ADSL_Y, ", data_source: Sponsor", ""), "origin-source", "error"),
-    ("adam-not-available", _replace(ADSL_Y, "{type: Derived, data_source: Sponsor}", "{type: Not Available, data_source: Sponsor}"), "origin-type", "error"),
-    ("predecessor-source", _replace(ADSL_Y, "{type: Predecessor, source: DM.STUDYID}", "{type: Predecessor}"), "predecessor-source", "error"),
-    ("sdtm-matrix", _replace(DM_Y, "data_source: Investigator", "data_source: Sponsor"), "origin-source", "error"),
-    ("collected-no-pages", _replace(DM_Y, ", pages: [1]", ""), "collected-origin-page-ref", "warning"),
-    ("collected-not-acrf", _replace("documents.yaml", "annotated_crf:\n- acrf\n", "annotated_crf:\n- sap\n") , "collected-origin-acrf", "warning"),
-    ("dataset-standard", _replace(ADSL_Y, "standard: ADaMIG\n", ""), "dataset-standard", "error"),
-    ("dataset-standard-ct", _replace(ADSL_Y, "standard: ADaMIG\n", "standard: CDISC/NCI\n"), "dataset-standard", "error"),
-    ("dataset-class", _replace(ADSL_Y, "class: SUBJECT LEVEL ANALYSIS DATASET\n", ""), "dataset-class", "error"),
-    ("adam-domain", _replace(ADSL_Y, "structure:", "domain: XX\nstructure:"), "dataset-domain", "warning"),
+    (
+        "float-digits",
+        _replace(ADSL_Y, "  significant_digits: 1\n", ""),
+        "significant-digits",
+        "error",
+    ),
+    (
+        "date-length",
+        _replace(ADSL_Y, "type: text\n  length: 12", "type: date\n  length: 12"),
+        "length",
+        "warning",
+    ),
+    (
+        "non-define-type",
+        _replace(ADSL_Y, "type: text\n  length: 12", "type: boolean"),
+        "data-type",
+        "warning",
+    ),
+    (
+        "date-codelist",
+        _replace(ADSL_Y, "type: text\n  length: 1\n", "type: date\n"),
+        "date-codelist",
+        "error",
+    ),
+    (
+        "adam-source",
+        _replace(ADSL_Y, "data_source: Sponsor", "data_source: Investigator"),
+        "origin-source",
+        "error",
+    ),
+    (
+        "adam-no-source",
+        _replace(ADSL_Y, ", data_source: Sponsor", ""),
+        "origin-source",
+        "error",
+    ),
+    (
+        "adam-not-available",
+        _replace(
+            ADSL_Y,
+            "{type: Derived, data_source: Sponsor}",
+            "{type: Not Available, data_source: Sponsor}",
+        ),
+        "origin-type",
+        "error",
+    ),
+    (
+        "predecessor-source",
+        _replace(
+            ADSL_Y, "{type: Predecessor, source: DM.STUDYID}", "{type: Predecessor}"
+        ),
+        "predecessor-source",
+        "error",
+    ),
+    (
+        "sdtm-matrix",
+        _replace(DM_Y, "data_source: Investigator", "data_source: Sponsor"),
+        "origin-source",
+        "error",
+    ),
+    (
+        "collected-no-pages",
+        _replace(DM_Y, ", pages: [1]", ""),
+        "collected-origin-page-ref",
+        "warning",
+    ),
+    (
+        "collected-not-acrf",
+        _replace(
+            "documents.yaml", "annotated_crf:\n- acrf\n", "annotated_crf:\n- sap\n"
+        ),
+        "collected-origin-acrf",
+        "warning",
+    ),
+    (
+        "dataset-standard",
+        _replace(ADSL_Y, "standard: ADaMIG\n", ""),
+        "dataset-standard",
+        "error",
+    ),
+    (
+        "dataset-standard-ct",
+        _replace(ADSL_Y, "standard: ADaMIG\n", "standard: CDISC/NCI\n"),
+        "dataset-standard",
+        "error",
+    ),
+    (
+        "dataset-class",
+        _replace(ADSL_Y, "class: SUBJECT LEVEL ANALYSIS DATASET\n", ""),
+        "dataset-class",
+        "error",
+    ),
+    (
+        "adam-domain",
+        _replace(ADSL_Y, "structure:", "domain: XX\nstructure:"),
+        "dataset-domain",
+        "warning",
+    ),
     ("sdtm-domain", _replace(DM_Y, "domain: DM\n", ""), "dataset-domain", "error"),
-    ("purpose", _replace(DM_Y, "purpose: Tabulation\n", "purpose: Analysis\n"), "dataset-purpose", "error"),
-    ("reference-repeating", _replace(ADSL_Y, "structure:", "repeating: true\nis_reference_data: true\nstructure:"), "reference-repeating", "error"),
-    ("has-no-data-comment", _replace(ADSL_Y, "structure:", "has_no_data: true\nstructure:"), "has-no-data-comment", "warning"),
-    ("unknown-key", _replace(ADSL_Y, "keys: [STUDYID]", "keys: [STUDYID, NOPE]"), "keys", "error"),
-    ("submission-keys", _replace(ADSL_Y, "keys: [STUDYID]\n", ""), "submission-keys", "warning"),
-    ("submission-leaf", _replace(ADSL_Y, "leaf: {href: adsl.xpt}\n", ""), "submission-leaf", "warning"),
-    ("submission-origin", _replace(ADSL_Y, "  origin: {type: Predecessor, source: DM.SEX}\n", ""), "submission-origin", "warning"),
-    ("adam-variable-non-standard", _replace(ADSL_Y, "  length: 12\n", "  length: 12\n  is_non_standard: true\n"), "adam-variable-non-standard", "error"),
-    ("ct-publishing-set", _replace("standards.yaml", "  publishing_set: ADaM\n", ""), "standard-publishing-set", "error"),
-    ("ig-publishing-set", _replace("standards.yaml", '  type: IG\n  version: "1.3"', '  type: IG\n  publishing_set: ADaM\n  version: "1.3"'), "standard-publishing-set", "error"),
-    ("ct-alias", _replace("codelists/sex.yaml", '  nci_code: "C16576"\n', ""), "ct-alias", "warning"),
-    ("codelist-standard", _replace("codelists/sex.yaml", "standard: CDISC/NCI\n", ""), "codelist-standard", "warning"),
-    ("sas-format", _replace("codelists/sex.yaml", "type: text\n", "type: text\nsas_format_name: SEX.\n"), "sas-format-name", "error"),
-    ("method-type", _replace("methods/age.yaml", "type: Computation", "type: Other"), "method-type", "warning"),
-    ("define-version", _replace("study.yaml", '  name: "MDV"\n', '  name: "MDV"\n  define_version: "2.0.0"\n'), "define-version", "error"),
-    ("study-description", _replace("study.yaml", '  description: "A study"\n', ""), "study-description", "warning"),
+    (
+        "purpose",
+        _replace(DM_Y, "purpose: Tabulation\n", "purpose: Analysis\n"),
+        "dataset-purpose",
+        "error",
+    ),
+    (
+        "reference-repeating",
+        _replace(
+            ADSL_Y, "structure:", "repeating: true\nis_reference_data: true\nstructure:"
+        ),
+        "reference-repeating",
+        "error",
+    ),
+    (
+        "has-no-data-comment",
+        _replace(ADSL_Y, "structure:", "has_no_data: true\nstructure:"),
+        "has-no-data-comment",
+        "warning",
+    ),
+    (
+        "unknown-key",
+        _replace(ADSL_Y, "keys: [STUDYID]", "keys: [STUDYID, NOPE]"),
+        "keys",
+        "error",
+    ),
+    (
+        "submission-keys",
+        _replace(ADSL_Y, "keys: [STUDYID]\n", ""),
+        "submission-keys",
+        "warning",
+    ),
+    (
+        "submission-leaf",
+        _replace(ADSL_Y, "leaf: {href: adsl.xpt}\n", ""),
+        "submission-leaf",
+        "warning",
+    ),
+    (
+        "submission-origin",
+        _replace(ADSL_Y, "  origin: {type: Predecessor, source: DM.SEX}\n", ""),
+        "submission-origin",
+        "warning",
+    ),
+    (
+        "adam-variable-non-standard",
+        _replace(ADSL_Y, "  length: 12\n", "  length: 12\n  is_non_standard: true\n"),
+        "adam-variable-non-standard",
+        "error",
+    ),
+    (
+        "ct-publishing-set",
+        _replace("standards.yaml", "  publishing_set: ADaM\n", ""),
+        "standard-publishing-set",
+        "error",
+    ),
+    (
+        "ig-publishing-set",
+        _replace(
+            "standards.yaml",
+            '  type: IG\n  version: "1.3"',
+            '  type: IG\n  publishing_set: ADaM\n  version: "1.3"',
+        ),
+        "standard-publishing-set",
+        "error",
+    ),
+    (
+        "ct-alias",
+        _replace("codelists/sex.yaml", '  nci_code: "C16576"\n', ""),
+        "ct-alias",
+        "warning",
+    ),
+    (
+        "codelist-standard",
+        _replace("codelists/sex.yaml", "standard: CDISC/NCI\n", ""),
+        "codelist-standard",
+        "warning",
+    ),
+    (
+        "sas-format",
+        _replace(
+            "codelists/sex.yaml", "type: text\n", "type: text\nsas_format_name: SEX.\n"
+        ),
+        "sas-format-name",
+        "error",
+    ),
+    (
+        "method-type",
+        _replace("methods/age.yaml", "type: Computation", "type: Other"),
+        "method-type",
+        "warning",
+    ),
+    (
+        "define-version",
+        _replace(
+            "study.yaml",
+            '  name: "MDV"\n',
+            '  name: "MDV"\n  define_version: "2.0.0"\n',
+        ),
+        "define-version",
+        "error",
+    ),
+    (
+        "study-description",
+        _replace("study.yaml", '  description: "A study"\n', ""),
+        "study-description",
+        "warning",
+    ),
 ]
 
 
-@pytest.mark.parametrize("edit,rule,severity", [c[1:] for c in CASES], ids=[c[0] for c in CASES])
+@pytest.mark.parametrize(
+    "edit,rule,severity", [c[1:] for c in CASES], ids=[c[0] for c in CASES]
+)
 def test_spec_rule(tree, edit, rule, severity):
     edit(tree)
     hits = [f for f in _spec_findings(tree) if f.rule == rule]
@@ -203,6 +385,8 @@ def test_duplicate_expression_context_is_a_warning_not_a_model_error(tree):
 
 
 def test_other_context_skips_submission_rules(tree):
-    _replace("study.yaml", '  file_oid: "F"\n', '  file_oid: "F"\n  context: Other\n')(tree)
+    _replace("study.yaml", '  file_oid: "F"\n', '  file_oid: "F"\n  context: Other\n')(
+        tree
+    )
     _replace(ADSL_Y, "leaf: {href: adsl.xpt}\n", "")(tree)
     assert _spec_findings(tree) == []

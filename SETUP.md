@@ -37,7 +37,7 @@ Tests are self-contained: CDISC examples + XSDs in `define-xml/`, an example tre
 `defineyaml/examples/define/`, trimmed CSV exports in `defineyaml-ui/tests/fixtures/cl-dsb/`.
 The CDISC prose specs aren't vendored; nothing depends on them.
 
-Browser UAT (108 cases, ~15 min, system Chromium, not in pytest):
+Browser UAT (110 cases, ~15 min, system Chromium, not in pytest):
 `uv run --with playwright python -I defineyaml-ui/uat/run_all.py /tmp/uat-out` - see
 [`defineyaml-ui/uat/README.md`](defineyaml-ui/uat/README.md).
 

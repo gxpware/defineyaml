@@ -1133,3 +1133,29 @@ td.mono, .link-dialog .mono { font-family: var(--mono); font-size: 12px; }
 .link-preview table.rows { margin-top: 0; }
 .link-preview td { padding: 4px 8px; border-bottom: 1px solid var(--border); font-size: 12px; }
 .link-dialog-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* Where clause builder (where-builder.js): a condition's values as chips + an input
+   suggesting the variable's codes, and the plain-language clause preview. */
+.where-values-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 220px; }
+.where-values-chips { display: contents; }
+.where-values-input { flex: 1 1 90px; min-width: 90px; }
+.where-values-pick { padding: 2px 7px; font-size: 12px; }
+.value-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 260px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bg-hover);
+  padding: 1px 4px 1px 8px; font-size: 12px; font-family: var(--mono);
+}
+.value-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.value-chip-x { all: unset; cursor: pointer; color: var(--text-dim); padding: 0 3px; }
+.value-chip-x:hover { color: var(--danger); }
+.where-values.has-warn .value-chip, .where-values.has-warn .where-values-input { border-color: var(--warn); }
+.where-values.has-error .value-chip, .where-values.has-error .where-values-input { border-color: var(--danger); }
+.where-values.has-warn > .field-error { color: var(--warn); }
+.where-values-note:empty { display: none; }
+.where-values-picker input[type=search] { width: 100%; margin-bottom: 8px; }
+.where-values-picker-rows { max-height: 360px; overflow: auto; display: grid; gap: 2px; margin-bottom: 8px; }
+.where-values-picker-row { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+.where-preview {
+  margin: 8px 0 4px; padding: 6px 10px; border-left: 3px solid var(--accent);
+  background: var(--accent-bg); font-family: var(--mono); font-size: 12px; white-space: pre-wrap;
+}

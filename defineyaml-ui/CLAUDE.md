@@ -49,6 +49,12 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
   objects. Not covered yet: documents/standards entries and value-list entries.
 - **Saving a changed Name renames.** Autosave doesn't, or it would rewrite the tree on
   every typing pause.
+- **Where clause values come from the server** (`where_values.py`, `/api/where/values`),
+  not the client's refs cache: it needs the codelist's terms, linked expansion and the
+  standards' CT, which the client doesn't hold. Tree codelist first, so the picker offers
+  what the build will check against; the standard's CT only fills the gap before a
+  codelist exists. Off-list values are amber, not blocked: extensible CT and sponsor
+  values are legitimate.
 - **Value-list `comment:` shows only for inline conditions**: core ignores it on a named
   clause, so editing it there would do nothing.
 
@@ -66,7 +72,7 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 
 ### Testing
 
-`uat/` - 108 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 110 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser

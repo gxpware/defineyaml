@@ -58,7 +58,13 @@
   (which keeps the values).
 - **Where clauses**: *Applies when* = a named where clause or conditions on the entry
   (AND), or on a value-list entry **any of several alternatives** (OR - one
-  `def:WhereClauseRef` each). Value lists have a Description. Using more than one dataset turns **Join comment** red until set; the same
+  `def:WhereClauseRef` each). Value lists have a Description.
+- **Where clause builder**: a condition's Values are chips with an input that suggests
+  the variable's codes and decodes - from its codelist in the tree (a linked one's source
+  decodes), else from the CT codelist its attached standard names for it, else free
+  text. **☰** ticks values from the whole list; a second value switches EQ/NE to
+  IN/NOTIN; a value outside the codelist is amber (codes are case-sensitive). A line
+  under the conditions reads the clause back, with decodes. Using more than one dataset turns **Join comment** red until set; the same
   goes for named clauses and multi-dataset analysis results.
 - **Analysis results**: output documents (one or more), datasets (variables; all records /
   named clause / conditions), join comment, documentation, programming code (inline or

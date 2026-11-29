@@ -21,7 +21,7 @@ from defineyaml.lint import run_lint
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 
-from . import codelist_links, standard_scaffold
+from . import codelist_links, standard_scaffold, where_values
 from . import config as editor_config
 from . import copy_variables as copy_variables_module
 from . import rename as rename_module
@@ -322,6 +322,13 @@ def create_app(source: Path | None) -> FastAPI:
         # nci_code, for the variable Codelist-vs-standard check). Best-effort like
         # usages.py: a file that won't parse is skipped, not fatal.
         return _ref_index(app.state.root)
+
+    @app.get("/api/where/values")
+    def get_where_values(variable: str):
+        # The where clause builder's value picker: what a condition on `variable`
+        # (DATASET.VARIABLE[.ENTRY]) can compare against - its codelist's terms, or the
+        # attached standard's CT codelist for it (where_values.py).
+        return where_values.value_options(app.state.root, variable)
 
     @app.get("/api/state")
     def get_editor_state():
