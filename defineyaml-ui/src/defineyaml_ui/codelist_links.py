@@ -78,8 +78,10 @@ def _derived(source: dict) -> list[dict]:
     model = parse_codelist(source)
     if not isinstance(model, EnumeratedCodeList):
         raise LinkError("the source is an external dictionary")
-    return [t.model_dump(exclude_none=True, exclude_defaults=True) for t in
-            derive_linked_terms(model)]
+    return [
+        t.model_dump(exclude_none=True, exclude_defaults=True)
+        for t in derive_linked_terms(model)
+    ]
 
 
 def status(root: Path, key: str) -> dict:
@@ -101,11 +103,15 @@ def status(root: Path, key: str) -> dict:
         out["linked_to"] = {"name": target, "error": "no codelist with that name"}
         return out
     skey, sdata = found
-    info: dict[str, Any] = {"key": skey, "name": sdata.get("name"),
-                            "label": sdata.get("label")}
+    info: dict[str, Any] = {
+        "key": skey,
+        "name": sdata.get("name"),
+        "label": sdata.get("label"),
+    }
     if not _is_source(sdata):
         info["error"] = (
-            "the source is itself linked" if sdata.get("linked_to")
+            "the source is itself linked"
+            if sdata.get("linked_to")
             else "the source has no decodes to derive values from"
         )
     else:
@@ -138,16 +144,18 @@ def candidates(root: Path, key: str) -> dict:
         nci_hits = len(ncis & {t.get("nci_code") for t in terms if t.get("nci_code")})
         sname = _slug(d.get("name")) or ""
         name_pair = bool(name) and any(sname == name + s for s in _PAIR_SUFFIXES)
-        out.append({
-            "key": k,
-            "name": d.get("name"),
-            "label": d.get("label"),
-            "term_count": len(terms),
-            "value_matches": value_hits,
-            "nci_matches": nci_hits,
-            "name_pair": name_pair,
-            "score": (1000 if name_pair else 0) + max(value_hits, nci_hits),
-        })
+        out.append(
+            {
+                "key": k,
+                "name": d.get("name"),
+                "label": d.get("label"),
+                "term_count": len(terms),
+                "value_matches": value_hits,
+                "nci_matches": nci_hits,
+                "name_pair": name_pair,
+                "score": (1000 if name_pair else 0) + max(value_hits, nci_hits),
+            }
+        )
     out.sort(key=lambda c: (-c["score"], str(c["name"] or "")))
     return {"term_count": len(codes), "candidates": out}
 
@@ -162,11 +170,15 @@ def preview(root: Path, key: str, source_key: str) -> dict:
     dependents = status(root, key)["linked_from"]
     if dependents:
         names = ", ".join(str(d["name"]) for d in dependents)
-        raise LinkError(f"{names} take their values from this codelist's decodes - "
-                        "unlink them first (a link source can't itself be linked)")
+        raise LinkError(
+            f"{names} take their values from this codelist's decodes - "
+            "unlink them first (a link source can't itself be linked)"
+        )
     if not _is_source(source):
-        raise LinkError(f"{source.get('name')} can't be a link source: it needs decodes "
-                        "on every term and can't itself be linked or external")
+        raise LinkError(
+            f"{source.get('name')} can't be a link source: it needs decodes "
+            "on every term and can't itself be linked or external"
+        )
     current = _codes(target)
     by_value = {str(t.get("code")).strip(): t for t in current if t.get("code")}
     by_nci = {t["nci_code"]: t for t in current if t.get("nci_code")}
@@ -182,13 +194,15 @@ def preview(root: Path, key: str, source_key: str) -> dict:
             state = "new"
         if mine is not None:
             used.add(id(mine))
-        rows.append({
-            "source_code": st.get("code"),
-            "value": st.get("decode"),
-            "current": mine.get("code") if mine else None,
-            "nci_code": st.get("nci_code"),
-            "state": state,
-        })
+        rows.append(
+            {
+                "source_code": st.get("code"),
+                "value": st.get("decode"),
+                "current": mine.get("code") if mine else None,
+                "nci_code": st.get("nci_code"),
+                "state": state,
+            }
+        )
     dropped = [t.get("code") for t in current if id(t) not in used]
     return {
         "source": {"key": source_key, "name": source.get("name")},
@@ -208,8 +222,9 @@ def link(root: Path, key: str, source_key: str, adopt: bool = False) -> dict:
     source = _read(root, source_key)
     adopted = 0
     if adopt and pv["adoptable"]:
-        new_value = {r["nci_code"]: r["current"] for r in pv["rows"]
-                     if r["state"] == "adoptable"}
+        new_value = {
+            r["nci_code"]: r["current"] for r in pv["rows"] if r["state"] == "adoptable"
+        }
         for t in _codes(source):
             if t.get("nci_code") in new_value:
                 t["decode"] = new_value[t["nci_code"]]
@@ -239,8 +254,10 @@ def unlink(root: Path, key: str) -> dict:
     if info is None:
         raise LinkError("this codelist isn't linked")
     if "terms" not in info:
-        raise LinkError(f"can't unlink: {info.get('error')} - set its terms by hand "
-                        "(remove linked_to: in the JSON view)")
+        raise LinkError(
+            f"can't unlink: {info.get('error')} - set its terms by hand "
+            "(remove linked_to: in the JSON view)"
+        )
     data = _read(root, key)
     data.pop("linked_to", None)
     data["terms"] = info["terms"]

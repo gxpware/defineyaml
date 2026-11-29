@@ -1,0 +1,182 @@
+"""Variables: origins, reference pickers/suggestions, yes-only flags, variable rename."""
+
+import re
+
+from lib import expect
+
+
+def row_of(s, name):
+    names = s.col_values("name")
+    return s.pg.locator(".table-list tbody tr").nth(names.index(name))
+
+
+def details(s, name):
+    row_of(s, name).locator("button[title^='Edit every field']").click()
+    s.pg.wait_for_timeout(500)
+    return s.modal()
+
+
+def run(s):
+    pg = s.pg
+
+    @s.case(
+        "V-01",
+        "Origin dialog: type-specific field; a second origin saves as a list",
+        "variables",
+    )
+    def _(ev):
+        s.open("datasets", "adsl")
+        row_of(s, "STUDYID").locator("td[data-col=origin] button.origin-chip").click()
+        pg.wait_for_timeout(400)
+        m = s.modal()
+        labels = m.locator(".field-row > label").all_inner_texts()
+        ev.append(f"Predecessor origin fields: {labels}")
+        expect("Predecessor" in labels or "Source" in labels, "Predecessor field shown")
+        m.locator(
+            ".field-row:has(> label:text-is('Origin Type')) select"
+        ).select_option("Derived")
+        pg.wait_for_timeout(300)
+        labels2 = m.locator(".field-row > label").all_inner_texts()
+        ev.append(f"after → Derived: {labels2}")
+        expect("Description" in labels2, "Description shown for Derived")
+        m.locator("button:has-text('+ Add another origin')").click()
+        pg.wait_for_timeout(300)
+        ev.append(f"fieldsets: {m.locator('fieldset legend').all_inner_texts()}")
+        s.modal_click("Done", 400)
+        s.save()
+        t = s.file("datasets/adsl.yaml")
+        blk = t[t.index('- name: "STUDYID"') : t.index('- name: "USUBJID"')]
+        ev.append(blk.replace("\n", " | ")[:400])
+        expect(re.search(r"origin:\n\s+- type:", blk), "saved as a list")
+        expect(
+            "description: DM.STUDYID" in blk or "DM.STUDYID" in blk,
+            "text moved to description",
+        )
+
+    @s.case(
+        "V-02",
+        "Collected (Investigator) origin without a CRF page is flagged",
+        "variables",
+    )
+    def _(ev):
+        s.open("datasets", "dm")
+        row_of(s, "SUBJID").locator("td[data-col=origin] button.origin-chip").click()
+        pg.wait_for_timeout(400)
+        m = s.modal()
+        m.locator(
+            ".field-row:has(> label:text-is('Origin Type')) select"
+        ).select_option("Collected")
+        pg.wait_for_timeout(300)
+        src = m.locator(".field-row:has(> label:text-is('Source')) select")
+        if src.count():
+            src.select_option("Investigator")
+            pg.wait_for_timeout(300)
+        txt = m.inner_text()
+        ev.append(f"dialog: {txt[:400]!r}")
+        expect("CRF page" in txt, "page warning shown")
+        s.discard()
+
+    @s.case(
+        "V-03",
+        "Codelist: double-click opens the picker; choosing sets the reference",
+        "variables",
+    )
+    def _(ev):
+        s.open("datasets", "dm")
+        cell = row_of(s, "SUBJID").locator("td[data-col=codelist] input")
+        cell.dblclick()
+        pg.wait_for_timeout(600)
+        m = s.modal()
+        ev.append(f"picker: {m.locator('.modal-title').inner_text()}")
+        expect(
+            "Choose codelist" in m.locator(".modal-title").inner_text(), "picker opened"
+        )
+        m.locator("input[type=text]").first.fill("ny")
+        pg.wait_for_timeout(600)
+        m.locator("button:has-text('NY')").first.click()
+        pg.wait_for_timeout(400)
+        ev.append(f"value: {cell.input_value()}")
+        expect(cell.input_value().lower() == "ny", "set")
+        s.discard()
+
+    @s.case(
+        "V-04",
+        "Same As suggests DATASET.VARIABLE and flags an unknown one amber",
+        "variables",
+    )
+    def _(ev):
+        s.open("datasets", "adsl")
+        m = details(s, "USUBJID")
+        inp = m.locator(
+            ".field-row:has(> label:text-is('Same As (alias target)')) input"
+        )
+        lst = inp.get_attribute("list")
+        n = pg.locator(f"datalist#{lst} option").count() if lst else 0
+        ev.append(f"suggestions: {n}")
+        expect(n > 10, "suggestions present")
+        inp.fill("DM.NOPE")
+        pg.wait_for_timeout(200)
+        ev.append(f"DM.NOPE: {s.row_state(inp)}")
+        expect(s.row_state(inp) == "warn", "amber")
+        inp.fill("DM.USUBJID")
+        pg.wait_for_timeout(200)
+        expect(s.row_state(inp) == "", "known reference ok")
+        pg.keyboard.press("Escape")
+        s.discard()
+
+    @s.case(
+        "V-05",
+        "Non-standard / No data: ticking writes `true`, unticking drops the line",
+        "variables",
+    )
+    def _(ev):
+        s.open("datasets", "adsl")
+        m = details(s, "USUBJID")
+        cb = m.locator(
+            ".field-row:has(> label:text-is('Non-standard')) input[type=checkbox]"
+        )
+        cb.check()
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(300)
+        s.save()
+        expect("is_non_standard: true" in s.file("datasets/adsl.yaml"), "written")
+        m = details(s, "USUBJID")
+        m.locator(
+            ".field-row:has(> label:text-is('Non-standard')) input[type=checkbox]"
+        ).uncheck()
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(300)
+        s.save()
+        expect("is_non_standard" not in s.file("datasets/adsl.yaml"), "line removed")
+
+    @s.case(
+        "V-06",
+        "✎ renames a variable and every DATASET.VARIABLE reference; tree builds",
+        "variables",
+    )
+    def _(ev):
+        refs_before = {
+            p.name: p.read_text().count("ADLB.PARAMCD")
+            for p in s.tree.rglob("*.yaml")
+            if "ADLB.PARAMCD" in p.read_text()
+        }
+        ev.append(f"files referencing ADLB.PARAMCD: {refs_before}")
+        s.open("datasets", "adlb")
+        row_of(s, "PARAMCD").locator("button[title^='Rename this variable']").click()
+        pg.wait_for_timeout(400)
+        s.answer("PARMCD", wait=2000)
+        ev.append(f"status: {s.status()}")
+
+        def code_only(text):  # YAML comments are free text, not references
+            return "\n".join(ln.split(" #")[0] for ln in text.splitlines())
+
+        left = [
+            p.name
+            for p in s.tree.rglob("*.yaml")
+            if "ADLB.PARAMCD" in code_only(p.read_text())
+        ]
+        ev.append(f"still referencing old name: {left}")
+        expect(not left, "all references rewritten")
+        expect("PARMCD" in s.col_values("name"), "table shows new name")
+        code, body = s.srv.status_of("/api/render/xml")
+        expect(code == 200, f"builds ({code}: {body[:200]})")

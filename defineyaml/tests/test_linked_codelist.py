@@ -146,9 +146,7 @@ def test_lint_reports_a_bad_link_and_fmt_keeps_the_file_link_only(tree):
     format_tree(tree)
     text = (tree / "codelists" / "xtest.yaml").read_text()
     assert "linked_to: XTESTCD" in text and "terms" not in text
-    (tree / "codelists" / "xtest.yaml").write_text(
-        LINKED.replace("XTESTCD", "MISSING")
-    )
+    (tree / "codelists" / "xtest.yaml").write_text(LINKED.replace("XTESTCD", "MISSING"))
     assert any(
         f.rule == "xref" and "no codelist with that name" in f.message
         for f in run_lint(tree)

@@ -61,15 +61,23 @@ terms:
 def root(tmp_path):
     dst = tmp_path / "define"
     shutil.copytree(EXAMPLE, dst)
-    for key, text in (("trt01pn", TRT01PN), ("trt01p", TRT01P), ("xtestcd", TESTCD),
-                      ("xtest", TEST)):
+    for key, text in (
+        ("trt01pn", TRT01PN),
+        ("trt01p", TRT01P),
+        ("xtestcd", TESTCD),
+        ("xtest", TEST),
+    ):
         (dst / "codelists" / f"{key}.yaml").write_text(text)
     return dst
 
 
 def test_sponsor_pair_is_found_by_name_and_values_and_links_in_source_order(root):
     best = codelist_links.candidates(root, "trt01p")["candidates"][0]
-    assert (best["key"], best["name_pair"], best["value_matches"]) == ("trt01pn", True, 2)
+    assert (best["key"], best["name_pair"], best["value_matches"]) == (
+        "trt01pn",
+        True,
+        2,
+    )
     pv = codelist_links.preview(root, "trt01p", "trt01pn")
     assert [r["state"] for r in pv["rows"]] == ["same", "same"]
     assert pv["adoptable"] == 0 and pv["dropped"] == []
@@ -94,7 +102,10 @@ def test_ct_pair_adopts_test_values_into_testcd_decodes_by_nci_code(root):
     result = codelist_links.link(root, "xtest", "xtestcd", adopt=True)
     assert result["adopted"] == 2
     source = tree.read_object(root, "codelists", "xtestcd")
-    assert [t["decode"] for t in source["terms"]] == ["Albumin", "Alanine Aminotransferase"]
+    assert [t["decode"] for t in source["terms"]] == [
+        "Albumin",
+        "Alanine Aminotransferase",
+    ]
     assert 'CodedValue="Albumin"' in render_xml_bytes(root).decode()
 
 
@@ -137,8 +148,11 @@ def test_renaming_the_source_rewrites_linked_to_and_usages_show_the_link(root):
 
 def test_link_routes(root):
     app = create_app(root)
-    routes = {(r.path, next(iter(r.methods))): r.endpoint for r in app.routes
-              if hasattr(r, "methods")}
+    routes = {
+        (r.path, next(iter(r.methods))): r.endpoint
+        for r in app.routes
+        if hasattr(r, "methods")
+    }
     assert routes[("/api/codelist-links/link", "POST")](
         {"key": "trt01p", "source": "trt01pn"}
     )["ok"]
@@ -149,14 +163,14 @@ def test_link_routes(root):
 
 # A CDISC-style TEST/TESTCD pair, appended to a copy of the committed CT CSV fixture:
 # the TESTCD decode is the NCI preferred term, the TEST value the submission value.
-PAIR_ROWS = '''\
+PAIR_ROWS = """\
 "C66741","","Yes","Vital Signs Test Code","VSTESTCD","Vital Signs Test Code","x","CDISC SDTM Vital Sign Test Code Terminology","SDTM CT 2026-03-27"
 "C25298","C66741","","Vital Signs Test Code","SYSBP","Systolic Blood Pressure","x","Systolic Blood Pressure Measurement","SDTM CT 2026-03-27"
 "C25299","C66741","","Vital Signs Test Code","DIABP","Diastolic Blood Pressure","x","Diastolic Blood Pressure Measurement","SDTM CT 2026-03-27"
 "C67153","","Yes","Vital Signs Test Name","VSTEST","Vital Signs Test Name","x","CDISC SDTM Vital Sign Test Name Terminology","SDTM CT 2026-03-27"
 "C25298","C67153","","Vital Signs Test Name","Systolic Blood Pressure","Systolic Blood Pressure","x","Systolic Blood Pressure Measurement","SDTM CT 2026-03-27"
 "C25299","C67153","","Vital Signs Test Name","Diastolic Blood Pressure","Diastolic Blood Pressure","x","Diastolic Blood Pressure Measurement","SDTM CT 2026-03-27"
-'''
+"""
 
 
 def test_ct_pair_created_together_is_linked_with_submission_values(root, tmp_path):
@@ -168,18 +182,32 @@ def test_ct_pair_created_together_is_linked_with_submission_values(root, tmp_pat
     csv.write_text(csv.read_text().rstrip("\n") + "\n" + PAIR_ROWS)
     std = tree.read_object(root, "standards", "standards")
     std["standards_folder"] = str(folder)
-    std["standards"].append({"name": "SDTMCT", "type": "CT", "version": "2026-03-27",
-                             "standards_file": "terminology/sdtm/SDTM_CT_2026-03-27.csv"})
+    std["standards"].append(
+        {
+            "name": "SDTMCT",
+            "type": "CT",
+            "version": "2026-03-27",
+            "standards_file": "terminology/sdtm/SDTM_CT_2026-03-27.csv",
+        }
+    )
     tree.save_object(root, "standards", "standards", std)
 
-    r = standard_scaffold.create_codelists(root, "SDTMCT", [
-        {"value": "VSTEST", "link_to": "VSTESTCD"}, {"value": "VSTESTCD"},
-    ])
+    r = standard_scaffold.create_codelists(
+        root,
+        "SDTMCT",
+        [
+            {"value": "VSTEST", "link_to": "VSTESTCD"},
+            {"value": "VSTESTCD"},
+        ],
+    )
     assert sorted(r["created"]) == ["vstest", "vstestcd"]
-    assert r["linked"] == [{"key": "vstest", "source": "VSTESTCD", "ok": True,
-                            "adopted": 2, "dropped": []}]
+    assert r["linked"] == [
+        {"key": "vstest", "source": "VSTESTCD", "ok": True, "adopted": 2, "dropped": []}
+    ]
     assert tree.read_object(root, "codelists", "vstest")["linked_to"] == "VSTESTCD"
-    decodes = [t["decode"] for t in tree.read_object(root, "codelists", "vstestcd")["terms"]]
+    decodes = [
+        t["decode"] for t in tree.read_object(root, "codelists", "vstestcd")["terms"]
+    ]
     assert decodes == ["Systolic Blood Pressure", "Diastolic Blood Pressure"]
     xml = render_xml_bytes(root).decode()
     assert '<EnumeratedItem CodedValue="Systolic Blood Pressure" OrderNumber="1"' in xml

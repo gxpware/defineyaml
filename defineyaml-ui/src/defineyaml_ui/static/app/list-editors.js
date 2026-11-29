@@ -590,14 +590,52 @@ function textOpts(spec, item, ctx) {
   if (spec.suggest) opts.suggestions = spec.suggest(item) || [];
   if (spec.disabled) opts.disabled = spec.disabled(item);
   if (spec.onCommit) {
-    opts.onCommit = (v) => {
+    opts.onCommit = (v, input) => {
+      // The committing input itself - by `change`, document.activeElement is already <body>.
+      const anchor = input;
       set(item, spec.key, v);
       spec.onCommit(item, v);
       notifyDirty();
-      if (ctx.rerender) ctx.rerender();
+      if (ctx.rerender) rerenderKeepingFocus(ctx.rerender, anchor);
     };
   }
   return opts;
+}
+
+// A commit fires on `change` - mid-way through focus moving to the next field. Re-rendering
+// right then replaces the element focus is heading to, so focus fell to <body> and the next
+// thing typed (a term's Decode after its Code) went nowhere. Instead: let focus land, note
+// where it is (row + column in a table, else its position among the editor's controls) and
+// the caret, re-render, and put it back. Focus that left the editor (a dialog) is left alone.
+function rerenderKeepingFocus(rerender, anchor) {
+  const root = (anchor && anchor.closest && anchor.closest(".table-list-wrap, .card-list, .row-details, .modal-body")) || null;
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (!root || !a || a === document.body || !root.contains(a)) {
+      rerender();
+      return;
+    }
+    const controls = () => [...root.querySelectorAll("input, select, textarea, button")];
+    const tr = a.closest("tr.array-item");
+    const td = a.closest("td[data-col]");
+    const rowIdx = tr ? [...root.querySelectorAll("tr.array-item")].indexOf(tr) : -1;
+    const col = td ? td.dataset.col : null;
+    const inCell = td ? [...td.querySelectorAll("input, select, textarea, button")].indexOf(a) : -1;
+    const flatIdx = controls().indexOf(a);
+    const sel = typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+    rerender();
+    let b = null;
+    if (rowIdx >= 0 && col) {
+      const cell = root.querySelectorAll("tr.array-item")[rowIdx]?.querySelector(`td[data-col="${CSS.escape(col)}"]`);
+      b = cell ? cell.querySelectorAll("input, select, textarea, button")[Math.max(inCell, 0)] : null;
+    }
+    if (!b) b = controls()[flatIdx] || null;
+    if (!b || b.disabled) return;
+    b.focus();
+    if (sel && typeof b.selectionStart === "number") {
+      try { b.setSelectionRange(sel[0], sel[1]); } catch { /* not a text control */ }
+    }
+  }, 0);
 }
 
 // Same field specs as buildFieldFromSpec, bare (no label/hint) - one <td> cell in

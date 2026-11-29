@@ -92,8 +92,12 @@ async function unlinkCodelist(working, info) {
   if (!ok || !(await saveBeforeTreeOperation())) return;
   try {
     const r = await apiSend("POST", "/api/codelist-links/unlink", { key: state.selection.key });
+    const msg = `Unlinked - ${r.terms} term(s) are now this codelist's own.`;
+    // The reopened codelist may be aligned to CT (a value that isn't a CT submission value
+    // becomes Extended) and so have unsaved changes; that message then carries this one.
+    setStatusPrefix(msg);
     await reloadAfterTreeOperation("codelists", state.selection.key);
-    showStatus(true, `Unlinked - ${r.terms} term(s) are now this codelist's own.`);
+    showStatus(true, msg);
   } catch (err) {
     showStatus(false, describeError(err));
   }

@@ -1,0 +1,114 @@
+"""Where clauses (join comment rule) and value lists (Applies-when radio, inline
+conditions, variable check)."""
+
+from lib import expect
+
+
+def run(s):
+    pg = s.pg
+
+    @s.case(
+        "W-01",
+        "A where clause spanning two datasets needs a Join comment (red until set)",
+        "where clauses",
+    )
+    def _(ev):
+        s.open("whereclauses", "alt-week4")
+        jc = s.field("Join comment")
+        ev.append(f"one dataset: {s.row_state(jc)!r}")
+        expect(s.row_state(jc) == "", "fine with one dataset")
+        pg.click("button.row-add")
+        pg.wait_for_timeout(300)
+        row = pg.locator(".table-list tbody tr").last
+        row.locator("td[data-col=variable] input").fill("ADSL.SAFFL")
+        row.locator("td[data-col=comparator] select").select_option("EQ")
+        row.locator("td[data-col=values] input").fill("Y")
+        pg.wait_for_timeout(300)
+        ev.append(
+            f"two datasets, no comment: {s.row_state(jc)!r} {jc.evaluate('e => e.closest(".field-row").innerText')[:160]!r}"
+        )
+        expect(s.row_state(jc) == "error", "red")
+        jc.fill("join-adsl-adlb")
+        pg.wait_for_timeout(300)
+        expect(s.row_state(jc) == "", "cleared once set")
+        s.save()
+        ev.append(f"status: {s.status()}")
+        expect("Saved" in s.status(), "saved")
+        code, body = s.srv.status_of("/api/render/xml")
+        expect(code == 200, f"builds: {body[:200]}")
+
+    @s.case(
+        "W-02",
+        "Condition variable suggests DATASET.VARIABLE; unknown one is amber",
+        "where clauses",
+    )
+    def _(ev):
+        s.open("whereclauses", "alt-week24")
+        v = s.col("variable").first
+        lst = v.get_attribute("list")
+        n = pg.locator(f"datalist#{lst} option").count() if lst else 0
+        v.fill("ADLB.NOPE")
+        pg.wait_for_timeout(200)
+        ev.append(f"suggestions={n}; ADLB.NOPE state={s.row_state(v)!r}")
+        expect(n > 10 and s.row_state(v) == "warn", "suggested + amber")
+        s.discard()
+
+    @s.case(
+        "W-03",
+        "Value-list entry: switching named ↔ inline keeps each side's value; inline saves a where: list",
+        "value lists",
+    )
+    def _(ev):
+        s.open("valuelists", "adlb__aval")
+        radios = pg.locator("input[type=radio][value=inline]").first
+        named_val = pg.locator(
+            ".field-row:has(> label:text-is('Where clause')) input"
+        ).first.input_value()
+        ev.append(f"named where clause: {named_val!r}")
+        radios.check()
+        pg.wait_for_timeout(400)
+        add = pg.locator("button.row-add").filter(has_text="condition").first
+        if add.count():
+            add.click()
+            pg.wait_for_timeout(300)
+        cond = pg.locator("td[data-col=variable] input").first
+        cond.fill("ADLB.PARAMCD")
+        pg.locator("td[data-col=values] input").first.fill("AST")
+        pg.locator("input[type=radio][value=named]").first.check()
+        pg.wait_for_timeout(300)
+        back = pg.locator(
+            ".field-row:has(> label:text-is('Where clause')) input"
+        ).first.input_value()
+        ev.append(f"back to named: {back!r}")
+        expect(back == named_val, "named value kept")
+        pg.locator("input[type=radio][value=inline]").first.check()
+        pg.wait_for_timeout(300)
+        expect(
+            pg.locator("td[data-col=variable] input").first.input_value()
+            == "ADLB.PARAMCD",
+            "inline kept",
+        )
+        s.save()
+        t = s.file("valuelists/adlb__aval.yaml")
+        ev.append(t[:400].replace("\n", "⏎"))
+        expect(
+            "  where:" in t
+            and "comparator: EQ" in t
+            and "ADLB.PARAMCD" in t
+            and "AST" in t,
+            "inline where list saved",
+        )
+
+    @s.case(
+        "W-04",
+        "Value list Variable is amber when the dataset has no such saved variable",
+        "value lists",
+    )
+    def _(ev):
+        s.open("valuelists", "adlb__aval")
+        v = s.field("Variable")
+        v.fill("NOPE")
+        pg.wait_for_timeout(200)
+        ev.append(f"state={s.row_state(v)!r}")
+        expect(s.row_state(v) == "warn", "amber")
+        s.discard()

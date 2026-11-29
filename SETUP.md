@@ -41,13 +41,17 @@ the core alone (`define edit` then prints how to add the editor).
 uv run define --help                       # the CLI
 uv run define                              # web editor launcher (recent trees / browse / create)
 uv run define edit --source path/to/define  # web editor on an explicit tree, 127.0.0.1:8765
-uv run pytest                               # both packages, 440-odd tests, ~1 min
+uv run pytest                               # both packages, ~500 tests, ~1.5 min
 uv run pytest defineyaml/tests              # core only
 uv run pytest defineyaml/tests/test_roundtrip.py -q  # the import→build hard gate
 uv run pre-commit run --all-files           # lint/format everything now
 uvx ruff check .                            # ad-hoc lint without the hook
 uvx ruff format .                           # ad-hoc format
 ```
+
+The editor also has a browser-driven acceptance suite (105 cases, ~15 min, not part of
+`pytest`): `uv run --with playwright python -I defineyaml-ui/uat/run_all.py /tmp/uat-out`.
+It uses the system Chromium; see [`defineyaml-ui/uat/README.md`](defineyaml-ui/uat/README.md).
 
 The test suite is self-contained - everything it needs is committed: the two CDISC
 example submissions plus XSD tree under `define-xml/`, a small example YAML tree under

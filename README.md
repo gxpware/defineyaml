@@ -73,7 +73,7 @@ many words in it and have wandered back to the CT files, one of which is now mis
 | Part | What | Read |
 |---|---|---|
 | [`define-xml/`](define-xml/) | The Define-XML v2.1 standard as this tool relies on it: vendored XSDs, CDISC example submissions, schema facts and business rules with evidence | [`DEFINEXML.md`](define-xml/DEFINEXML.md) |
-| [`defineyaml/`](defineyaml/) | Core package: the YAML format, OIDs, import / build / lint / fmt, the `define` CLI | [`XMLYAML.md`](defineyaml/XMLYAML.md) (the mapping), [`CLI.md`](defineyaml/CLI.md), [`CLAUDE.md`](defineyaml/CLAUDE.md) (design log - roughly nine thousand words of decisions nobody asked for) |
+| [`defineyaml/`](defineyaml/) | Core package: the YAML format, OIDs, import / build / lint / fmt, the `define` CLI | [`XMLYAML.md`](defineyaml/XMLYAML.md) (the mapping), [`CLI.md`](defineyaml/CLI.md), [`CLAUDE.md`](defineyaml/CLAUDE.md) (design log) |
 | [`defineyaml-ui/`](defineyaml-ui/) | Web editor (`define edit`) and the local-first CT / standards browser | [`UI.md`](defineyaml-ui/UI.md), [`LOCALCT.md`](defineyaml-ui/LOCALCT.md), [`CLAUDE.md`](defineyaml-ui/CLAUDE.md) |
 
 ## "Smart mode" and the CDISC Library API

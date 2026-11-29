@@ -102,6 +102,12 @@ function oidOverrideSection(item) {
 let standardsCache = [];
 async function refreshStandardsCache() {
   try {
+    // A new tree may not have standards.yaml yet: ask the (never-404) list first, so a
+    // missing file isn't a failed request in the console (UAT F7).
+    if (!(await API.items("standards")).length) {
+      standardsCache = [];
+      return;
+    }
     const { data } = await API.get("standards", "standards");
     standardsCache = (data && data.standards) || [];
   } catch {
@@ -120,6 +126,12 @@ function standardNames(type) {
 let documentsCache = [];
 async function refreshDocumentsCache() {
   try {
+    // A new tree may not have documents.yaml yet: ask the (never-404) list first, so a
+    // missing file isn't a failed request in the console (UAT F7).
+    if (!(await API.items("documents")).length) {
+      documentsCache = [];
+      return;
+    }
     const { data } = await API.get("documents", "documents");
     documentsCache = ((data && data.documents) || []).map((d) => d.name).filter(Boolean);
   } catch {
@@ -201,14 +213,35 @@ function itemRefCheck(v) {
   return known.has(v.trim().toUpperCase()) ? null : { warn: true, msg: `${v} isn't a saved variable (DATASET.VARIABLE)` };
 }
 
-function pruneNulls(value) {
-  if (Array.isArray(value)) return value.map(pruneNulls);
+// `base` is the object as loaded from disk. A key that was already null there and still is
+// stays in the payload: the server merge drops any key the payload omits, and pruning it
+// deleted every blank `key:` in the file on any save - with its comment (`standard:  # ->
+// ...`) - though nobody touched it (UAT F2). A cleared field (non-null on disk) still goes.
+function pruneNulls(value, base) {
+  if (Array.isArray(value)) return value.map((v, i) => pruneNulls(v, loadedCounterpart(base, v, i)));
   if (value && typeof value === "object") {
+    const b = base && typeof base === "object" && !Array.isArray(base) ? base : null;
     const out = {};
-    for (const [k, v] of Object.entries(value)) if (v !== null && v !== undefined) out[k] = pruneNulls(v);
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null || v === undefined) {
+        if (v === null && b && Object.prototype.hasOwnProperty.call(b, k) && b[k] === null) out[k] = null;
+        continue;
+      }
+      out[k] = pruneNulls(v, b ? b[k] : undefined);
+    }
     return out;
   }
   return value;
+}
+
+// The loaded version of list item `item` - matched by identity (name / code / context, like
+// the server merge) so a reordered row still finds its original, else by position.
+function loadedCounterpart(base, item, i) {
+  if (!Array.isArray(base) || !item || typeof item !== "object" || Array.isArray(item)) return undefined;
+  for (const f of ["name", "code", "context"]) {
+    if (typeof item[f] === "string" && item[f]) return base.find((b) => b && typeof b === "object" && b[f] === item[f]);
+  }
+  return base[i];
 }
 const JOIN_COMMENT_HINT ="Needed only when the conditions use more than one dataset: say how their records are matched (e.g. by USUBJID).";
 

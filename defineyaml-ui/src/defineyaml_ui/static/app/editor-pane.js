@@ -426,11 +426,11 @@ function renderEditor() {
   // would rewrite the whole tree on every pause. Returns true when the disk is current
   // (a kept name change aside).
   async function doSave({ keepName = false } = {}) {
-    let payload = pruneNulls(state.working);
+    let payload = pruneNulls(state.working, state.loaded);
     if (state.raw) {
       try {
         state.working = rawTa.parse();
-        payload = pruneNulls(state.working);
+        payload = pruneNulls(state.working, state.loaded);
       } catch (err) {
         showStatus(false, err.message);
         return false;
@@ -469,8 +469,13 @@ function renderEditor() {
       }
       state.pendingRename = renaming;
       if (!renaming) state.savedName = payload.name;
+      const folderChanged = kind === "standards" && (state.loaded || {}).standards_folder !== payload.standards_folder;
+      state.loaded = JSON.parse(JSON.stringify(payload));
       showStatus(true, renaming ? "Saved - the Name change waits for Save, which renames every reference." : "Saved.");
       if (kind === "standards") refreshStandardsCache();
+      // The folder status / "Create this folder" reflect the saved standards.yaml - redraw
+      // them now rather than on the next reload (UAT F4).
+      if (folderChanged) renderEditor();
       if (kind === "documents") refreshDocumentsCache();
       if (kind === "datasets" || kind === "valuelists" || kind === "codelists") refreshRefsCache();
       state.isNew = false;
@@ -498,7 +503,14 @@ function renderErrors(box, err) {
     box.appendChild(el("div", { class: "error-list" }, [el("div", {}, describeError(err))]));
     return;
   }
-  const items = Array.isArray(detail) ? detail.map((d) => `${(d.loc || []).join(".")}: ${d.msg}`) : [String(detail)];
+  // A model-level validator has no location (pydantic loc []), and its message carries
+  // pydantic's "Value error, " lead-in - don't show ": Value error, terms: ..." (UAT F6).
+  const line = (d) => {
+    const loc = (d.loc || []).filter((p) => p !== "body").join(".");
+    const msg = String(d.msg || "").replace(/^Value error, /, "");
+    return loc ? `${loc}: ${msg}` : msg;
+  };
+  const items = Array.isArray(detail) ? detail.map(line) : [String(detail)];
   box.appendChild(el("div", { class: "error-list" }, items.map((t) => el("div", {}, t))));
 }
 
@@ -508,6 +520,18 @@ function describeError(err) {
 }
 
 let statusTimer = null;
+// A message a follow-on status should lead with - e.g. Unlink's, when reopening the codelist
+// then reports a CT alignment. Valid for a few seconds, used once.
+let statusPrefix = null;
+function setStatusPrefix(text) {
+  statusPrefix = { text, until: Date.now() + 5000 };
+}
+function takeStatusPrefix() {
+  const p = statusPrefix && Date.now() < statusPrefix.until ? `${statusPrefix.text} ` : "";
+  statusPrefix = null;
+  return p;
+}
+
 function showStatus(ok, text) {
   let bar = document.getElementById("status-bar");
   if (!bar) {

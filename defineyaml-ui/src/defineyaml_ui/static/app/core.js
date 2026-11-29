@@ -27,6 +27,7 @@ const state = {
   itemsByKind: {},
   selection: null, // {kind, key}
   working: null,
+  loaded: null, // the object as last read from / written to disk (pruneNulls' baseline)
   usages: null, // {used_by: [{kind,key,label,field}], orphan} for the current selection
   raw: false,
   autosave: false,

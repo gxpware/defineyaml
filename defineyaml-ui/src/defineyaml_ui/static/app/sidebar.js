@@ -321,6 +321,7 @@ async function selectItem(kind, key, { fromHistory = false, replace = false } = 
     resetEditingState();
     state.selection = { kind, key };
     state.working = data;
+    state.loaded = JSON.parse(JSON.stringify(data)); // pruneNulls' baseline (refs.js)
     state.savedName = data && typeof data.name === "string" ? data.name : null;
     state.usages = usages || null;
     state.isNew = false;
@@ -381,6 +382,7 @@ async function newBlankItem(kind, presetKey, presetPatch) {
   state.selection = { kind, key };
   state.working = JSON.parse(JSON.stringify(NEW_ITEM_SKELETONS[kind] || {}));
   if (presetPatch) Object.assign(state.working, presetPatch);
+  state.loaded = null; // nothing on disk yet
   state.savedName = null;
   state.usages = null; // nothing can reference an object that doesn't exist on disk yet
   state.isNew = true;

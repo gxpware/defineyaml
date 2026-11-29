@@ -125,7 +125,9 @@ async function renderCodelistTerms(host, working, opts = {}) {
     }
     if (changed) {
       notifyDirty();
-      showStatus(true, `Aligned ${changed} field(s) to ${ref.standard} CT - review, then save.`);
+      // After a tree operation that reopened this codelist (Unlink), say both what it did and
+      // why the codelist now has unsaved changes - not just the latter (UAT F5).
+      showStatus(true, `${takeStatusPrefix()}Aligned ${changed} field(s) to ${ref.standard} CT - review, then save.`);
     }
     host.appendChild(
       el("div", { class: "field-hint", style: "margin-bottom:6px;" },

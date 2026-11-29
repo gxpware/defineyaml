@@ -25,7 +25,7 @@ function textControl(value, onChange, opts = {}) {
   if (opts.disabled) input.disabled = true;
   // opts.onCommit fires on `change` (blur / datalist pick), not every keystroke - for
   // fields that populate siblings and want a re-render once the value settles.
-  if (opts.onCommit) input.addEventListener("change", () => opts.onCommit(input.value || null));
+  if (opts.onCommit) input.addEventListener("change", () => opts.onCommit(input.value || null, input));
   return withDatalist(input, opts.suggestions);
 }
 function textField(label, value, onChange, opts = {}) {

@@ -18,7 +18,7 @@ from typing import Any
 from pydantic import BaseModel
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
-from .io.yaml_io import LOAD_ERRORS, dump, load
+from .io.yaml_io import LOAD_ERRORS, dump, load, uses_indented_sequences
 from .models import (
     CommentDef,
     Dataset,
@@ -359,12 +359,16 @@ def save_object(root: Path, kind: str, key: str, new_data: dict) -> BaseModel:
     validated = validate(kind, new_data)
     spec = KIND_SPECS[kind]
     path = _path_for(root, spec, key)
+    indented = False
     if path.exists():
+        # Keep the file's own block-sequence indent: re-indenting every list on an
+        # unrelated edit made the whole file a diff (`define fmt` is what canonicalises).
+        indented = uses_indented_sequences(path.read_text(encoding="utf-8"))
         merged = _merge(load(path), new_data)
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
         merged = new_data
-    dump(merged, path)
+    dump(merged, path, indented_sequences=indented)
     return validated
 
 
