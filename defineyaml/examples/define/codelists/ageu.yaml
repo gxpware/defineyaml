@@ -1,6 +1,7 @@
 name: "AGEU"
 label: Age Unit
 type: text
+standard: CDISC/NCI
 terms:
 - code: "DAYS"
   nci_code: "C25301"

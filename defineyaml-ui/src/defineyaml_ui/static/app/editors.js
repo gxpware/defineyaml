@@ -364,7 +364,7 @@ const EDITORS = {
     function codelistCommonFields() {
       return el("div", {}, [
         el("div", { class: "two-col" }, [
-          checkboxField("Non-standard codelist (def:IsNonStandard)", working.extended, (v) => (working.extended = v)),
+          checkboxField("Non-standard codelist (def:IsNonStandard)", working.is_non_standard, (v) => (working.is_non_standard = v)),
           textField("NCI Code", working.nci_code, (v) => (working.nci_code = v)),
         ]),
         el("div", { class: "two-col" }, [

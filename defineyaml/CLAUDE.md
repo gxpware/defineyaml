@@ -176,3 +176,9 @@ without `def:Class`, a ResultDisplay without a DocumentRef). All are modelled no
   used"), the rule is a warning; a plain *must* stays an error even when the example
   breaks it (Derived without MethodOID).
 - **Unknown `keys:` names** were dropped silently by the emitter; now a build error.
+- **Codelist `extended:` → `is_non_standard:`**: one word meant def:IsNonStandard on the
+  codelist and def:ExtendedValue on a term. The confusion was real: the CT scaffold
+  (`standard_csv.codelist_detail`) turned "Codelist Extensible = Yes" into
+  IsNonStandard="Yes", flagging every extensible CDISC list it created as non-standard.
+  The old key still loads (a `before` validator); `fmt` and editor saves rename it in
+  place (`rename_legacy_keys`, comment kept), so no tree breaks and no flag day.

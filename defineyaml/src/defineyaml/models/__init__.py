@@ -12,6 +12,7 @@ from .codelist import (
     Term,
     derive_linked_terms,
     parse_codelist,
+    rename_legacy_keys,
 )
 from .comment import CommentDef
 from .common import Alias, Ref, RefByOid, ref_name, ref_oid
@@ -71,4 +72,5 @@ __all__ = [
     "parse_codelist",
     "ref_name",
     "ref_oid",
+    "rename_legacy_keys",
 ]

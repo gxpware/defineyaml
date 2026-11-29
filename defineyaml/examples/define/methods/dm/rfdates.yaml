@@ -1,0 +1,4 @@
+name: "Reference Dates"
+type: Computation
+description: |-
+  RFSTDTC/RFXSTDTC: earliest EXSTDTC; RFENDTC/RFXENDTC: latest EXENDTC; RFCSTDTC/RFCENDTC: earliest/latest challenge-agent EXSTDTC/EXENDTC; RFPENDTC: latest date in any domain for the subject.

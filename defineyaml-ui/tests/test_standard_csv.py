@@ -126,18 +126,21 @@ def test_list_codelists_and_search(folder):
 
 def test_codelist_detail_decode_from_preferred_term(folder):
     d = standard_csv.codelist_detail(folder, "terminology/CT.csv", "AESEV")
-    assert d["name"] == "AESEV" and d["nci_code"] == "C66769" and "extended" not in d
+    assert (
+        d["name"] == "AESEV"
+        and d["nci_code"] == "C66769"
+        and "is_non_standard" not in d
+    )
     assert {t["code"]: t["decode"] for t in d["terms"]} == {
         "MILD": "Mild Adverse Event",
         "MODERATE": "Moderate Adverse Event",
     }
 
 
-def test_codelist_detail_extensible_flag(folder):
-    assert (
-        standard_csv.codelist_detail(folder, "terminology/CT.csv", "SEX")["extended"]
-        is True
-    )
+def test_codelist_detail_extensible_is_not_non_standard(folder):
+    # SEX is extensible in the fixture CT; that must not become def:IsNonStandard
+    d = standard_csv.codelist_detail(folder, "terminology/CT.csv", "SEX")
+    assert "is_non_standard" not in d and "extended" not in d
 
 
 def test_codelist_detail_codes_subset(folder):

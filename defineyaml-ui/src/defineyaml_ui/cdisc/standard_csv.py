@@ -387,6 +387,6 @@ def codelist_detail(
     }
     if ccode:
         detail["nci_code"] = ccode
-    if _clean(header.get("Codelist Extensible (Yes/No)")).lower() == "yes":
-        detail["extended"] = True
+    # "Codelist Extensible" is not def:IsNonStandard: an extensible CDISC codelist is
+    # still standard CT. Sponsor-added terms carry term-level extended: instead.
     return detail

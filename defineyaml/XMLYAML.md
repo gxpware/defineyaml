@@ -184,9 +184,11 @@ expressions:
 ## 9. Codelists
 
 A codelist is one of three kinds. Every kind takes the CodeList-level fields:
-`description:` (CodeList/Description), `nci_code:`, `extended:` (def:IsNonStandard),
+`description:` (CodeList/Description), `nci_code:`, `is_non_standard:` (def:IsNonStandard),
 `standard:`, `sas_format_name:`, `comment:`, `aliases:`. `label:` is an editor-only display
-name and is never emitted.
+name and is never emitted. A term's `extended:` is def:ExtendedValue (a sponsor term in
+CDISC CT). The codelist-level key used to be `extended:` too: it still loads, `define fmt`
+and editor saves rewrite it, and a file with both spellings is an error.
 
 | Kind | YAML | XML |
 |---|---|---|

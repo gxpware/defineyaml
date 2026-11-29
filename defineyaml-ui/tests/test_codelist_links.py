@@ -20,7 +20,7 @@ TRT01PN = """\
 name: TRT01PN
 label: Planned Treatment (N)
 type: integer
-extended: true
+is_non_standard: true
 terms:
   - code: "1"
     decode: Placebo
@@ -30,7 +30,7 @@ terms:
 TRT01P = """\
 name: TRT01P
 label: Planned Treatment
-extended: true
+is_non_standard: true
 terms:
   - code: Drug X 10 mg
   - code: Placebo

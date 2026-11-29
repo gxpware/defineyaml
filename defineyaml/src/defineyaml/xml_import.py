@@ -500,7 +500,7 @@ def import_define_xml(
             entry["terms"] = terms
         # CodeList-level attributes and Alias apply to every kind, external included.
         if cl_el.get(_d("IsNonStandard")) == "Yes":
-            entry["extended"] = True
+            entry["is_non_standard"] = True
         if cl_el.get("SASFormatName"):
             entry["sas_format_name"] = cl_el.get("SASFormatName")
         cl_std_oid_value = cl_el.get(_d("StandardOID"))

@@ -9,7 +9,7 @@ expressions:
   code: |
     trtsdt = datepart(min(of _exstdtc[*]));
     if trtsdt = . then call missing(trtsdt);
-- context: R
+- context: R 4.4
   code: |
     trtsdt <- ex |>
       dplyr::filter(EXDOSE > 0, !is.na(EXSTDTC)) |>

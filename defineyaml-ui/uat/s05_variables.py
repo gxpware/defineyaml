@@ -60,7 +60,7 @@ def run(s):
     )
     def _(ev):
         s.open("datasets", "dm")
-        row_of(s, "SUBJID").locator("td[data-col=origin] button.origin-chip").click()
+        row_of(s, "ARMCD").locator("td[data-col=origin] button.origin-chip").click()
         pg.wait_for_timeout(400)
         m = s.modal()
         m.locator(

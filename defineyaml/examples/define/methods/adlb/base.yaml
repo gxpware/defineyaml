@@ -1,0 +1,4 @@
+name: "Baseline Value"
+type: Computation
+description: |-
+  AVAL of the last non-missing record on or before TRTSDT for the subject and PARAMCD.

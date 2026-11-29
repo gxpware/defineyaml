@@ -9,4 +9,4 @@ terms:
 - code: "ONGOING"
   nci_code: "C53279"
 nci_code: "C124296"
-extended: true
+is_non_standard: true

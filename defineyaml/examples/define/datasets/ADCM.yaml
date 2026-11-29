@@ -1,11 +1,13 @@
 name: "ADCM"
 label: Conmed Analysis Dataset
 class: OCCURRENCE DATA STRUCTURE
-structure: ''
+structure: One record per subject per concomitant medication
+standard: ADaMIG
 variables:
 - name: "STUDYID"
-  label: ' This is a long label, this is a'
+  label: Study Identifier
   type: text
+  length: 12
   mandatory: true
   origin:
     type: Predecessor
@@ -25,6 +27,7 @@ variables:
 - name: "TRTSDT"
   label: Date of First Exposure to Treatment
   type: integer
+  length: 8
   display_format: DATE9.
   mandatory: false
   origin:
@@ -41,5 +44,8 @@ variables:
   origin:
     type: Predecessor
     source: ADSL.SAFFL
+keys:
+- STUDYID
+- USUBJID
 leaf:
   href: 'adcm.xpt'

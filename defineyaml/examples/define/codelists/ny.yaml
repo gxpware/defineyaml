@@ -1,8 +1,9 @@
 name: "NY"                                # -> CL.NY
 label: No Yes Response
 type: text
+standard: CDISC/NCI
 nci_code: "C66742"
-extended: false
+is_non_standard: false
 terms:
 - code: "N"
   decode: "No"

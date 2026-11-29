@@ -50,6 +50,7 @@ from .models import (
     ValueListDef,
     WhereClauseDef,
     parse_codelist,
+    rename_legacy_keys,
 )
 
 # Same file -> model mapping linker.load_tree uses.
@@ -135,6 +136,8 @@ def _short_error(exc: ValidationError) -> str:
 
 def _canonicalise(raw: Any, inst: Any) -> None:
     if isinstance(raw, CommentedMap) and isinstance(inst, BaseModel):
+        # a renamed key (the model accepts the old spelling) is rewritten in place
+        rename_legacy_keys(raw, getattr(type(inst), "legacy_keys", {}))
         fields = type(inst).model_fields
         key_to_field = {(f.alias or name): name for name, f in fields.items()}
         for key in list(raw):

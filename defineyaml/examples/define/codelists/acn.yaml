@@ -1,6 +1,7 @@
 name: "ACN"
 label: Action Taken with Study Treatment
 type: text
+standard: CDISC/NCI
 terms:
 - code: "DOSE INCREASED"
   nci_code: "C49503"

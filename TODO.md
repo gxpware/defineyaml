@@ -25,16 +25,19 @@ What was found and why each fix took its shape:
   dropped `sdtm.xml`'s stylesheet PI (a comment sits before `<ODM>`).
 - [x] Docs: XMLYAML.md, DEFINEXML.md (three wrong statements fixed), CLI.md, UI.md, core
   design log §7.5, §8.1.
+- [x] `defineyaml/examples/define` passes lint (was 72 errors): lengths, ADaM
+  `data_source: Sponsor`, methods for every Derived origin (`methods/adlb/`, `dm/`,
+  `adsl/popfl`, `adsl/eotstt`), dataset `standard:`, DM origins/keys/leaf, CT codelists
+  `standard: CDISC/NCI`. ADLB.AVAL's origin moved to its value list (§5.3.12.3). Left:
+  orphan warnings (UAT cases use those codelists) and DATEFL/TIMEFL `codelist-standard`
+  (ADaM CT; the tree declares no ADaM CT standard). UAT 112/112 (V-02 now uses DM.ARMCD,
+  as SUBJID cites the aCRF).
+- [x] Codelist `extended:` → `is_non_standard:` (old key loads; `fmt`/editor saves
+  rename it; both = error; `test_codelist_is_non_standard.py`). Fixed on the way: CT
+  scaffolding marked every extensible CDISC codelist def:IsNonStandard="Yes".
 
 ## Open
 
-- [ ] **`defineyaml/examples/define` fails the new lint rules** (72 errors: missing
-  lengths, ADaM Sources, methods on Derived origins, `standard:` on datasets; plus
-  submission warnings). It's the UAT's starting tree too, so fix it together with a UAT
-  run.
-- [ ] Rename codelist `extended:` (def:IsNonStandard) to `is_non_standard:` to match
-  datasets/variables and stop confusing it with term `extended:`. Needs a migration
-  (accept both, `fmt` rewrites).
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.
 - [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).

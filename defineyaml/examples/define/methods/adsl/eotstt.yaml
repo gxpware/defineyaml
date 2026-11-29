@@ -1,0 +1,4 @@
+name: "End of Treatment Status"
+type: Computation
+description: |-
+  From DS where DSCAT = "DISPOSITION EVENT" and EPOCH = "TREATMENT": COMPLETED if DSDECOD = "COMPLETED", else DISCONTINUED; ONGOING if no such record.

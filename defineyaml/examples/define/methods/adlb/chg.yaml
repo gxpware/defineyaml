@@ -1,0 +1,7 @@
+name: "Change from Baseline"
+type: Computation
+description: AVAL - BASE, post-baseline records only.
+expressions:
+- context: SAS 9.4
+  code: |
+    if ady > 1 then chg = aval - base;

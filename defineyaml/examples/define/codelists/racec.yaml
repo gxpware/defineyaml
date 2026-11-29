@@ -1,6 +1,7 @@
 name: "RACEC"
 label: Race As Collected
 type: text
+standard: CDISC/NCI
 terms:
 - code: "ABORIGINAL AUSTRALIAN"
   nci_code: "C154875"
@@ -432,4 +433,4 @@ terms:
   nci_code: "C43835"
   decode: Zairean
 nci_code: "C128689"
-extended: false
+is_non_standard: false

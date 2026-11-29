@@ -5,7 +5,7 @@ structure: One record per subject per parameter per analysis visit
 purpose: Analysis
 repeating: true
 is_reference_data: false
-standard:                                 # -> def:StandardOID = STD.ADAMIG.1.3
+standard: ADaMIG                          # -> def:StandardOID = STD.ADAMIG.1.3
 leaf:
   href: adlb.xpt
 keys: [STUDYID, USUBJID, PARAMCD, AVISITN]
@@ -34,28 +34,31 @@ variables:
   type: text
   length: 8
   mandatory: true
-  origin: {type: Assigned}
+  origin: {type: Assigned, data_source: Sponsor}
 - name: "PARAM"
   label: Parameter
   type: text
   length: 100
   mandatory: true
-  origin: {type: Assigned}
+  origin: {type: Assigned, data_source: Sponsor}
 - name: "AVISIT"
   label: Analysis Visit
   type: text
   length: 16
   mandatory: false
-  origin: {type: Derived}
+  origin: {type: Derived, data_source: Sponsor}
+  method: adlb/avisit
 - name: "AVISITN"
   label: Analysis Visit (N)
   type: integer
   length: 5
   mandatory: false
-  origin: {type: Derived}
+  origin: {type: Derived, data_source: Sponsor}
+  method: adlb/avisit
 - name: "ADT"
   label: Analysis Date
   type: integer
+  length: 8
   display_format: DATE9.
   mandatory: false
   origin: {type: Predecessor, source: LB.LBDTC, document: null}
@@ -63,20 +66,27 @@ variables:
 - name: "AVAL"
   label: Analysis Value
   type: float
+  length: 8
+  significant_digits: 2
   mandatory: false
   valuelist: aval                         # -> VL.ADLB.AVAL
-  origin: {type: Derived}
   comment:
 - name: "BASE"
   label: Baseline Value
   type: float
+  length: 8
+  significant_digits: 2
   mandatory: false
-  origin: {type: Derived}
+  origin: {type: Derived, data_source: Sponsor}
+  method: adlb/base
 - name: "CHG"
   label: Change from Baseline
   type: float
+  length: 8
+  significant_digits: 2
   mandatory: false
-  origin: {type: Derived}
+  origin: {type: Derived, data_source: Sponsor}
+  method: adlb/chg
 - name: "TRTPN"
   label: Planned Treatment (N)
   type: integer

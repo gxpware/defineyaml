@@ -3,4 +3,4 @@ label: 'Study ID'
 type: text
 terms:
 - code: "XXX-21"
-extended: true
+is_non_standard: true

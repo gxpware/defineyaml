@@ -991,11 +991,11 @@ def _rules_codelist(ctx: _Ctx, cl, path: Path) -> None:
         )
     if not isinstance(cl, EnumeratedCodeList):
         return
-    if ctx.submission and cl.standard is None and not cl.extended:
+    if ctx.submission and cl.standard is None and not cl.is_non_standard:
         ctx.add(
             "warning",
             "codelist-standard",
-            f"codelist {cl.name}: needs standard: (CDISC CT) or extended: true "
+            f"codelist {cl.name}: needs standard: (CDISC CT) or is_non_standard: true "
             "(def:IsNonStandard) in a submission (§5.3.13)",
             path,
         )

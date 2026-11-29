@@ -32,6 +32,7 @@ from .models import (
     ValueListDef,
     WhereClauseDef,
     parse_codelist,
+    rename_legacy_keys,
 )
 
 # Identity keys tried in order when matching an existing list item to an edited one,
@@ -260,7 +261,10 @@ def read_object(root: Path, kind: str, key: str) -> dict:
     path = _path_for(root, spec, key)
     if not path.exists():
         raise NotFoundError(f"{kind}/{key} not found")
-    return load_plain(path)
+    data = load_plain(path)
+    if kind == "codelists":
+        rename_legacy_keys(data)  # the editor only knows the current spelling
+    return data
 
 
 def model_class(kind: str, data: dict | None = None) -> type[BaseModel]:
@@ -364,7 +368,10 @@ def save_object(root: Path, kind: str, key: str, new_data: dict) -> BaseModel:
         # Keep the file's own block-sequence indent: re-indenting every list on an
         # unrelated edit made the whole file a diff (`define fmt` is what canonicalises).
         indented = uses_indented_sequences(path.read_text(encoding="utf-8"))
-        merged = _merge(load(path), new_data)
+        existing = load(path)
+        if kind == "codelists":
+            rename_legacy_keys(existing)  # keep the renamed key's position and comment
+        merged = _merge(existing, new_data)
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
         merged = new_data

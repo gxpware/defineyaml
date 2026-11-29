@@ -1,172 +1,251 @@
 name: "DM"
-label: ''
+label: Demographics
 class: SPECIAL PURPOSE
-structure: ''
+structure: One record per subject
 purpose: Tabulation
 standard: SDTMIG
+leaf:
+  href: dm.xpt
+keys:
+- STUDYID
+- USUBJID
 variables:
 - name: "STUDYID"
   label: Study Identifier
   type: text
+  length: 12
   mandatory: true
+  origin: {type: Protocol, data_source: Sponsor}
   role: Identifier
 - name: "DOMAIN"
   label: Domain Abbreviation
   type: text
+  length: 2
   mandatory: true
+  origin: {type: Assigned, data_source: Sponsor}
   role: Identifier
 - name: "USUBJID"
   label: Unique Subject Identifier
   type: text
+  length: 20
   mandatory: true
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/usubjid
   role: Identifier
 - name: "SUBJID"
   label: Subject Identifier for the Study
   type: text
+  length: 8
   mandatory: true
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Topic
 - name: "RFSTDTC"
   label: Subject Reference Start Date/Time
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/rfdates
   role: Record Qualifier
 - name: "RFENDTC"
   label: Subject Reference End Date/Time
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/rfdates
   role: Record Qualifier
 - name: "RFXSTDTC"
   label: Date/Time of First Study Treatment
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/rfdates
   role: Record Qualifier
 - name: "RFXENDTC"
   label: Date/Time of Last Study Treatment
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/rfdates
   role: Record Qualifier
 - name: "RFCSTDTC"
   label: Date/Time of First Challenge Agent Admin
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/rfdates
   role: Record Qualifier
 - name: "RFCENDTC"
   label: Date/Time of Last Challenge Agent Admin
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/rfdates
   role: Record Qualifier
 - name: "RFICDTC"
   label: Date/Time of Informed Consent
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "RFPENDTC"
   label: Date/Time of End of Participation
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/rfdates
   role: Record Qualifier
 - name: "DTHDTC"
   label: Date/Time of Death
   type: text
+  length: 19
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "DTHFL"
   label: Subject Death Flag
   type: text
+  length: 1
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/dthfl
   role: Record Qualifier
   codelist: ny
 - name: "SITEID"
   label: Study Site Identifier
   type: text
+  length: 4
   mandatory: true
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "INVID"
   label: Investigator Identifier
   type: text
+  length: 6
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Record Qualifier
 - name: "INVNAM"
   label: Investigator Name
   type: text
+  length: 40
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Synonym Qualifier
 - name: "BRTHDTC"
   label: Date/Time of Birth
   type: text
+  length: 10
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "AGE"
   label: Age
   type: integer
+  length: 8
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "AGEU"
   label: Age Units
   type: text
+  length: 5
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Variable Qualifier
   codelist: ageu
 - name: "SEX"
   label: Sex
   type: text
+  length: 1
   mandatory: true
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
   codelist: sex
 - name: "RACE"
   label: Race
   type: text
+  length: 40
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "ETHNIC"
   label: Ethnicity
   type: text
+  length: 22
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "ARMCD"
   label: Planned Arm Code
   type: text
+  length: 8
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Record Qualifier
 - name: "ARM"
   label: Description of Planned Arm
   type: text
+  length: 40
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Synonym Qualifier
 - name: "ACTARMCD"
   label: Actual Arm Code
   type: text
+  length: 8
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Record Qualifier
 - name: "ACTARM"
   label: Description of Actual Arm
   type: text
+  length: 40
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Synonym Qualifier
 - name: "ARMNRS"
   label: Reason Arm and/or Actual Arm is Null
   type: text
+  length: 21
   mandatory: false
+  origin: {type: Assigned, data_source: Sponsor}
   role: Record Qualifier
   codelist: armnulrs
 - name: "ACTARMUD"
   label: Description of Unplanned Actual Arm
   type: text
+  length: 40
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Record Qualifier
 - name: "COUNTRY"
   label: Country
   type: text
+  length: 3
   mandatory: true
+  origin: {type: Assigned, data_source: Sponsor}
   role: Record Qualifier
 - name: "DMDTC"
   label: Date/Time of Collection
   type: text
+  length: 10
   mandatory: false
+  origin: {type: Collected, data_source: Investigator, document: acrf, pages: [3]}
   role: Timing
 - name: "DMDY"
   label: Study Day of Collection
   type: integer
+  length: 8
   mandatory: false
+  origin: {type: Derived, data_source: Sponsor}
+  method: dm/dmdy
   role: Timing
 domain: DM

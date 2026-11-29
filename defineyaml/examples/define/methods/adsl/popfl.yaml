@@ -1,0 +1,4 @@
+name: "Population Flags"
+type: Computation
+description: |-
+  Y if the subject meets the population definition in SAP s3, else N.

@@ -244,7 +244,7 @@ def test_to_ct_csv_round_trips_through_standard_csv(tmp_path):
     assert {t["decode"] for t in ny["terms"]} == {"No", "Yes"}  # NCI Preferred Term
 
     race = standard_csv.codelist_detail(folder, rel, "RACE")
-    assert race["extended"] is True
+    assert "is_non_standard" not in race  # extensible CT is still standard CT
     assert {t["code"] for t in race["terms"]} == {"AFRICAN AMERICAN", "ASIAN"}
 
 

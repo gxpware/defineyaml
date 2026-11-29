@@ -18,4 +18,4 @@ terms:
   nci_code: "C142240"
   decode: Subject Received Unplanned Treatment
 nci_code: "C142179"
-extended: true
+is_non_standard: true

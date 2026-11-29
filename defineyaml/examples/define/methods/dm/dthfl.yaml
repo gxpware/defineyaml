@@ -1,0 +1,3 @@
+name: "Subject Death Flag"
+type: Computation
+description: Y if DTHDTC is populated or DS has DSDECOD = "DEATH", else null.

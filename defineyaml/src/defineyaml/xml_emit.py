@@ -278,7 +278,7 @@ def _codelist(parent: etree._Element, name: str, cl, table: SymbolTable) -> None
             _d("CommentOID"),
             resolve_ref(table, "comment", cl.comment, context=name),
         )
-    if cl.extended:
+    if cl.is_non_standard:
         el.set(_d("IsNonStandard"), "Yes")
     if cl.description:  # first child, before the items (§3.3)
         _text_el(el, "Description", cl.description)

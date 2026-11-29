@@ -1,7 +1,8 @@
 name: "ADAE"
 label: AE Analysis Dataset
 class: OCCURRENCE DATA STRUCTURE
-structure: ssdf
+structure: One record per subject per adverse event
+standard: ADaMIG
 variables:
 - name: "STUDYID"
   label: Study Identifier
@@ -32,12 +33,12 @@ variables:
 - name: "AEDECOD"
   label: Decoded term
   type: text
+  length: 200
   mandatory: false
   codelist: meddra
   origin:
     type: Assigned
     data_source: Sponsor
-    document:
 purpose: Analysis
 repeating: false
 keys:

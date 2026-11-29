@@ -4,4 +4,4 @@ type: text
 terms:
 - code: "PBO"
   decode: Placebo
-extended: false
+is_non_standard: true

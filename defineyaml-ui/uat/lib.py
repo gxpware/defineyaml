@@ -59,11 +59,11 @@ def build_fixture(work: Path) -> dict:
     shutil.copytree(REPO / "defineyaml-ui/tests/fixtures/cl-dsb", ct)
     home.mkdir(parents=True)
     (tree / "codelists/trt01pn.yaml").write_text(
-        'name: "TRT01PN"\nlabel: Planned Treatment (N)\ntype: integer\nextended: true\nterms:\n'
+        'name: "TRT01PN"\nlabel: Planned Treatment (N)\ntype: integer\nis_non_standard: true\nterms:\n'
         '- code: "1"\n  decode: Placebo\n- code: "2"\n  decode: Drug X 10 mg\n'
     )
     (tree / "codelists/trt01p.yaml").write_text(
-        'name: "TRT01P"\nlabel: Planned Treatment\nextended: true\nterms:\n'
+        'name: "TRT01P"\nlabel: Planned Treatment\nis_non_standard: true\nterms:\n'
         '- code: "Drug X 10 mg"\n- code: "Placebo"\n'
     )
     rows = []

@@ -1,12 +1,60 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import Field, model_validator
 
 from .common import Alias, DefineBaseModel, Ref
 
 CodeListDataType = Literal["text", "integer", "float"]
+
+# Codelist-level `extended:` is the old spelling of `is_non_standard:` (renamed
+# 2026-11-29: it read like term-level `extended:`, which is def:ExtendedValue). It is
+# still accepted on load; `define fmt` and editor saves rewrite it (rename_legacy_keys).
+CODELIST_LEGACY_KEYS = {"extended": "is_non_standard"}
+
+
+def _accept_legacy_keys(data: Any) -> Any:
+    if not isinstance(data, dict):
+        return data
+    for old, new in CODELIST_LEGACY_KEYS.items():
+        if old in data:
+            if new in data:
+                raise ValueError(
+                    f"{old}: is the old spelling of {new}: - remove one of them"
+                )
+            data = {(new if k == old else k): v for k, v in data.items()}
+    return data
+
+
+def rename_legacy_keys(node: Any, keys: dict[str, str] = CODELIST_LEGACY_KEYS) -> bool:
+    """Rename old keys (`{old: new}`) in place, keeping position and comments
+    (a ruamel CommentedMap or a plain dict). True if anything changed."""
+    if not isinstance(node, dict):
+        return False
+    changed = False
+    for old, new in keys.items():
+        if old not in node or new in node:
+            continue
+        pos = list(node).index(old)
+        ca = getattr(node, "ca", None)
+        comment = ca.items.pop(old, None) if ca is not None else None
+        value = node.pop(old)
+        if hasattr(node, "insert"):
+            node.insert(pos, new, value)
+        else:
+            items = list(node.items())
+            items.insert(pos, (new, value))
+            node.clear()
+            node.update(items)
+        if comment is not None:
+            # keep an end-of-line comment's gap: the key just got longer
+            for tok in comment:
+                if hasattr(tok, "column") and tok.column > 0:
+                    tok.column += len(new) - len(old)
+            ca.items[new] = comment
+        changed = True
+    return changed
 
 
 def _check_no_nci_alias(aliases: list[Alias], *, where: str) -> None:
@@ -33,7 +81,7 @@ class Term(DefineBaseModel):
     nci_code: str | None = None
     # -> CodeListItem|EnumeratedItem/@def:ExtendedValue; this specific term was added by the
     # sponsor to an otherwise-standard, extensible codelist - distinct from the codelist-wide
-    # extended: below, which flags the whole codelist as non-standard. A codelist can carry
+    # is_non_standard: below, which flags the whole codelist as non-standard. A codelist can carry
     # this on individual terms while itself staying unflagged (confirmed real: the bundled
     # SDTM LBRESU unit codelist has two sponsor-added units, each ExtendedValue="Yes", while
     # the codelist itself has no def:IsNonStandard).
@@ -67,7 +115,7 @@ class EnumeratedCodeList(DefineBaseModel):
     description: str | None = None  # -> CodeList/Description (§5.3.13, optional)
     nci_code: str | None = None
     # -> def:IsNonStandard: a sponsor-defined codelist. (Not term-level `extended`.)
-    extended: bool = False
+    is_non_standard: bool = False
     # DefineYAML extension, never emitted as such: the name of another enumerated
     # codelist whose *decodes* are this codelist's coded values (LBTEST linked_to
     # LBTESTCD). A linked codelist stores no terms: of its own - linker.load_tree derives
@@ -87,11 +135,14 @@ class EnumeratedCodeList(DefineBaseModel):
     aliases: list[Alias] = Field(default_factory=list)
     oid: str | None = None
 
+    legacy_keys: ClassVar[dict[str, str]] = CODELIST_LEGACY_KEYS
+
     @model_validator(mode="before")
     @classmethod
     def _check_terms_or_link(cls, data):
         if not isinstance(data, dict):
             return data
+        data = _accept_legacy_keys(data)
         linked = data.get("linked_to")
         if linked is not None and data.get("terms"):
             raise ValueError(
@@ -165,12 +216,19 @@ class ExternalCodeListDef(DefineBaseModel):
     description: str | None = None  # -> CodeList/Description
     external: ExternalCodeList
     nci_code: str | None = None
-    extended: bool = False  # -> def:IsNonStandard
+    is_non_standard: bool = False  # -> def:IsNonStandard
     standard: Ref | None = None  # -> def:StandardOID
     sas_format_name: str | None = None  # -> CodeList/@SASFormatName
     comment: Ref | None = None  # -> def:CommentOID
     aliases: list[Alias] = Field(default_factory=list)  # -> CodeList/Alias*
     oid: str | None = None
+
+    legacy_keys: ClassVar[dict[str, str]] = CODELIST_LEGACY_KEYS
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        return _accept_legacy_keys(data)
 
     @model_validator(mode="after")
     def _check_aliases(self) -> ExternalCodeListDef:
