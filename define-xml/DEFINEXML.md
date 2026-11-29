@@ -1,16 +1,9 @@
 # DEFINEXML - the Define-XML v2.1 standard, as this project relies on it
 
-This part of the repo is the **input standard**, not this tool's design: the vendored
-schema and CDISC example submissions, and every fact about Define-XML v2.1 / ODM 1.3.2 /
-ARM 1.0 that the YAML model ([`../defineyaml/XMLYAML.md`](../defineyaml/XMLYAML.md)) and
-`define lint` ([`../defineyaml/CLI.md`](../defineyaml/CLI.md)) are built on. Each fact
-names where it was established - an XSD file here, a test that checks it, or the CDISC
-prose spec - so it can be re-checked rather than trusted.
-
-The CDISC prose specs (*Define-XML v2.1*, *Analysis Results Metadata v1.0*) are **not
-vendored**; consult them for business rules the XSD alone cannot express (§3).
-
----
+The input standard, not this tool's design: vendored schema, CDISC examples, and every
+Define-XML 2.1 / ODM 1.3.2 / ARM 1.0 fact the model and `define lint` rely on - each with
+its source (XSD, test, or prose spec) so it can be re-checked. The prose specs are not
+vendored.
 
 ## 1. Contents
 
@@ -24,10 +17,8 @@ vendored**; consult them for business rules the XSD alone cannot express (§3).
 
 **Validate against `schema/cdisc-arm-1.0/arm1-0-0.xsd`**, not `define2-1-0.xsd`: it
 transitively redefines the whole ODM → define-extension → arm-extension chain, while
-`define2-1-0.xsd` alone does not pull in ARM. Schema validation runs only in the test
-suite; no XSD ships in the `define` binary.
-
----
+`define2-1-0.xsd` alone does not pull in ARM. Validation runs in the test suite and the
+editor's Check panel; no XSD ships in the `define` binary.
 
 ## 2. Schema facts (checked against the XSD here)
 
@@ -50,8 +41,6 @@ suite; no XSD ships in the `define` binary.
 | `Alias` is `maxOccurs="unbounded"` with unrestricted `Context`; per-element `Context` uniqueness (`UC-CL-5`, `UC-CLI-1`) allows any number of *differently*-contexted aliases | ODM foundation |
 | `CodedValue` is case-sensitive (`PA` ≠ `Pa`) | ODM |
 
----
-
 ## 3. Business rules (prose spec, not XSD)
 
 The XSD accepts violations of these; `define lint` or the model enforces them.
@@ -68,19 +57,15 @@ The XSD accepts violations of these; `define lint` or the model enforces them.
 | A receiving system that cannot interpret a `FormalExpression` falls back to the `Description` `TranslatedText` - so a method needs a description | ODM semantics | model: error (`MethodDef`); lint flags a method with neither |
 | `def:Origin/@Source` is a fixed vocabulary: `Investigator`, `Sponsor`, `Subject`, `Vendor` | Define-XML 2.1 | model |
 | The `<?xml-stylesheet type="text/xsl" href="..."?>` processing instruction precedes `<ODM>` | Define-XML 2.1 §5.3.2 | emitter |
-| `TranslatedText` carries `xml:lang`; regulatory submissions use `en` | ODM | importer refuses other languages (`--force-lang en`) |
+| `TranslatedText` carries `xml:lang`; regulatory submissions use `en` | ODM | importer refuses other languages (`--force-lang-en`) |
 | Where clauses have no OR; disjunction is several `ItemRef`s to one `ItemDef` | Define-XML 2.1 | model (no representation) |
-
----
 
 ## 4. Not verifiable here
 
 - **Pinnacle 21 conformance** - no P21 CLI or service is available in this environment.
   Most validators assume the `Comparator` + `CheckValue` form of a where-clause
-  `RangeCheck`, so the XSD-valid `FormalExpression` form (§2) stays opt-in only.
+  `RangeCheck`, so the XSD-valid `FormalExpression` form (§2) isn't modelled.
 - **Business rules beyond §3** - the prose specs are not vendored.
 
-What the round-trip suite has found in the two example submissions (attributes it
-surfaced, and how each is modeled) is recorded in
-[`../defineyaml/CLAUDE.md`](../defineyaml/CLAUDE.md) §8 and
-[`../defineyaml/XMLYAML.md`](../defineyaml/XMLYAML.md) §10.
+Round-trip findings: [`../defineyaml/CLAUDE.md`](../defineyaml/CLAUDE.md) §8 and
+[`XMLYAML.md`](../defineyaml/XMLYAML.md) "Element mapping".

@@ -1,221 +1,87 @@
 # `define` CLI
 
-The `define` command edits a define.xml v2.1 submission as a tree of YAML
-files (see `CLAUDE.md` for the file layout and OID derivation rules) and
-converts between that tree and a real `define.xml`.
+Edits a define.xml v2.1 submission as a tree of YAML files ([XMLYAML.md](XMLYAML.md))
+and converts between the tree and `define.xml`. Install: [SETUP.md](../SETUP.md). Every
+command has `--help`.
 
-## Install
+`--source` / `--destination` default to `define`.
 
-```sh
-uv sync --all-packages      # from the repo root: core + defineyaml-ui + dev tools
-```
+## `define`
 
-This installs the `define` console script into `.venv/bin/`. Run it via
-`uv run define ...`, or activate the venv (`source .venv/bin/activate`) and
-run `define ...` directly. Core only (no editor): `pip install ./defineyaml`;
-`define edit` additionally needs `./defineyaml-ui`.
+Opens the web editor on a launcher:
+- **Recent** - up to 10 trees opened on this machine (`~/.config/defineyaml/config.json`);
+  moved/deleted ones drop off.
+- **Browse** - folder picker; folders with a `study.yaml` are flagged.
+- **Create** - new tree from a folder name + study name (OIDs from a slug of it; header
+  pre-filled as in `init`).
 
-## Commands
+Opening switches the running server in place. For host/port use `define edit`.
 
-### `define` (no arguments)
+## `define init [--destination PATH]`
 
-Opens the web editor to a **launcher** screen with three ways in:
+Creates every object-kind directory plus `study.yaml` (absent `standards.yaml` /
+`documents.yaml` load as empty). Prompts for the six required fields (ODM file OID, study
+OID/name/protocol, MetaDataVersion OID/name) and pre-fills:
 
-- **Recent** - up to 10 trees you've opened before (per machine, in
-  `~/.config/defineyaml/config.json`), most-recent first, each labelled with
-  its study/protocol name. A tree that's been moved or deleted quietly drops
-  off the list. One click reopens it.
-- **Browse** - a folder picker; navigate to a `define/` tree you already have
-  (folders containing a `study.yaml` are flagged) and open it.
-- **Create** - a new tree in the folder you've browsed to: a folder name plus a
-  study name. The OIDs are derived from a slug of the study name and the ODM
-  header is pre-filled (see `define init` below) - all editable in `study.yaml`
-  afterward.
-
-Opening or creating one points the running server at it in place - no restart -
-and moves it to the front of the Recent list. `define edit` (with its explicit
-`--source`) does the same. For an explicit host or port, use `define edit`.
-
-```sh
-define            # the launcher: recent trees, browse, or create
-```
-
-### `define init`
-
-Scaffolds a new `define/` file tree from scratch (`src/defineyaml/scaffold.py`):
-a subdirectory for every object kind (`datasets/`, `codelists/`, `methods/`,
-`comments/`, `valuelists/`, `whereclauses/`, `analysis-results/`), plus a
-`study.yaml`. `standards.yaml`/`documents.yaml` aren't created - both are
-optional (an absent file loads as empty) - so there's nothing to put in either
-until there's real content.
-
-Prompts interactively for the six fields `StudyFile` actually requires (an
-ODM file OID; the Study's own OID, name and protocol name; the
-MetaDataVersion's OID and name). On top of those, the ODM header is
-**pre-filled** so a fresh tree builds a spec-complete `define.xml` header
-without hand-editing:
-
-| `study.yaml` field | Seeded with |
+| Field | Value |
 |---|---|
-| `odm.as_of_datetime` | now, local time, ISO 8601 |
-| `odm.originator` | the current OS user |
-| `odm.source_system` / `odm.source_system_version` | `DefineYAML` / this tool's version |
-| `odm.stylesheet` | `define2-1.xsl` (the `<?xml-stylesheet?>` href) |
+| `odm.as_of_datetime` | now (ISO 8601) |
+| `odm.originator` | OS user |
+| `odm.source_system` / `_version` | `DefineYAML` / tool version |
+| `odm.stylesheet` | `define2-1.xsl` |
 | `metadata_version.define_version` | `2.1.0` |
 
-`odm.creation_datetime` is deliberately **left blank**. The XSD-required
-`CreationDateTime` is filled at build time (`define build`, "View
-define.xml"/"View define.html") from the define tree's **latest modification**:
-if the tree is a git working tree, the date of the last commit that touched it
-(`git log -- .` - deletes and renames included); otherwise the newest
-`*.yaml`/`*.yml` file's mtime. Set `odm.creation_datetime` explicitly to
-override; it's then emitted verbatim (so a re-imported define.xml keeps its
-original stamp). The web editor shows the would-be value as the field's
-placeholder.
+`odm.creation_datetime` stays blank: builds fill it with the last git commit touching the
+tree, else the newest YAML mtime. Set it to override (emitted verbatim). Refuses an
+existing destination.
 
-All of it stays hand-editable in `study.yaml` afterward, same as everything
-else. Refuses to run - before prompting for anything - if the destination
-already exists, so it never overwrites an in-progress tree.
+## `define build [--source PATH] [--output define.xml]`
 
-```sh
-define init [--destination PATH]
-```
+Resolves every reference to an OID (hard-fails on unresolved references and collisions),
+then writes XML.
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--destination` | `define` | Root of the file tree to create |
+## `define import DEFINE_XML [--destination PATH]`
 
-### `define build`
+Explodes an existing define.xml v2.1 into a tree, writing `oid:` overrides only where the
+OID differs from the derived one. Refuses non-`en` text unless `--force-lang-en`.
 
-File tree &rarr; `define.xml`. Runs the linker pass (resolve every
-`codelist:`/`method:`/`comment:`/`valuelist:`/... reference to an OID, hard-fail
-on collisions or unresolved references), then emits XML.
+## `define fmt [--source PATH] [--check]`
 
-```sh
-define build [--source PATH] [--output PATH]
-```
+Canonical formatting, so every git conflict is semantic:
+- key order = model field order, at every level;
+- bare scalars only when YAML 1.2 *and* 1.1 read the same string (`"No"`, `"Y"`, `"01"`
+  stay quoted), otherwise double quotes; `code:`/`name:`/`nci_code:`/`oid:` always quoted;
+- 2-space indent, sequences flush; multi-line text as `|`;
+- comments stay with their line; values never change (build output identical).
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--source` | `define` | Root of the file tree to build |
-| `--output` | `define.xml` | Path to write the generated define.xml |
+Invalid files are reported and left untouched (exit 1). `--check` writes nothing and
+exits 1 if anything would change. `import` and `init` format what they write.
 
-### `define fmt`
-
-Canonical formatting (`src/defineyaml/fmt.py`) - the `black` of the define, so
-any conflict git reports is a real semantic one, not whitespace or key order:
-
-- **Key order** follows the owning model's field-declaration order (`name`,
-  `label`, `class`, ... for a dataset; `code`, `decode`, `rank`, `nci_code`, ...
-  for a term), at every nesting level.
-- **Quoting** is minimal and always double: a value is left bare only when both a
-  YAML 1.2 *and* a YAML 1.1 reader would load it back as the same string (so
-  `"No"`, `"Y"`, `"2.1"`, `"01"` stay quoted; `'adcm.xpt'` loses its quotes);
-  `code:`/`name:`/`nci_code:`/`oid:` are always double-quoted; multi-line text is
-  a `|` block literal.
-- **2-space indent**, sequences flush with their key.
-- **Comments survive** and stay with the line they describe, including a
-  comment that sits between two list items.
-- **Values never change** - `define build` emits byte-identical XML before and
-  after (block-literal chomping included).
-
-A file that fails model validation (or YAML parsing) is reported and left
-byte-for-byte untouched; the command then exits 1. `define import` and
-`define init` both finish by formatting what they wrote, so a fresh tree starts
-canonical.
-
-```sh
-define fmt [--source PATH] [--check]
-```
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--source` | `define` | Root of the file tree to reformat |
-| `--check` | off | Write nothing; list files that would change and exit 1 if any would (CI / pre-commit) |
-
-**pre-commit.** The repo ships `.pre-commit-hooks.yaml` with two hooks,
-`define-fmt` (rewrites) and `define-fmt-check` (fails only). In a repository
-holding a `define/` tree:
+pre-commit (`.pre-commit-hooks.yaml`: `define-fmt`, `define-fmt-check`):
 
 ```yaml
 - repo: https://github.com/gxpware/defineyaml
   rev: <tag>
   hooks:
     - id: define-fmt
-      args: [--source, define]   # only if the tree isn't at ./define
+      args: [--source, define]   # only if the tree isn't ./define
 ```
 
-### `define lint`
+## `define lint [--source PATH]`
 
-Everything the XSD and the pydantic models don't already catch on their own
-(`src/defineyaml/lint.py`). Tolerant, unlike `build`: one file failing schema
-validation is reported and skipped, not fatal to every other check.
+What the XSD and models don't catch. A file that fails validation is reported and skipped.
+Exits 1 only on errors.
 
-- **error** - would also fail `define build`: a schema-validation failure, an
-  unresolved reference or OID collision (xref integrity, reusing the real
-  linker + `build_odm`), or a slug collision between two objects of the same
-  kind (two names that normalise to the same derived OID - checked
-  proactively, ahead of a full build).
-- **warning** - schema-valid but worth a look: an orphaned codelist/method/
-  comment/where-clause nothing references (this also covers a named
-  where-clause unused by both ARM and value lists, since both resolve
-  through the same symbol-table lookup); a name reused across different
-  object kinds; an `AnalysisResult` `reason:`/`purpose:` outside the CDISC
-  2.1 controlled list; a `FormalExpression`/`ProgrammingCode` `context:` not
-  declared in `study.yaml`'s `expression_contexts:` (silent until a study
-  opts in by declaring a non-empty list); a method with neither
-  `description:` nor `expressions:`; a value list whose entries mix named
-  `where:` references and inline condition lists; a `Collected` origin whose
-  `data_source:` is `Investigator` or `Subject` but which cites no CRF page
-  (`document:`/`pages:`) - Define-XML requires a `def:PDFPageRef` there.
-- **info** - CLAUDE.md §3's `{oid: ...}` and `oid:` escape hatches, surfaced
-  for visibility (every occurrence in the tree), not because either is wrong.
+- **error** - schema-validation failure, unresolved reference, OID collision, slug
+  collision within a kind, stale `dataset_order:` name.
+- **warning** - orphan codelist/method/comment/where clause; a name reused across kinds;
+  ARM `reason:`/`purpose:` outside CDISC CT; `context:` not in `expression_contexts:`
+  (only once declared); a method with neither description nor expressions; a value list
+  mixing named and inline `where:`; a Collected Investigator/Subject origin with no CRF
+  page (`collected-origin-page-ref`).
+- **info** - every `oid:` override and `{oid: …}` reference, for visibility.
 
-Exits 1 only if any **error**-level finding exists.
+## `define edit [--source PATH] [--host 127.0.0.1] [--port 8765] [--open/--no-open]`
 
-```sh
-define lint [--source PATH]
-```
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--source` | `define` | Root of the file tree to lint |
-
-### `define import`
-
-Parse an existing define.xml v2.1 and explode it into the file tree,
-writing `oid:` overrides only where the existing OID differs from what would
-be derived.
-
-```sh
-define import DEFINE_XML [--destination PATH]
-```
-
-| Argument / Option | Default | Meaning |
-|---|---|---|
-| `define_xml` | *(required)* | Existing define.xml v2.1 to import |
-| `--destination` | `define` | Root of the file tree to write |
-
-### `define edit`
-
-Starts the local web editor (package `defineyaml-ui`, which must be installed - see
-[`../defineyaml-ui/UI.md`](../defineyaml-ui/UI.md) for everything the editor does).
-If `--source` isn't a directory it opens the launcher instead of erroring.
-
-```sh
-define edit [--source PATH] [--host HOST] [--port PORT] [--open/--no-open]
-```
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--source` | `define` | Root of the file tree to edit |
-| `--host` | `127.0.0.1` | Interface to bind to |
-| `--port` | `8765` | Port to bind to |
-| `--open` / `--no-open` | `--open` | Open the editor in a browser on startup |
-
-## Status
-
-Every command is implemented: `init` (step 0, ahead of the numbered build
-order in `CLAUDE.md` §6), `import` (1), `build` (2), `lint` (4), `fmt` (5) and
-`edit` (7, which also renders define.html - step 6). `--help` works on the
-app and on every subcommand (`define build --help`, etc).
+Starts the web editor ([UI.md](../defineyaml-ui/UI.md)). A `--source` that isn't a
+directory opens the launcher.

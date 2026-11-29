@@ -70,7 +70,7 @@ class ImportContext:
                 _report(
                     "TranslatedText",
                     xpath,
-                    f"xml:lang={lang!r} (discarded, --force-lang en)",
+                    f"xml:lang={lang!r} (discarded, --force-lang-en)",
                 )
             else:
                 self.violations.append(
@@ -81,7 +81,7 @@ class ImportContext:
                 _report(
                     "TranslatedText",
                     xpath,
-                    "multiple en TranslatedText (using the first, --force-lang en)",
+                    "multiple en TranslatedText (using the first, --force-lang-en)",
                 )
             else:
                 self.violations.append(
@@ -906,7 +906,7 @@ def import_define_xml(
             print(f"  {v.xpath}: {v.detail}")
         raise ImportError_(
             f"{len(ctx.violations)} TranslatedText element(s) would be silently discarded; "
-            "re-run with --force-lang en to import anyway and drop them"
+            "re-run with --force-lang-en to import anyway and drop them"
         )
 
     if destination.exists():

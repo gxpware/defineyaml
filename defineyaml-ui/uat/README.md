@@ -1,10 +1,9 @@
 # Editor UAT
 
-Browser-driven acceptance tests for the web editor (`define edit`) and the Standards & CT
-window: 105 cases in 14 areas, each acting through the UI the way a user would, then
-checking the files on disk and/or the built define.xml. Not part of `pytest` (it needs a
-browser and takes ~15 minutes). Findings from the first run and their fixes are in
-[`../CLAUDE.md`](../CLAUDE.md), "Whole-editor UAT".
+Browser-driven acceptance tests for the editor and the Standards & CT window: 105 cases
+in 14 areas, acting through the UI and checking files on disk and/or the built
+define.xml. Not in `pytest` (needs a browser, ~15 min). Design notes:
+[`../CLAUDE.md`](../CLAUDE.md) §1 "Testing".
 
 ## Run
 

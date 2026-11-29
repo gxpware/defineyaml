@@ -13,8 +13,18 @@ from defineyaml import tree
 from defineyaml.io.yaml_io import uses_indented_sequences
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"
-KINDS = ["study", "standards", "documents", "datasets", "codelists", "methods", "comments",
-         "whereclauses", "valuelists", "analysis_results"]
+KINDS = [
+    "study",
+    "standards",
+    "documents",
+    "datasets",
+    "codelists",
+    "methods",
+    "comments",
+    "whereclauses",
+    "valuelists",
+    "analysis_results",
+]
 
 
 @pytest.fixture
@@ -37,7 +47,9 @@ def test_untouched_save_of_every_example_object_is_byte_identical(root):
         for item in tree.list_items(root, kind):
             path = tree.object_path(root, kind, item["key"])
             before = path.read_bytes()
-            tree.save_object(root, kind, item["key"], tree.read_object(root, kind, item["key"]))
+            tree.save_object(
+                root, kind, item["key"], tree.read_object(root, kind, item["key"])
+            )
             assert path.read_bytes() == before, f"{kind}/{item['key']} changed"
 
 

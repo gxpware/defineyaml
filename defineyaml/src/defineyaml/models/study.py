@@ -67,7 +67,7 @@ class StandardDef(DefineBaseModel):
     comment: Ref | None = None  # -> def:CommentOID
     oid: str | None = None
     # A local editor pointer only - the path (relative to the configured Standards
-    # folder, CLAUDE.md §9.2) of the CDISC CSV export this standard's content is
+    # folder, defineyaml-ui/CLAUDE.md §2.2) of the CDISC CSV export this standard's content is
     # scaffolded from, e.g. "data_tabulation/SDTMIG_v3.4.csv". Never emitted to
     # define.xml and never read by the importer; it only drives the editor's
     # "new dataset / codelists from standard" actions.
@@ -77,7 +77,7 @@ class StandardDef(DefineBaseModel):
 class StandardsFile(DefineBaseModel):
     standards: list[StandardDef]
     # Local editor pointer only - the folder of CDISC CSV exports that this tree's
-    # `standards_file:` paths are relative to (CLAUDE.md §9.2). Per-tree, not a global
+    # `standards_file:` paths are relative to (defineyaml-ui/CLAUDE.md §2.2). Per-tree, not a global
     # app setting: two define projects can draw from different CSV export folders.
     # Absolute, or relative to the define/ tree root. Never emitted to define.xml,
     # never read by the importer.

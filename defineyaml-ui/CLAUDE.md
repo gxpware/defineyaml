@@ -1,167 +1,125 @@
 # defineyaml-ui - design log
 
-Why behind the editor (`define edit`, bare `define`) and the CT / standards browser.
-Specs: [`UI.md`](UI.md), [`LOCALCT.md`](LOCALCT.md). "Core §N" = [`../defineyaml/CLAUDE.md`](../defineyaml/CLAUDE.md).
-Generic tree I/O (`defineyaml.tree`) is core because `define lint` needs it.
+Why the editor and the CT browser work the way they do. What they do: [UI.md](UI.md),
+[LOCALCT.md](LOCALCT.md). "Core §N" = [core design log](../defineyaml/CLAUDE.md).
 
 ## 1. Editor
 
-### Architecture
+### Saving
 
-- FastAPI + vanilla JS, no build step. Editor-shaped (tables, cross-links), not a clone
-  of define.html.
-- **Save** PUTs the whole object; `tree._merge` folds it into the on-disk ruamel node, so
-  untouched keys/items keep comments. Items match by `name`/`code`/`context`; identity-less
-  items (conditions, DocumentRefs) match by content. Fields without a widget survive because
-  they're never removed from the working copy.
-- **The pydantic model is the gate**; invalid saves are rejected, file untouched. Live
-  field checks (`attachValidation`, red error / amber warning) are visual aids for what the
-  model allows but is wrong (empty class, off-spec names, 40-char labels).
-- **Models stay permissive** for closed XSD enums (`StandardName`, `ItemGroupClass`): a
-  `Literal` would stop an existing bad tree from opening to be fixed. Selects + the XSD check
-  (`GET /api/check` = lint + build + XSD) are the gate. Enums live in core `ct.py`, pinned to
-  the XSD.
-- **Classic scripts, not ES modules** (`static/app/*.js`, ordered in `index.html`): one
-  shared scope, no import plumbing. Load order matters; `boot.js` last.
-- `save_object` keeps the file's sequence-indent style (`yaml_io.uses_indented_sequences`);
-  ruamel has one per document. `test_save_layout.py`: a no-op save is byte-identical.
-- `doSave` prunes nulls the user cleared, but keeps keys null on disk (`state.loaded`
-  baseline) - otherwise any save deletes blank keys and their comments.
-- `tree.py` caches plain parsed data by mtime+size (opening an object went 1 s → 35 ms on a
-  157-file tree). `read_object` returns a deep copy; saves load uncached.
+- **A save sends the whole object; `tree._merge` folds it into the file's ruamel node.**
+  Untouched keys and items keep their comments and style. Items are matched by
+  `name`/`code`/`context`, or by content when they have no identity (conditions,
+  document refs). Fields with no widget survive because nothing removes them.
+- **Blank keys on disk stay** (`state.loaded` baseline). Pruning every null deleted
+  `standard:  # explanatory comment` lines on unrelated saves.
+- **Indent style is kept** (`yaml_io.uses_indented_sequences`): ruamel has one sequence
+  indent per document, and the canonical one re-indented hand-written lists.
+  `test_save_layout.py` pins a no-op save as byte-identical.
+- **The model is the only gate.** Live field checks are hints for things the model
+  allows but are still wrong (blank class, off-spec names, 40-char labels).
+- **Closed XSD enums are selects, not `Literal`s**: a `Literal` would stop a tree that
+  already holds a bad value from opening, so it couldn't be fixed. The Check panel
+  (lint + build + XSD) catches the rest. Enum values live in core `ct.py`, tested
+  against the XSD.
+- **`tree.py` caches parsed files** by mtime + size (opening an object: 1 s → 35 ms on a
+  157-file tree). It hands out copies; saves always re-read.
 
-### Launcher and state
+### Structure
 
-- Bare `define` / `define edit` on a missing dir → launcher (`create_app(None)`): Recent,
-  Browse (server-side, since a browser can't return a path), Create (`scaffold_tree`).
-  Switching trees changes `app.state.root` in place.
-- Machine-wide `~/.config/defineyaml/config.json` (recent trees) vs per-tree
-  `editor-state.json` (last view, autosave, list views, columns) - UI prefs, never tracked
-  content.
-- Tab title and sidebar header show study + full path (never truncated) - the only way to
-  tell two tabs apart.
-- URL hash routing (`#/kind/key`). Every navigation goes through `navigateTo()` /
-  `confirmDiscard()`; `beforeunload` warns while `state.dirty`.
-- In-page `uiAlert`/`uiConfirm`/`uiPrompt` instead of native dialogs (inline validation,
-  non-blocking).
+- **Plain scripts, not ES modules** (`static/app/*.js`, ordered in `index.html`): one
+  shared scope, no imports, no build step. Load order matters; `boot.js` goes last.
+- **Launcher**: Browse runs server-side, because a browser can't return a real path.
+  Switching trees swaps `app.state.root` in place.
+- **Where prefs live**: recent trees in machine-wide `config.json`; view, autosave and
+  columns in per-tree `editor-state.json`. Neither is tracked content.
+- **Full path in the header, never truncated**: it's the only way to tell two tabs apart.
+- **Every navigation goes through `navigateTo()`**: before that, several paths dropped
+  unsaved edits silently.
+- **In-page dialogs** instead of `alert`/`confirm`/`prompt`: native ones block, and can't
+  validate inline.
 
-### References
+### References and renames
 
-- **Usages** (`usages.py`) re-scan raw YAML, not the linker: the linker needs the whole tree
-  valid, which would blank the panel on one typo. Matching uses core's `slugify` /
-  `path_to_slug`, so it agrees with a build. `{oid:}` refs aren't tracked (said in the UI).
-  Singleton files are never "unused".
-- **Rename rewrites references** (`rename.py`): moves the file and/or sets `name:`, then
-  rewrites matching strings on each file's ruamel node (comments survive). Matching mirrors
-  the linker. Its own scanner because it needs every string, not just which objects.
-  Predecessor `source:` is rewritten too. Not covered: entries in documents/standards
-  `.yaml` and value-list entries.
-- **A Name edit is a rename**: Save compares to `state.savedName` and calls the rename
-  route. Autosave doesn't (it would rewrite the tree on every pause).
-- `GET /api/refs` (saved datasets/variables/value lists/codelists) feeds datalists and
-  `itemRefCheck`.
-- Cross-dataset where clauses / ARM results flag a missing join comment live
-  (`conditionDatasets()`, same rule as core). Value-list `where:` is a named/inline radio;
-  `comment:` only shows for inline (core ignores it for named).
+- **"Used by" scans raw YAML, not the linker** (`usages.py`): the linker needs the whole
+  tree valid, so one typo would blank every panel. It matches with core's slug functions,
+  so it agrees with a build.
+- **Rename rewrites references** (`rename.py`) on each file's ruamel node, so comments
+  survive. It has its own scanner because it needs every matching string, not just which
+  objects. Not covered yet: documents/standards entries and value-list entries.
+- **Saving a changed Name renames.** Autosave doesn't, or it would rewrite the tree on
+  every typing pause.
+- **Value-list `comment:` shows only for inline conditions**: core ignores it on a named
+  clause, so editing it there would do nothing.
 
 ### Lists
 
-- **Reordering is real content**: position is OrderNumber/term order (core §3). Buttons and
-  drag-and-drop share `moveItem()`. The sidebar reorders only datasets, writing
-  `dataset_order:` via `PUT /api/datasets/order`; other kinds' order is cosmetic.
-- `tableListEditor` and `cardListEditor` take the same specs, so table view never edits
-  less than card view (`opts.extra` = full-width sub-row). Table is the default.
-- Variables are table-only, with a per-row details modal (`opts.details`): cards on 150
-  variables were a wall. Sticky Name (left) and actions (right); column order/visibility
-  per tree (`list_columns`). Rarely-filled columns are hidden by default.
-- Term sort (`opts.sortable`) reorders the list itself; "Rank = row order" fills ranks.
-- Optional nested objects use `lazyObject` / `optionalList`: attached when filled, deleted
-  when blank, so opening and saving never writes `{}` / `[]`.
-- Re-rendering inside `change` loses focus to `<body>`; `rerenderKeepingFocus` defers and
-  restores it.
+- **Reordering is content** (core §3): position is OrderNumber. Buttons and drag share
+  `moveItem()`. Only datasets reorder in the sidebar - other kinds' order is cosmetic.
+- **Table and card views take the same field specs**, so neither can edit less than the
+  other. Variables are table-only, with a details modal: cards on 150 variables were a
+  wall.
+- **Optional nested objects are attached only once filled** (`lazyObject`,
+  `optionalList`), so open → save never writes `{}` or `[]`.
+- **Trap**: re-rendering inside a `change` event drops focus to `<body>`.
+  `rerenderKeepingFocus` defers and restores it.
 
 ### Testing
 
-`uat/` (README there, ~15 min, not in pytest): 105 browser cases, Playwright + system
-Chromium, isolated `HOME`, fresh copy of the example tree + `cl-dsb`; checks disk and built
-XML. Headless note: a dirty page blocks navigation on `beforeunload`; accept
-`Page.javascriptDialogOpening`. Not covered: bare `define`, drag-and-drop, stylesheet
-picker, copy-variables, Alt+↑/↓, dark mode, NCI downloads, non-Chromium.
+`uat/` - 105 browser cases (see its README). Trap: a page with unsaved edits blocks
+headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser
 
-The CDISC Library API client is retired (mostly paywalled). `cdisc/client.py`,
-`config.py`, `cache.py` are kept and tested but not routed. Two local-first sources
-replace it, read-only and independent of the linker and the tree.
+**Why not the CDISC Library API**: most of it needs a paid membership, and the free part
+is awkward to reach. The client (`cdisc/client.py`, `config.py`, `cache.py`) is kept and
+tested, but not routed. Both replacements are local-first and read-only, and never
+touch the tree or the round-trip.
 
-### 2.1 NCI EVS (`cdisc/nci_evs.py`)
+### 2.1 NCI EVS
 
-- Free ODM-XML per standard per quarter. The SPA's file API is an S3 `ListObjectsV2` proxy
-  (`/ftp1/folder?folder=<prefix>`); a narrow prefix avoids pagination.
-- No separate "current" entry (the undated file equals the newest archive); `"current"` is
-  only an alias resolved to a real date, so caches key by date.
-- NCI moved SDTM into `Archive/SDTM/` on 2026-11-06: list both `Archive/` and
-  `Archive/{std}/`, keep the real S3 key. The versions cache has a `layout` number; an empty
-  list counts as a miss. 24 h TTL.
-- Releases are downloaded once and kept forever (a published release never changes).
-- NCI dialect: every term is `EnumeratedItem`; text is in `nciodm:` children; C-code and
-  extensibility are attributes. `iterparse` with clearing (25 MB file); a small index JSON
-  per release.
-- `to_ct_csv` writes a DSB-style CT CSV that `standard_csv` reads unchanged (test-pinned),
-  saved into the standards folder.
+- **List with a narrow S3 prefix**: the wide one is over 1000 keys and would need
+  pagination.
+- **No "current" entry**: the undated file is identical to the newest dated one.
+  `"current"` is only an alias, so caches always key by a real date.
+- **NCI moved SDTM** into `Archive/SDTM/` on 2026-11-06, and SDTM listed nothing. Both
+  locations are now listed, and the versions cache has a `layout` number. An empty
+  listing counts as a cache miss, so one bad fetch can't pin "no versions" for 24 h.
+- **Releases are cached forever**: a published release never changes.
+- **`to_ct_csv`** turns NCI's XML into the same CSV shape as a DSB export, so everything
+  downstream has one input format.
 
-### 2.2 Local standards folder (`cdisc/local_standards.py`)
+### 2.2 Local standards folder
 
-- A folder of CDISC CSV exports the user maintains by hand; never downloaded.
-- Per tree: `standards.yaml` `standards_folder:` (absolute or tree-relative, no default),
-  an editor pointer never emitted. The module takes the folder path; it doesn't resolve it.
-- `_safe_csv` rejects paths outside the folder.
-- **DuckDB cache** (`cdisc/csv_db.py`, `<tree>/.cache/standards.duckdb`, self-ignoring): one
-  table per CSV plus `_search_index` (lowercased blob + original row map). Rebuilt per file
-  on size/mtime change; `_SCHEMA_VERSION` bump wipes it. One connection per db under a
-  process-wide lock (connect costs ~12 ms, queries <1 ms); `close_all()` on shutdown, tree
-  switch and after each test. Falls back to streaming when duckdb or a CSV fails.
-- "Create this folder" appears when the path is set but missing.
+- **The folder is per tree** (`standards_folder:`), so two projects can use different
+  CSV bundles. It's an editor pointer and is never emitted.
+- **DuckDB cache**: re-reading a multi-MB CSV on every keystroke was too slow. One search
+  table across all CSVs makes a search a single scan (~30 ms). The connection is kept
+  open (connecting costs ~12 ms, queries under 1 ms) behind one lock: FastAPI's
+  threadpool vs DuckDB's single writer.
 
 ### 2.2a Scaffolding and CT-aware editing
 
-- `StandardDef.standards_file:` - local pointer to the CSV a standard comes from; declared
-  because models are `extra="forbid"`, never emitted.
-- `standard_csv.py` tells IG tables (unit column `Dataset Name` / `Domain` /
-  `Data Structure Name`) from CT lists (empty `Codelist Code` = header). `Char`→text,
-  `Num`→integer, Req/HR → mandatory. SDTMIG gives codelist C-codes only; resolved against
-  attached CT.
-- Scaffolded `class:` is mapped to the XSD enumeration (`xsd_class`); off-list text is kept
-  so the editor flags it.
-- `standard_scaffold.py`: create datasets / codelists (rename, term subset) from a standard,
-  create referenced-but-missing codelists, IG variable search ("+ Add variable(s) from
-  standards" adds client-side; the user saves), and per-dataset hints. ADaM templates match
-  `xx`/`yy`/`zz` = two digits, other lowercase runs = 1+ digits.
-- **Term editor**: attached CT drives datalists and auto-fill; a non-CT code sets the
-  per-term `extended:` (not the list-wide flag). Matching is **case-sensitive** (ODM
-  `CodedValue`).
-- **Variable codelist vs IG** (`codelistStandardCheck`): amber when missing or different.
-  Same = matching slug or matching `nci_code` (accepts sponsor subsets). A warning, since
-  sponsors may deviate.
-- Codelist kind select: CodeListItem / EnumeratedItem (adds/strips `decode`) / external /
-  linked.
-- **Linked codelists** (`codelist_links.py`; model is core §7.6): candidates ranked by name
-  pair then overlap. `adopt` copies target values into source decodes by C-code (CT decodes
-  are NCI preferred terms, not submission values). Both files are validated before writing.
-  Unlink writes the derived terms in. Link/unlink are two-file server writes, so the select
-  opens a dialog. `linked_to:` counts as a reference for usages and rename.
-- Every `def:DocumentRef` edits pages too (`pagesControl`: `4 5` / `112-114` /
-  `section2.1`).
+- **`standards_file:` sits on `StandardDef`** because models forbid extra keys. It's
+  never emitted.
+- **Scaffolded `class:` is mapped to the XSD value** (`Events` → `EVENTS`): the CSV
+  spelling failed the XSD on every dataset created from a standard.
+- **"Add variables from standards" adds client-side**: the user reviews, then saves.
+  Nothing else is written.
+- **Codes match case-sensitively**, as ODM `CodedValue` does.
+- **The codelist-vs-IG check is a warning**: sponsors may deviate. A matching NCI code
+  counts as "same", so renamed or subset lists pass.
+- **Linking can adopt values by C-code**: CT decodes are NCI preferred terms, not the
+  submission values, so linking by text alone would silently change submitted values.
+  Link and unlink write two files, so they go through a dialog, not the open form.
 
-### 2.3 Standards window (`/cdisc-viewer`)
+### 2.3 Standards window
 
-A separate named window, since both sources are machine-wide. Two tabs (CT, folder).
-- One release select per standard; picking one not on disk downloads it. Nothing
+- **A separate window**: both sources are machine-wide, not tied to one tree.
+- **Picking a release downloads it**: picking is the explicit action. Nothing
   auto-downloads.
-- Hash routing with `replaceState` (no useful Back stack).
-- The codelist filter ranks exact matches first; it survives a release switch and resets on
-  a standard switch.
-- Search as you type (~30 ms DuckDB scan). Cells clamp to 3 lines. The pane scrolls the
-  table so the sticky header works.
-- Routes are thin wrappers (`ValueError`→400, not found→404, `NciEvsError`→502/404).
-  `/static/` is `no-store`.
+- **URL hash with `replaceState`**: reload keeps your place; there's no Back stack worth
+  having.
+- **The filter resets on a standard switch**: an SDTM query matching nothing in ADaM
+  looked like a broken load.
+- `/static/` is served `no-store`, because files are edited during live sessions.
