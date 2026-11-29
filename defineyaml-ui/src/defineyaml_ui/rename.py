@@ -27,6 +27,10 @@ What counts as a reference to what (models/*.py, linker.py's resolve_* functions
                 owning dataset; a value list's `variable:`; an ARM analysis dataset's
                 `variables:`; the dataset's own `keys:`
 
+  document      (documents.yaml entry) `document:`, a DocumentRef's `ref:`,
+                `annotated_crf:`/`supplemental_docs:` - see rename_entry
+  standard      (standards.yaml entry) `standard:`
+
 A Predecessor origin's `source:` (e.g. `DM.STUDYID`) is free text, not a resolved
 reference, but it names a dataset variable in exactly the dotted form, so it's rewritten
 too - leaving it pointing at a name that no longer exists helps nobody.
@@ -353,6 +357,72 @@ def rename_variable(root: Path, dataset_key: str, old_var: str, new_var: str) ->
         src = node.get("source")
         if node.get("type") == "Predecessor" and isinstance(src, str) and is_item(src):
             node["source"] = with_var(src)
+            n += 1
+        return n
+
+    return {"updated": _apply_everywhere(root, scalar, mapping)}
+
+
+# Entries of the singleton files: what names one (models/*.py, linker.build_symbol_table).
+#   documents  `document:` (a string; the dict form is a DocumentRef holding `ref:`),
+#              a DocumentRef's `ref:`, documents.yaml `annotated_crf:`/`supplemental_docs:`
+#   standards  `standard:`
+# An external codelist's `ref:` (a local dictionary instance) is a plain string too, so
+# `ref:` is only rewritten in a mapping that isn't an external_code_list block.
+_ENTRY_KINDS = {"documents": "documents", "standards": "standards"}
+
+
+def rename_entry(root: Path, kind: str, old_name: str, new_name: str) -> dict:
+    """Rename one documents.yaml / standards.yaml entry and rewrite every reference.
+    Returns {updated: [{kind, key, count}]} (the singleton file itself included)."""
+    if kind not in _ENTRY_KINDS:
+        raise RenameError(f"{kind} has no named entries to rename")
+    new_name = (new_name or "").strip()
+    old, new = _slug(old_name), _slug(new_name)
+    if new is None:
+        raise RenameError(f"invalid name {new_name!r}")
+    if old_name == new_name:
+        raise RenameError("nothing to rename - the new name is the same as the old one")
+    data = treemod.read_object(root, kind, kind)
+    entries = [e for e in data.get(_ENTRY_KINDS[kind]) or [] if isinstance(e, dict)]
+    slugs = [_slug(e.get("name")) for e in entries]
+    if slugs.count(old) == 0:
+        raise RenameError(f"no saved {kind[:-1]} {old_name!r} - save first")
+    if slugs.count(old) > 1:
+        # Two same-named standards (e.g. two CT versions) are only reachable by {oid:};
+        # a bare-name reference doesn't say which one it meant.
+        raise RenameError(
+            f"{slugs.count(old)} {kind} are named {old_name!r} - rename them in the form"
+        )
+    if new != old and new in slugs:
+        raise RenameError(f"a {kind[:-1]} named {new_name!r} already exists")
+
+    field = "document" if kind == "documents" else "standard"
+
+    def scalar(k: str, v: str, ctx: dict) -> str | None:
+        return new_name if k == field and _slug(v) == old else None
+
+    def mapping(node: dict, ctx: dict) -> int:
+        n = 0
+        top = ctx.setdefault("_top", node) is node
+        if top and ctx["kind"] == kind:
+            for e in node.get(_ENTRY_KINDS[kind]) or []:
+                if isinstance(e, dict) and _slug(e.get("name")) == old:
+                    e["name"] = new_name
+                    n += 1
+            if kind == "documents":
+                for lst in ("annotated_crf", "supplemental_docs"):
+                    n += _replace_in_list(
+                        node.get(lst), lambda s: _slug(s) == old, new_name
+                    )
+        ref = node.get("ref")
+        if (
+            kind == "documents"
+            and isinstance(ref, str)
+            and "dictionary" not in node
+            and _slug(ref) == old
+        ):
+            node["ref"] = new_name
             n += 1
         return n
 

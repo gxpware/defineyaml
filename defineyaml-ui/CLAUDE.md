@@ -30,7 +30,15 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **Plain scripts, not ES modules** (`static/app/*.js`, ordered in `index.html`): one
   shared scope, no imports, no build step. Load order matters; `boot.js` goes last.
 - **Launcher**: Browse runs server-side, because a browser can't return a real path.
-  Switching trees swaps `app.state.root` in place.
+  Switching trees swaps `app.state.root` in place. **Import** is the exception: the
+  file picker can read the define.xml but not give its path, so it's uploaded as the
+  raw body (no multipart dependency). The importer `rmtree`s its destination, so the
+  route refuses an existing non-empty folder; its printed report is captured
+  (`redirect_stdout`, acceptable on a single-user server) and shown before opening.
+- **define.xml's stylesheet PI**: its href is relative to where the file is published
+  (e.g. `../../stylesheets/define2-1.xsl`), so from `/api/render/xml` it lands anywhere
+  under the server. Any `*.xsl` path whose file name is a bundled stylesheet serves it;
+  the XML itself stays byte-identical to `define build`.
 - **Where prefs live**: recent trees in machine-wide `config.json`; view, autosave and
   columns in per-tree `editor-state.json`. Neither is tracked content.
 - **Full path in the header, never truncated**: it's the only way to tell two tabs apart.
@@ -46,7 +54,10 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
   so it agrees with a build.
 - **Rename rewrites references** (`rename.py`) on each file's ruamel node, so comments
   survive. It has its own scanner because it needs every matching string, not just which
-  objects. Not covered yet: documents/standards entries and value-list entries.
+  objects. Documents/standards entries rename through **✎** (`rename_entry`), not by
+  editing Name: a save matches list items by name, so it can't tell a rename from
+  delete + add. A DocumentRef's `ref:` is rewritten, an external codelist's `ref:` (a
+  dictionary instance, same key) is not. Not covered: value-list entry names.
 - **Saving a changed Name renames.** Autosave doesn't, or it would rewrite the tree on
   every typing pause.
 - **Where clause values come from the server** (`where_values.py`, `/api/where/values`),
@@ -72,7 +83,7 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 
 ### Testing
 
-`uat/` - 110 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 112 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser

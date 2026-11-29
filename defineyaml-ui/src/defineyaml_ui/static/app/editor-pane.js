@@ -119,8 +119,9 @@ document.addEventListener("keydown", (e) => {
 });
 
 // `define` with no arguments starts the server with no tree (server.py's /api/setup/*).
-// Replace the two-pane layout with a launcher: reopen a recent tree, browse to one, or
-// scaffold a new one - then reload once the server has adopted the choice.
+// Replace the two-pane layout with a launcher: reopen a recent tree, browse to one,
+// scaffold a new one, or import a define.xml - then reload once the server has adopted
+// the choice.
 async function renderSetup() {
   document.title = "Open a define tree - define edit";
   const appEl = document.getElementById("app");
@@ -188,7 +189,17 @@ async function renderSetup() {
   const cProto = el("input", { type: "text", placeholder: "defaults to the study name" });
   const cHint = el("div", { class: "setup-note" });
   const cBtn = el("button", { class: "primary", type: "button" }, "Create & open");
+  const iFile = el("input", { type: "file", accept: ".xml,application/xml,text/xml" });
+  const iFolder = el("input", { type: "text", value: "define" });
+  const iLang = el("input", { type: "checkbox" });
+  const iHint = el("div", { class: "setup-note" });
+  const iBtn = el("button", { class: "primary", type: "button", disabled: "" }, "Import & open");
+  const iReport = el("div", { class: "setup-report", hidden: true });
   let folderPath = null;
+  let folderWritable = false;
+  const syncImportBtn = () => {
+    iBtn.disabled = !(folderWritable && iFile.files.length);
+  };
 
   async function go(path) {
     errLine.hidden = true;
@@ -224,11 +235,44 @@ async function renderSetup() {
     if (data.is_tree) {
       openRow.appendChild(el("button", { class: "primary", type: "button", onclick: (e) => adopt(API.setupOpen(data.path), e.currentTarget) }, "Open this folder"));
     } else {
-      openRow.appendChild(el("div", { class: "setup-note" }, "open a folder that contains study.yaml, or create one below"));
+      openRow.appendChild(el("div", { class: "setup-note" }, "open a folder that contains study.yaml, or create or import one below"));
     }
     cHint.textContent = `A new folder is created inside ${data.path}`;
+    iHint.textContent = `The tree is written to a new folder inside ${data.path}`;
     cBtn.disabled = !data.writable;
+    folderWritable = data.writable;
+    syncImportBtn();
   }
+
+  iFile.onchange = () => {
+    syncImportBtn();
+    iReport.hidden = true;
+  };
+  // An import can report content it didn't model (e.g. a dropped SoftHard); show
+  // that before opening the tree, since the reload would lose it.
+  iBtn.onclick = async () => {
+    errLine.hidden = true;
+    iBtn.disabled = true;
+    try {
+      const r = await API.setupImport({
+        parent: folderPath,
+        name: iFolder.value.trim() || "define",
+        force_lang_en: iLang.checked ? "true" : "false",
+      }, iFile.files[0]);
+      if (!r.report.length) {
+        location.reload();
+        return;
+      }
+      clear(iReport);
+      iReport.appendChild(el("div", { class: "setup-section-title" }, `Imported to ${r.source} - the importer reported:`));
+      iReport.appendChild(el("pre", {}, r.report.join("\n")));
+      iReport.appendChild(el("button", { class: "primary", type: "button", onclick: () => location.reload() }, "Open the tree"));
+      iReport.hidden = false;
+    } catch (err) {
+      syncImportBtn();
+      fail(err);
+    }
+  };
 
   cBtn.onclick = (e) => {
     if (!cStudy.value.trim()) {
@@ -247,7 +291,7 @@ async function renderSetup() {
   };
 
   const folderPanel = el("details", { class: "setup-folder", open: recent.length ? null : "" }, [
-    el("summary", {}, recent.length ? "Open another folder, or create a new tree" : "Choose a folder"),
+    el("summary", {}, recent.length ? "Open another folder, or create or import a tree" : "Choose a folder"),
     el("div", { class: "setup-browser" }, [pathLine, listBox]),
     openRow,
     el("div", { class: "setup-divider" }, "or create a new tree"),
@@ -257,6 +301,15 @@ async function renderSetup() {
       fieldRow("Protocol name", cProto),
       cHint,
       cBtn,
+    ]),
+    el("div", { class: "setup-divider" }, "or import a define.xml"),
+    el("div", { class: "setup-create" }, [
+      fieldRow("define.xml", iFile),
+      fieldRow("New folder name", iFolder),
+      el("label", { class: "toggle", title: "Otherwise a non-English or duplicate TranslatedText stops the import" }, [iLang, "Drop non-English TranslatedText"]),
+      iHint,
+      iBtn,
+      iReport,
     ]),
   ]);
 

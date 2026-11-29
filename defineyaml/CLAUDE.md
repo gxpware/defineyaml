@@ -148,6 +148,9 @@ attributes; all are now in [XMLYAML.md](XMLYAML.md) "Element mapping". Walking
   dropped *silently* - no "not implemented" report. `IsNonStandard`, `HasNoData`,
   `ExtendedValue`, `def:Context` and `SASDatasetName` all hit it.
 - The `<?xml-stylesheet?>` PI sits outside ODM, so only a whole-document diff found it.
+  It isn't always `<ODM>`'s nearest sibling: `sdtm.xml` has a comment block in between,
+  and reading only `getprevious()` dropped it (the roundtrip test skipped sdtm as "no
+  PI"). Import scans all preceding siblings.
 - `origin:` takes a mapping *or* a list: list-only would have broken every tree.
   `Variable.origins()` gives code one shape.
 

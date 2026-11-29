@@ -944,6 +944,17 @@ table.rows tr.array-item-extra td {
 .setup-create { padding-top: 4px; }
 .setup-create .field-row label { font-size: 12px; }
 .setup-create .field-row { margin-bottom: 10px; }
+.setup-create .toggle { display: flex; margin-bottom: 10px; }
+.setup-report { margin-top: 12px; }
+.setup-report pre {
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
 
 .setup-section-title {
   text-transform: uppercase;

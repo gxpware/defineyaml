@@ -148,3 +148,23 @@ async function renameVariableEverywhere(item) {
     showStatus(false, describeError(e));
   }
 }
+
+// ✎ on a saved documents.yaml / standards.yaml entry: rename it and every reference
+// (`document:`/`ref:`, annotated_crf, `standard:`) - editing Name in the row would only
+// change the entry and break them.
+async function renameEntryEverywhere(kind, item) {
+  if (!(await saveBeforeTreeOperation())) return;
+  const oldName = item.name;
+  const taken = (state.working[kind] || []).map((e) => e.name).filter((n) => n && n !== oldName);
+  const what = kind === "documents" ? "document" : "standard";
+  const newName = await promptUniqueValue(`Rename ${what} ${oldName} - and every reference to it - to:`, oldName, taken, `Rename ${what}`);
+  if (newName == null || newName === oldName) return;
+  try {
+    const r = await API.renameEntry(kind, oldName, newName);
+    await reloadAfterTreeOperation(kind, kind);
+    if (kind === "standards") refreshStandardsCache();
+    showStatus(true, `Renamed ${oldName} to ${newName}${describeUpdated(r.updated)}.`);
+  } catch (e) {
+    showStatus(false, describeError(e));
+  }
+}

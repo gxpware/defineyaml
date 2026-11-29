@@ -1,6 +1,6 @@
 # Editor UAT
 
-Browser-driven acceptance tests for the editor and the Standards & CT window: 110 cases
+Browser-driven acceptance tests for the editor and the Standards & CT window: 112 cases
 in 14 areas, acting through the UI and checking files on disk and/or the built
 define.xml. Not in `pytest` (needs a browser, ~15 min). Design notes:
 [`../CLAUDE.md`](../CLAUDE.md) §1 "Testing".
@@ -39,7 +39,7 @@ The exit code is 0 only when every case passes.
 
 | Suite | Covers |
 |---|---|
-| `s01_launcher` | launcher, browse/open, create a tree, Recent, Switch…, a `--source` that doesn't exist |
+| `s01_launcher` | launcher, browse/open, create a tree, import a define.xml, Recent, Switch…, a `--source` that doesn't exist |
 | `s02_navigation` | overview, sidebar filter, hash routing, unsaved-changes guard, Ctrl+S, autosave, beforeunload |
 | `s03_save` | comments/layout kept, Form/JSON, server validation, cleared fields, byte-identical untouched saves |
 | `s04_datasets` | metadata collapse, columns (⚙), ⤢ details, row filter/actions, reorder, Class enum, dataset order, delete |
@@ -49,7 +49,7 @@ The exit code is 0 only when every case passes.
 | `s08_methods_comments` | expressions, document refs with pages, method picker |
 | `s09_where_valuelists` | join-comment rule, condition suggestions, Applies-when radio |
 | `s10_arm` | result sections, Reason/Purpose, records used, programming code |
-| `s11_rename` | Rename…, path rename, taken names, Name-field rename, Duplicate… |
+| `s11_rename` | Rename…, path rename, taken names, Name-field rename, Duplicate…, document entry ✎ |
 | `s12_check_render` | Check panel, define.xml/html tabs, broken references, usages |
 | `s13_standards` | standards editor, folder, scaffolding from IG/CT, IG hints, missing codelists, study |
 | `s14_ct_browser` | the Standards & CT window: local folder, search, NCI EVS, Save to folder |

@@ -70,7 +70,11 @@ def test_external_dictionary_has_no_list(root):
 
 def test_value_level_item_uses_its_own_codelist_else_the_variable_s(root):
     vl = root / "valuelists" / "adlb__aval.yaml"
-    vl.write_text(vl.read_text().replace("    type: float\n", "    type: float\n    codelist: ny\n", 1))
+    vl.write_text(
+        vl.read_text().replace(
+            "    type: float\n", "    type: float\n    codelist: ny\n", 1
+        )
+    )
     assert _codes(value_options(root, "ADLB.AVAL.ALT")) == ["N", "Y"]
     assert value_options(root, "ADLB.AVAL.ALT")["type"] == "float"
 

@@ -136,6 +136,7 @@ const API = {
   remove: (kind, key) => apiSend("DELETE", `/api/kinds/${kind}/items/${encodeKey(key)}`),
   rename: (kind, key, body) => apiSend("POST", `/api/kinds/${kind}/items/${encodeKey(key)}/rename`, body),
   renameVariable: (key, oldName, newName) => apiSend("POST", `/api/kinds/datasets/items/${encodeKey(key)}/rename-variable`, { old: oldName, new: newName }),
+  renameEntry: (kind, oldName, newName) => apiSend("POST", `/api/kinds/${kind}/rename-entry`, { old: oldName, new: newName }),
   refs: () => apiGet("/api/refs"),
   getEditorState: () => apiGet("/api/state"),
   putEditorState: (data) => apiSend("PUT", "/api/state", data),
@@ -145,7 +146,21 @@ const API = {
   setupBrowse: (path) => apiGet(`/api/setup/browse${path ? `?path=${encodeURIComponent(path)}` : ""}`),
   setupOpen: (path) => apiSend("POST", "/api/setup/open", { path }),
   setupInit: (body) => apiSend("POST", "/api/setup/init", body),
+  setupImport: (params, file) => apiUpload(`/api/setup/import?${new URLSearchParams(params)}`, file),
 };
+
+// POST a File as the raw request body (no multipart: the server reads it as bytes).
+async function apiUpload(url, file) {
+  requestStarted();
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/xml" }, body: file });
+    const body = await r.json();
+    if (!r.ok) throw { status: r.status, body };
+    return body;
+  } finally {
+    requestFinished();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // DOM helpers

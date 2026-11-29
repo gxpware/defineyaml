@@ -123,8 +123,7 @@ def _standard_values(root: Path, dataset_key: str, variable: str) -> dict | None
                     "extensible": ref.get("extensible"),
                 },
                 "terms": [
-                    {"code": t["code"], "decode": t.get("decode")}
-                    for t in ref["terms"]
+                    {"code": t["code"], "decode": t.get("decode")} for t in ref["terms"]
                 ],
             }
     return None
@@ -185,12 +184,19 @@ def value_options(root: Path, variable_ref: str) -> dict:
     if len(parts) == 3:
         entry_slug = _slug(parts[2])
         for _, vl in _objects(root, "valuelists"):
-            if _slug(vl.get("dataset")) == ds_slug and _slug(vl.get("variable")) == _slug(
-                parts[1]
-            ):
+            if _slug(vl.get("dataset")) == ds_slug and _slug(
+                vl.get("variable")
+            ) == _slug(parts[1]):
                 for e in vl.get("entries") or []:
                     if isinstance(e, dict) and _slug(e.get("name")) == entry_slug:
-                        item = {**var, **{k: v for k, v in (e.get("item") or {}).items() if v is not None}}
+                        item = {
+                            **var,
+                            **{
+                                k: v
+                                for k, v in (e.get("item") or {}).items()
+                                if v is not None
+                            },
+                        }
                         if not (e.get("item") or {}).get("codelist"):
                             item["codelist"] = var.get("codelist")
     result.update(found=True, type=item.get("type"), length=item.get("length"))

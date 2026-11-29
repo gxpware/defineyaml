@@ -455,10 +455,15 @@ def test_xml_stylesheet_processing_instruction_survives(roundtrip: RoundTrip):
     # between the XML declaration and <ODM> - purely presentational, outside the ODM/def
     # content model, so lxml exposes it as the root element's previous sibling rather than
     # anything reachable via .iter().
+    # Not necessarily the nearest sibling: sdtm.xml has comments in between.
     def stylesheet_href(tree):
-        pi = tree.getroot().getprevious()
-        return (
-            pi.get("href") if getattr(pi, "target", None) == "xml-stylesheet" else None
+        return next(
+            (
+                node.get("href")
+                for node in tree.getroot().itersiblings(preceding=True)
+                if getattr(node, "target", None) == "xml-stylesheet"
+            ),
+            None,
         )
 
     original_href = stylesheet_href(roundtrip.original)

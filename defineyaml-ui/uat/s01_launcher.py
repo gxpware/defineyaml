@@ -1,8 +1,9 @@
-"""Launcher (bare `define`), browse/open, create a tree, Recent, Switch…, bad --source."""
+"""Launcher (bare `define`), browse/open, create, import define.xml, Recent, Switch…,
+bad --source."""
 
 import shutil
 
-from lib import Server, expect
+from lib import REPO, Server, expect
 
 LAUNCHER = True
 
@@ -98,6 +99,60 @@ def run(s):
 
     @s.case(
         "L-06",
+        "Import a define.xml from the launcher; define.xml ↗ renders with its stylesheet",
+        "launcher",
+    )
+    def _(ev):
+        pg.click("button.sidebar-switch")
+        pg.wait_for_timeout(1200)
+        if pg.locator("details.setup-folder:not([open]) > summary").count():
+            pg.click("details.setup-folder > summary")
+            pg.wait_for_timeout(300)
+        box = pg.locator(".setup-create", has=pg.locator("input[type=file]"))
+        box.locator("input[type=file]").set_input_files(
+            str(REPO / "define-xml" / "examples" / "sdtm.xml")
+        )
+        box.locator(".field-row:has(> label:text-is('New folder name')) input").fill(
+            "imported"
+        )
+        box.locator("button:has-text('Import & open')").click()
+        pg.wait_for_timeout(4000)
+        if pg.locator(".setup-report:not([hidden])").count():
+            ev.append(f"report: {pg.locator('.setup-report pre').inner_text()[:300]}")
+            pg.click(".setup-report button:has-text('Open the tree')")
+            pg.wait_for_timeout(2500)
+        head = pg.locator(".sidebar-header-title").inner_text()
+        written = sorted(p.name for p in (home / "studies" / "imported").iterdir())
+        ev.append(f"header: {head}; written: {written}")
+        expect("study.yaml" in written and "datasets" in written, "tree written")
+        expect(s.srv.get("/api/info")["source"].endswith("imported"), "tree adopted")
+        code, _ = s.srv.status_of("/api/render/xml")
+        expect(code == 200, "imported tree builds")
+        xml = s.srv.get("/api/render/xml", raw=True)
+        expect("define2-1.xsl" in xml[:400], "stylesheet PI kept")
+        code, _ = s.srv.status_of("/stylesheets/define2-1.xsl")
+        ev.append(f"stylesheet status: {code}")
+        expect(code == 200, "the PI's stylesheet resolves")
+        # Importing again into the now non-empty folder is refused, not cleared.
+        pg.click("button.sidebar-switch")
+        pg.wait_for_timeout(1200)
+        if pg.locator("details.setup-folder:not([open]) > summary").count():
+            pg.click("details.setup-folder > summary")
+            pg.wait_for_timeout(300)
+        box.locator("input[type=file]").set_input_files(
+            str(REPO / "define-xml" / "examples" / "sdtm.xml")
+        )
+        box.locator(".field-row:has(> label:text-is('New folder name')) input").fill(
+            "imported"
+        )
+        box.locator("button:has-text('Import & open')").click()
+        pg.wait_for_timeout(1500)
+        err = pg.locator(".setup-error").inner_text()
+        ev.append(f"second import: {err}")
+        expect("already exists" in err, "existing folder refused")
+
+    @s.case(
+        "L-07",
         "`define edit --source <missing>` prints a note and starts on the launcher",
         "launcher",
     )

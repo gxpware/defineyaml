@@ -136,3 +136,29 @@ def run(s):
         expect((s.tree / "codelists/sex_copy.yaml").exists(), "saved as a new file")
         ok, body = builds(s)
         expect(ok, f"builds: {body}")
+
+    @s.case(
+        "R-06",
+        "✎ on a document entry renames it and every reference (origins, ARM, aCRF)",
+        "rename",
+    )
+    def _(ev):
+        s.open("documents", "documents")
+        pens = pg.locator("button[title='Rename this entry and every reference to it']")
+        ev.append(f"✎ buttons: {pens.count()}")
+        expect(pens.count() >= 5, "one per saved document")
+        pens.first.click()  # acrf, the first entry
+        pg.wait_for_timeout(500)
+        ev.append(f"prompt: {s.modal().inner_text()[:100]!r}")
+        s.answer("blankcrf", wait=2000)
+        ev.append(f"status: {s.status()}")
+        docs = s.file("documents.yaml")
+        expect('name: "blankcrf"' in docs or "name: blankcrf" in docs, "entry renamed")
+        expect("- blankcrf" in docs and "- acrf" not in docs, "annotated_crf follows")
+        stale = [
+            p.name for p in s.tree.rglob("*.yaml") if "acrf" in p.read_text().lower()
+        ]
+        ev.append(f"files still naming acrf: {stale}")
+        ok, body = builds(s)
+        expect(ok, f"builds: {body}")
+        expect("LF.BLANKCRF" in s.srv.get("/api/render/xml", raw=True), "new leaf")

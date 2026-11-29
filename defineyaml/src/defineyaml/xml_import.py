@@ -158,11 +158,15 @@ def import_define_xml(
         "/ODM",
     )
 
-    stylesheet_pi = root.getprevious()
-    stylesheet_href = (
-        stylesheet_pi.get("href")
-        if getattr(stylesheet_pi, "target", None) == "xml-stylesheet"
-        else None
+    # The PI is a preceding sibling of <ODM>, but not necessarily the nearest one: the
+    # CDISC SDTM example has a comment block in between.
+    stylesheet_href = next(
+        (
+            node.get("href")
+            for node in root.itersiblings(preceding=True)
+            if getattr(node, "target", None) == "xml-stylesheet"
+        ),
+        None,
     )
     study_data = {
         "odm": {

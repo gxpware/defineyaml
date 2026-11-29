@@ -8,8 +8,10 @@
 
 - Every object kind in the sidebar, edited as a form (or raw JSON via **Form / JSON**).
   Save keeps comments, key order and untouched fields.
-- No tree open → launcher (Recent / Browse / Create). **Switch…** in the sidebar header
-  opens another tree without a restart.
+- No tree open → launcher (Recent / Browse / Create / **Import define.xml**). **Switch…**
+  in the sidebar header opens another tree without a restart. Import writes a new folder
+  in the browsed location (an existing non-empty one is refused) exactly as
+  `define import` does, and shows the importer's report before opening the tree.
 - **Overview** (click the study name): object counts, unused counts, Check / define.html /
   define.xml.
 - **Filter** (Ctrl/⌘+K or `/`): narrows the sidebar; Enter opens the first match.
@@ -21,7 +23,9 @@
 ## Checking and output
 
 - **define.html ↗ / define.xml ↗** build the tree on demand. A broken reference shows
-  the same error `define build` prints. Extra self-contained XSLT 1.0 files in
+  the same error `define build` prints. define.xml is served as `define.xml` (Save As
+  keeps the name); its `xml-stylesheet` PI resolves when it names a bundled stylesheet,
+  so the browser renders it. Extra self-contained XSLT 1.0 files in
   `src/defineyaml/stylesheets/` add a stylesheet picker.
 - **Check define.xml** saves, then reports build errors, XSD errors (with the object's
   OID) and lint findings, each linking to the object. XSDs are found in a checkout,
@@ -74,10 +78,10 @@
   ones amber. Comment and where-clause fields double-click to search or create. Each
   object lists what uses it.
 - **Rename / Duplicate / Delete** (**⋯** menu): rename updates every reference across the
-  tree, and refuses names that are taken. A variable's **✎** renames it everywhere. Saving
-  a changed Name is a rename (autosave leaves it pending). Duplicate drops `oid:`
-  overrides. Not updated: `{oid:}` refs; entries in the documents/standards files and
-  value lists.
+  tree, and refuses names that are taken. A variable's **✎** renames it everywhere, and
+  so does **✎** on a saved Documents or Standards entry. Saving a changed Name is a
+  rename (autosave leaves it pending). Duplicate drops `oid:` overrides. Not updated:
+  `{oid:}` refs; value-list entry names.
 
 ## Standards & CT
 

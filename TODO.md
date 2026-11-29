@@ -20,6 +20,9 @@ What was found and why each fix took its shape:
   `test_lint_spec_rules.py`), calibrated on both CDISC examples.
 - [x] Build bug: an unknown `keys:` name is a build error (was dropped silently). It hid
   two bogus keys in `defineyaml/examples/define/datasets/ADAE.yaml` (removed).
+- [x] UI: launcher **Import define.xml**; define.xml ↗ has a filename and its stylesheet
+  PI resolves; ✎ renames documents/standards entries everywhere. Found on the way: import
+  dropped `sdtm.xml`'s stylesheet PI (a comment sits before `<ODM>`).
 - [x] Docs: XMLYAML.md, DEFINEXML.md (three wrong statements fixed), CLI.md, UI.md, core
   design log §7.5, §8.1.
 
@@ -34,7 +37,6 @@ What was found and why each fix took its shape:
   (accept both, `fmt` rewrites).
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.
+- [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).
 - [ ] Not checked: ARM 1.0 and ODM 1.3.2 prose specs; IG-level rules (labels matching the
   standard, Core → Mandatory, variable order); Pinnacle 21.
-- [ ] UI (from the review, outside the model): no define.xml import route; "define.xml ↗"
-  opens in a tab only (no save-as filename), and the stylesheet PI 404s there.

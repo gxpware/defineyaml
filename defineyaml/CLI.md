@@ -14,6 +14,8 @@ Opens the web editor on a launcher:
 - **Browse** - folder picker; folders with a `study.yaml` are flagged.
 - **Create** - new tree from a folder name + study name (OIDs from a slug of it; header
   pre-filled as in `init`).
+- **Import** - a define.xml into a new folder, as `define import` (refuses an existing
+  non-empty folder; optional `--force-lang-en`).
 
 Opening switches the running server in place. For host/port use `define edit`.
 

@@ -215,3 +215,31 @@ def test_where_any_branches_and_role_codelist_are_references(root):
     assert "role_codelist: NOYES" in (root / "datasets" / "adsl.yaml").read_text()
     xml = render_xml_bytes(root).decode()
     assert 'WhereClauseOID="WC.ALT.WK24"' in xml and 'RoleCodeListOID="CL.NOYES"' in xml
+
+
+def test_rename_document_entry_rewrites_every_reference(root):
+    result = rename.rename_entry(root, "documents", "acrf", "blankcrf")
+    docs = tree.read_object(root, "documents", "documents")
+    assert "blankcrf" in [d["name"] for d in docs["documents"]]
+    assert docs["annotated_crf"] == ["blankcrf"]
+    assert {u["kind"] for u in result["updated"]} >= {"documents", "datasets"}
+    rename.rename_entry(root, "documents", "sap", "stat-plan")  # a DocumentRef `ref:`
+    assert "ref: stat-plan" in (root / "analysis-results" / "t14-2-1.yaml").read_text()
+    xml = render_xml_bytes(root).decode()
+    assert 'leafID="LF.BLANKCRF"' in xml and "LF.ACRF" not in xml
+    assert "LF.STAT.PLAN" in xml and "LF.SAP" not in xml
+
+
+def test_rename_standard_entry_rewrites_standard_refs(root):
+    rename.rename_entry(root, "standards", "SDTMIG", "SDTMIG-AP")
+    assert "standard: SDTMIG-AP" in (root / "datasets" / "dm.yaml").read_text()
+    assert "STD.SDTMIG.AP" in render_xml_bytes(root).decode()
+
+
+def test_rename_entry_refusals(root):
+    with pytest.raises(rename.RenameError, match="already exists"):
+        rename.rename_entry(root, "documents", "acrf", "sap")
+    with pytest.raises(rename.RenameError, match="no saved"):
+        rename.rename_entry(root, "documents", "nope", "x")
+    with pytest.raises(rename.RenameError, match="no named entries"):
+        rename.rename_entry(root, "study", "a", "b")

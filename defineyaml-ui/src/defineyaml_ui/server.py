@@ -5,12 +5,15 @@ at startup - there's no auth, and it's not meant to be exposed beyond that.
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import io
+import tempfile
+from contextlib import asynccontextmanager, redirect_stdout
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from lxml import etree
 from pydantic import ValidationError
 
 from defineyaml import ct, html_render, tree, xsd
@@ -20,6 +23,7 @@ from defineyaml.linker import LinkError
 from defineyaml.lint import run_lint
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
+from defineyaml.xml_import import ImportError_, import_define_xml
 
 from . import codelist_links, standard_scaffold, where_values
 from . import config as editor_config
@@ -168,20 +172,47 @@ def create_app(source: Path | None) -> FastAPI:
 
     @app.post("/api/setup/init")
     def setup_init(body: dict):
-        parent = Path(body.get("parent") or "").expanduser()
-        name = (body.get("name") or "").strip()
-        if not parent.is_dir():
-            raise HTTPException(status_code=400, detail=f"{parent} is not a directory")
-        if not name or "/" in name or name in (".", ".."):
-            raise HTTPException(status_code=400, detail="give a folder name")
+        target = _new_tree_dir(body.get("parent"), body.get("name"))
         if not (body.get("study_name") or "").strip():
             raise HTTPException(status_code=400, detail="a study name is required")
         fields = _study_fields(body)
         try:
-            scaffold_tree(parent / name, **fields)
+            scaffold_tree(target, **fields)
         except ScaffoldError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return _adopt_tree(app, parent / name)
+        return _adopt_tree(app, target)
+
+    @app.post("/api/setup/import")
+    def setup_import(
+        parent: str,
+        name: str,
+        force_lang_en: bool = False,
+        data: bytes = Body(..., media_type="application/xml"),
+    ):
+        # The launcher's "Import define.xml": the file comes up as the raw request body
+        # (a browser file picker can read it but can't hand back its path), the tree is
+        # written to parent/name exactly as `define import` would, and the import's
+        # report lines (unmodelled content, dropped TranslatedText) come back so the
+        # user sees them before opening the tree.
+        target = _new_tree_dir(parent, name)
+        if not data:
+            raise HTTPException(status_code=400, detail="no file")
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "define.xml"
+            src.write_bytes(data)
+            out = io.StringIO()
+            try:
+                # The importer reports by printing (it's the CLI's output); this is a
+                # single-user server, so a process-wide redirect is acceptable.
+                with redirect_stdout(out):
+                    import_define_xml(src, target, force_lang_en=force_lang_en)
+            except etree.XMLSyntaxError as exc:
+                raise HTTPException(
+                    status_code=400, detail=f"not well-formed XML: {exc}"
+                ) from exc
+            except ImportError_ as exc:  # raised before anything is written
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {**_adopt_tree(app, target), "report": out.getvalue().splitlines()}
 
     @app.get("/api/kinds")
     def get_kinds():
@@ -314,6 +345,18 @@ def create_app(source: Path | None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/kinds/{kind}/rename-entry")
+    def rename_entry(kind: str, body: dict):
+        # A documents.yaml / standards.yaml entry, named by its `name:` (rename.py).
+        try:
+            return rename_module.rename_entry(
+                app.state.root, kind, body.get("old", ""), body.get("new", "")
+            )
+        except tree.NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.get("/api/refs")
     def get_refs():
         # Names the reference fields can point at, for the editor's suggestion lists:
@@ -348,7 +391,26 @@ def create_app(source: Path | None) -> FastAPI:
             data = render_xml_bytes(app.state.root)
         except LinkError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return Response(content=data, media_type="application/xml")
+        # inline: the browser still shows it, but Save As offers "define.xml", not "xml".
+        return Response(
+            content=data,
+            media_type="application/xml",
+            headers={"Content-Disposition": 'inline; filename="define.xml"'},
+        )
+
+    @app.get("/{prefix:path}.xsl")
+    def bundled_stylesheet(prefix: str):
+        # The define.xml above carries study.yaml's `xml-stylesheet` PI, whose href is
+        # relative to where the file is published (e.g. "../stylesheets/define2-1.xsl").
+        # Served from /api/render/xml it resolves somewhere under this server, so any
+        # *.xsl path whose file name is a bundled stylesheet gets that stylesheet and the
+        # browser renders the XML. Any other name is a 404: it isn't ours to guess.
+        name = Path(prefix).name
+        if name not in html_render.available_stylesheets():
+            raise HTTPException(status_code=404, detail=f"no bundled {name}.xsl")
+        return FileResponse(
+            html_render.STYLESHEET_DIR / f"{name}.xsl", media_type="text/xsl"
+        )
 
     @app.get("/api/schema/enums")
     def schema_enums():
@@ -787,6 +849,23 @@ def _tree_label(root: Path) -> dict:
     except (*LOAD_ERRORS, tree.NotFoundError, AttributeError):
         pass  # best-effort label; fall back to the directory name
     return {"name": name, "protocol": protocol}
+
+
+def _new_tree_dir(parent: str | None, name: str | None) -> Path:
+    """parent/name for a tree the launcher is about to write (create or import):
+    parent must exist, name must be one plain folder name. An existing non-empty
+    folder is refused - import would otherwise clear it.
+    """
+    base = Path(parent or "").expanduser()
+    name = (name or "").strip()
+    if not base.is_dir():
+        raise HTTPException(status_code=400, detail=f"{base} is not a directory")
+    if not name or "/" in name or name in (".", ".."):
+        raise HTTPException(status_code=400, detail="give a folder name")
+    target = base / name
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise HTTPException(status_code=400, detail=f"{target} already exists")
+    return target
 
 
 def _adopt_tree(app: FastAPI, target: Path) -> dict:
