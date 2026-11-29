@@ -52,7 +52,11 @@ def run(s):
         )
         s.discard()
 
-    @s.case("M-03", "Two expressions with the same Context are rejected", "methods")
+    @s.case(
+        "M-03",
+        "Two expressions with the same Context save, and Check warns (Define-XML allows it)",
+        "methods",
+    )
     def _(ev):
         s.open("methods", "labaval")
         ctx = s.col_values("context")
@@ -65,8 +69,10 @@ def run(s):
         ev.append(
             f"status={s.status()!r} errors={pg.locator('#error-box').inner_text()[:200]!r}"
         )
-        expect("Saved" not in s.status(), "rejected")
-        s.discard()
+        expect("Saved" in s.status(), "saved")
+        rules = [f["rule"] for f in s.srv.get("/api/check")["findings"]]
+        ev.append(f"lint rules: {sorted(set(rules))}")
+        expect("duplicate-expression-context" in rules, "lint warns")
 
     @s.case(
         "M-04",

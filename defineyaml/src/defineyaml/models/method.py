@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from ..ct import ODM_METHOD_TYPES
 from .common import DefineBaseModel
 from .documents import DocumentRef
 
@@ -15,7 +16,8 @@ class Expression(DefineBaseModel):
 
 class MethodDef(DefineBaseModel):
     name: str
-    type: Literal["Computation", "Imputation", "Other"] = "Computation"
+    # ODM MethodType; Define-XML 2.1 §5.3.14 allows only Computation/Imputation (lint).
+    type: Literal[ODM_METHOD_TYPES] = "Computation"
     description: str | None = None
     expressions: list[Expression] = Field(default_factory=list)
     # -> def:DocumentRef* (with an optional def:PDFPageRef each) - a method citing the
@@ -32,7 +34,6 @@ class MethodDef(DefineBaseModel):
                 "expressions: requires description: - a receiving system that "
                 "cannot interpret the expression falls back to the description"
             )
-        contexts = [e.context for e in self.expressions]
-        if len(contexts) != len(set(contexts)):
-            raise ValueError("duplicate Context within one method's expressions:")
+        # A repeated context is not an error: neither the XSD nor the Define-XML 2.1 spec
+        # forbids it, and the CDISC SDTM example has one (MT.BMISN). Lint warns.
         return self

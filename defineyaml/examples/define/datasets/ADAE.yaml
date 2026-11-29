@@ -43,7 +43,5 @@ repeating: false
 keys:
 - STUDYID
 - USUBJID
-- AESTDTC
-- AEENDTC
 leaf:
   href: adae.xpt

@@ -12,9 +12,17 @@ from lxml import etree
 from defineyaml.ct import (
     ANALYSIS_PURPOSE_CT,
     ANALYSIS_REASON_CT,
+    DEFINE_DATA_TYPES,
+    DEFINE_METHOD_TYPES,
     ITEM_GROUP_CLASSES,
+    ODM_DATA_TYPES,
+    ODM_METHOD_TYPES,
+    ORIGIN_SOURCES,
+    ORIGIN_TYPES,
     STANDARD_NAMES,
     STANDARD_PUBLISHING_SETS,
+    STANDARD_STATUSES,
+    STANDARD_TYPES,
 )
 from defineyaml.models import Origin
 
@@ -187,3 +195,27 @@ def test_closed_define_enumerations_match_the_vendored_xsd():
     assert _xsd_enum_values(DEFINE_ENUMS_XSD_PATH, "ItemGroupClass") == set(
         ITEM_GROUP_CLASSES
     )
+
+
+ODM_FOUNDATION_XSD_PATH = (
+    FIXTURES / "schema" / "cdisc-odm-1.3.2" / "ODM1-3-2-foundation.xsd"
+)
+
+
+def test_model_enforced_enumerations_match_the_vendored_xsd():
+    # The models enforce these as Literal and the editor offers them, so each must be
+    # exactly the XSD's - a stale list rejects a valid define.xml on import.
+    for name, values in {
+        "StandardType": STANDARD_TYPES,
+        "StandardStatus": STANDARD_STATUSES,
+        "OriginType": ORIGIN_TYPES,
+        "OriginSource": ORIGIN_SOURCES,
+    }.items():
+        assert _xsd_enum_values(DEFINE_ENUMS_XSD_PATH, name) == set(values), name
+    assert _xsd_enum_values(ODM_FOUNDATION_XSD_PATH, "DataType") == set(ODM_DATA_TYPES)
+    assert _xsd_enum_values(ODM_FOUNDATION_XSD_PATH, "MethodType") == set(
+        ODM_METHOD_TYPES
+    )
+    # The Define-XML 2.1 subsets (§4.3.1, §5.3.14) sit inside the ODM sets.
+    assert set(DEFINE_DATA_TYPES) < set(ODM_DATA_TYPES)
+    assert set(DEFINE_METHOD_TYPES) < set(ODM_METHOD_TYPES)

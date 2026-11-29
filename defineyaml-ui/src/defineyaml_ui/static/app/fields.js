@@ -100,8 +100,16 @@ function whereConditionsEditor(viewKey, conditions) {
 // can't be documented at all, so they're flagged with a pointer to a named where clause.
 function whereEditor(item, opts = {}) {
   const box = el("div", { class: "where-editor" });
-  const modeOf = () => (Array.isArray(item.where) ? "inline" : item.where == null && opts.optional ? "all" : "named");
-  const kept = { named: modeOf() === "named" ? item.where : "", inline: modeOf() === "inline" ? item.where : [] };
+  // "any" = where: {any: [...]} - several def:WhereClauseRef on one ItemRef, a logical OR
+  // (Define-XML 2.1 §5.3.9.2.1). Value lists only (opts.allowAny); branches don't nest.
+  const isAny = (w) => w != null && typeof w === "object" && !Array.isArray(w) && Array.isArray(w.any);
+  const modeOf = () =>
+    Array.isArray(item.where) ? "inline" : isAny(item.where) ? "any" : item.where == null && opts.optional ? "all" : "named";
+  const kept = {
+    named: modeOf() === "named" ? item.where : "",
+    inline: modeOf() === "inline" ? item.where : [],
+    any: modeOf() === "any" ? item.where : null,
+  };
   const group = `where-mode-${Math.random().toString(36).slice(2)}`;
   const radio = (mode, label) =>
     el("label", { class: "radio" }, [
@@ -109,7 +117,11 @@ function whereEditor(item, opts = {}) {
         const cur = modeOf();
         if (cur !== "all") kept[cur] = item.where;
         if (mode === "all") delete item.where;
-        else item.where = kept[mode];
+        else if (mode === "any" && !kept.any) {
+          // Seed the first alternative with what was there.
+          const first = cur === "inline" ? kept.inline : cur === "named" ? kept.named || "" : "";
+          item.where = kept.any = { any: [first, ""] };
+        } else item.where = kept[mode];
         notifyDirty();
         render();
       } }),
@@ -136,6 +148,31 @@ function whereEditor(item, opts = {}) {
         update();
         body.appendChild(note);
       }
+    } else if (mode === "any") {
+      const branches = item.where.any;
+      body.appendChild(el("div", { class: "field-hint", style: "margin-bottom:6px;" },
+        "Applies when any one alternative matches - each becomes its own def:WhereClauseRef (logical OR)."));
+      branches.forEach((_, i) => {
+        // whereEditor reads and writes holder.where; route that to the branch slot.
+        const holder = { get where() { return branches[i]; }, set where(v) { branches[i] = v; } };
+        const remove = el("button", {
+          class: "row-remove", type: "button", disabled: branches.length < 2 || null,
+          onclick: () => { branches.splice(i, 1); notifyDirty(); render(); },
+        }, "✕ remove alternative");
+        body.appendChild(el("fieldset", {}, [
+          el("legend", {}, `Alternative ${i + 1}`),
+          whereEditor(holder, { viewKey: opts.viewKey, label: "Matches when" }),
+          remove,
+        ]));
+      });
+      body.appendChild(el("button", { class: "row-add", type: "button", onclick: () => { branches.push(""); notifyDirty(); render(); } }, "+ Add alternative"));
+      if (opts.commentKey) {
+        const inlineConds = () => branches.filter(Array.isArray).flat();
+        const comment = refField("Join comment", item[opts.commentKey], (v) => (item[opts.commentKey] = v), { hint: JOIN_COMMENT_HINT + " Applies to the inline alternatives.", validate: joinCommentCheck(inlineConds), onPicker: openCommentPicker });
+        comment.style.marginTop = "14px";
+        body.appendChild(comment);
+        revalidateOnEdit(body, comment);
+      }
     } else if (mode === "named") {
       body.appendChild(refField("Where clause", item.where, (v) => (item.where = v), { hint: "Name of a where clause under whereclauses/ (e.g. alt-week4), or oid:LITERAL. Its join comment, if needed, goes on that where clause. Double-click to search or create.", suggestions: (state.itemsByKind.whereclauses || []).map((w) => w.key), onPicker: openWhereClausePicker }));
       if (opts.commentKey && item[opts.commentKey]) {
@@ -147,6 +184,7 @@ function whereEditor(item, opts = {}) {
     opts.optional ? radio("all", "all records") : null,
     radio("named", "a named where clause matches"),
     radio("inline", "these conditions match"),
+    opts.allowAny ? radio("any", "any of several alternatives") : null,
   ];
   box.appendChild(el("div", { class: "field-row" }, [el("label", {}, opts.label || "Applies when"), el("div", { class: "radio-group" }, choices)]));
   box.appendChild(body);
@@ -184,21 +222,6 @@ function commitOnEdit(scope, commit) {
   for (const ev of ["input", "change", "click"]) scope.addEventListener(ev, commit);
 }
 
-// One `def:DocumentRef` ({ref, pages, title}) as plain fields - the single-ref
-// counterpart of documentRefListEditor.
-function documentRefFields(parent, key, opts = {}) {
-  const { obj, commit } = lazyObject(parent, key);
-  const box = el("div", {}, [
-    el("div", { class: "two-col" }, [
-      refField(opts.label || "Document", obj.ref, (v) => (obj.ref = v), { hint: opts.hint || "A document from documents.yaml, by name.", validate: opts.validate, suggestions: documentNames() }),
-      pagesField(obj, "pages"),
-    ]),
-    textField("Page-link title", obj.title, (v) => (obj.title = v), { hint: "Optional label for the page link (def:PDFPageRef/@Title)." }),
-  ]);
-  commitOnEdit(box, commit);
-  return box;
-}
-
 // An analysis result's `documentation:` (where the method is described) and
 // `programming_code:` (the program that produced it - code pasted here, or a reference
 // to a submitted program file; the model takes exactly one).
@@ -207,16 +230,16 @@ function armDocumentationFields(result) {
   const box = el("fieldset", {}, [
     el("legend", {}, "Documentation"),
     textareaField("Description", obj.description, (v) => (obj.description = v), { hint: "How the analysis is done, or where it's described (e.g. See SAP section 9.2)." }),
-    documentRefFields(obj, "document", { hint: "Optional: the document describing it (e.g. the SAP)." }),
+    documentRefsField(obj, "analysis_results.documentation.documents", { hint: "Optional: the documents describing it (e.g. the SAP)." }),
   ]);
   commitOnEdit(box, commit);
   return box;
 }
 function armProgrammingCodeFields(result) {
   const { obj, commit } = lazyObject(result, "programming_code");
-  const kept = { code: obj.code, document: obj.document };
+  const kept = { code: obj.code, document: obj.document, documents: obj.documents };
   const group = `pc-mode-${Math.random().toString(36).slice(2)}`;
-  const modeOf = () => (obj.document ? "document" : "code");
+  const modeOf = () => (obj.document || obj.documents ? "document" : "code");
   let mode = modeOf();
   const body = el("div", {});
   const render = () => {
@@ -224,17 +247,19 @@ function armProgrammingCodeFields(result) {
     if (mode === "code") {
       body.appendChild(textareaField("Code", obj.code, (v) => (obj.code = v), { code: true }));
     } else {
-      body.appendChild(documentRefFields(obj, "document", { label: "Program file", hint: "The submitted program, from documents.yaml, by name." }));
+      body.appendChild(documentRefsField(obj, "analysis_results.programming_code.documents", { hint: "The submitted program files, from documents.yaml, by name." }));
     }
   };
   const radio = (m, label) =>
     el("label", { class: "radio" }, [
       el("input", { type: "radio", name: group, value: m, ...(mode === m ? { checked: "" } : {}), onchange: () => {
-        if (mode === "code") kept.code = obj.code; else kept.document = obj.document;
-        delete obj.code; delete obj.document;
+        if (mode === "code") kept.code = obj.code;
+        else { kept.document = obj.document; kept.documents = obj.documents; }
+        delete obj.code; delete obj.document; delete obj.documents;
         mode = m;
         if (m === "code" && kept.code) obj.code = kept.code;
         if (m === "document" && kept.document) obj.document = kept.document;
+        if (m === "document" && kept.documents) obj.documents = kept.documents;
         notifyDirty();
         render();
       } }),

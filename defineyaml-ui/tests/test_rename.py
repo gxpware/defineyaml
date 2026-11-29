@@ -186,3 +186,32 @@ def test_rename_routes(root):
     assert "PARAMCD" in adlb["variables"]
     assert refs["valuelists"][0]["dataset"] == "ADLB"
     assert {"name": "AGEU", "nci_code": "C66781"} in refs["codelists"]
+
+
+def test_where_any_branches_and_role_codelist_are_references(root):
+    """where: {any: [...]} branches name where clauses, and role_codelist: names a
+    codelist - both are found by "Used by" and rewritten by a rename."""
+    from defineyaml_ui.usages import build_usage_graph
+
+    vl = (root / "valuelists" / "adlb__aval.yaml").read_text()
+    (root / "valuelists" / "adlb__aval.yaml").write_text(
+        vl.replace("  where: alt-week4 ", "  where: {any: [alt-week4, alt-week24]} ", 1)
+    )
+    adsl = (root / "datasets" / "adsl.yaml").read_text()
+    (root / "datasets" / "adsl.yaml").write_text(
+        adsl.replace("  codelist: NY\n", "  codelist: NY\n  role_codelist: NY\n", 1)
+    )
+    render_xml_bytes(root)
+    graph = build_usage_graph(root)
+    assert any(u.key == "adlb__aval" for u in graph[("whereclauses", "alt-week24")])
+    assert any(u.field == "role_codelist" for u in graph[("codelists", "ny")])
+
+    rename.rename_object(root, "whereclauses", "alt-week24", new_key="alt-wk24")
+    rename.rename_object(root, "codelists", "ny", new_name="NOYES", new_key="noyes")
+    assert (
+        "any: [alt-week4, alt-wk24]"
+        in (root / "valuelists" / "adlb__aval.yaml").read_text()
+    )
+    assert "role_codelist: NOYES" in (root / "datasets" / "adsl.yaml").read_text()
+    xml = render_xml_bytes(root).decode()
+    assert 'WhereClauseOID="WC.ALT.WK24"' in xml and 'RoleCodeListOID="CL.NOYES"' in xml

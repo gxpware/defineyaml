@@ -15,10 +15,11 @@ references aren't touched (they don't name anything; usages.py ignores them too)
 
 What counts as a reference to what (models/*.py, linker.py's resolve_* functions):
 
-  codelist      `codelist:`
+  codelist      `codelist:`, `role_codelist:`
   method        `method:`
   comment       `comment:`, `join_comment:`
-  where clause  `where:` (a string; a list is inline conditions)
+  where clause  `where:` (a string; a list is inline conditions), and each string
+                branch of `where: {any: [...]}`
   dataset       `dataset:` (value list, ARM analysis dataset); the first segment of
                 `same_as:`/`parameter:`/`variable:` (a RangeCheck) and of a dotted
                 `valuelist:`; study.yaml `dataset_order:`
@@ -212,13 +213,22 @@ def rename_object(
         def scalar(k: str, v: str, ctx: dict) -> str | None:
             return new_key if k in fields and _path_slug(v) == old else None
 
-        updated = _apply_everywhere(root, scalar, None)
+        def mapping(node: dict, ctx: dict) -> int:
+            # where: {any: [...]} - a where clause named as one branch of an OR.
+            where = node.get("where") if kind == "whereclauses" else None
+            if isinstance(where, dict) and isinstance(where.get("any"), list):
+                return _replace_in_list(
+                    where["any"], lambda s: _path_slug(s) == old, new_key
+                )
+            return 0
+
+        updated = _apply_everywhere(root, scalar, mapping)
     elif kind == "codelists" and new_name is not None:
         old = _slug(old_name)
 
         def scalar(k: str, v: str, ctx: dict) -> str | None:
             # linked_to: (a DefineYAML-only codelist -> codelist link) names one too.
-            hit = k in ("codelist", "linked_to") and _slug(v) == old
+            hit = k in ("codelist", "role_codelist", "linked_to") and _slug(v) == old
             return new_name if hit else None
 
         updated = _apply_everywhere(root, scalar, None)

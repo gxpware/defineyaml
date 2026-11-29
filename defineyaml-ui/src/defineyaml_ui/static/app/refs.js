@@ -7,7 +7,10 @@
 // ItemGroupClass) render as selects - any other value makes define.xml schema-invalid -
 // while ARM's AnalysisReason / AnalysisPurpose are unions with free text, so suggestions
 // only. Filled in place by boot() before anything renders.
-const ENUMS = { standard_names: [], standard_publishing_sets: [], item_group_classes: [], analysis_reasons: [], analysis_purposes: [] };
+const ENUMS = {
+  standard_names: [], standard_publishing_sets: [], item_group_classes: [], analysis_reasons: [], analysis_purposes: [],
+  standard_types: [], standard_statuses: [], origin_types: [], origin_sources: [], data_types: [], method_types: [],
+};
 const SUBCLASS_NAMES = ["TIME-TO-EVENT", "ADVERSE EVENT"]; // ItemGroupSubClass, closed (models/dataset.py)
 
 // A closed enumeration's options, plus the current value when it's off-list - so a

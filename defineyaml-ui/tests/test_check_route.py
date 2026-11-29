@@ -63,3 +63,8 @@ def test_schema_enums_come_from_core():
     enums = _route(create_app(None), "/api/schema/enums")()
     assert enums["standard_names"] == list(ct.STANDARD_NAMES)
     assert enums["item_group_classes"] == list(ct.ITEM_GROUP_CLASSES)
+    # The editor's selects for these were hard-coded JS lists that drifted from the XSD.
+    assert enums["origin_types"] == list(ct.ORIGIN_TYPES)
+    assert enums["standard_statuses"] == list(ct.STANDARD_STATUSES)
+    assert enums["data_types"] == list(ct.DEFINE_DATA_TYPES)
+    assert enums["method_types"] == list(ct.DEFINE_METHOD_TYPES)

@@ -19,8 +19,11 @@ test suite and the editor's Check panel, not in `build`. ARM is in scope.
 Deliberately **not** kept (anything else that differs is a bug):
 - `@OrderNumber` - recomputed from list position (§5).
 - `SASFieldName` that the source omitted - always written out.
-- `def:IsNonStandard`, `def:StandardOID`, `def:CommentOID`, `@href` on an *external*
-  codelist - not modelled.
+- `RangeCheck/@SoftHard` - always `Soft`; it has no meaning in Define-XML (spec
+  §5.3.10.1). Import reports a `Hard` one.
+
+`defineyaml/tests/test_spec_conformance.py` injects each Define-XML 2.1 feature the CDISC
+examples lack and checks it survives import → build.
 
 ## 2. YAML rules
 
@@ -95,10 +98,10 @@ codelist: race                    # normal: by name
 codelist: {oid: CL.RACE_LEGACY}   # literal OID
 ```
 
-Reference fields: `codelist:`, `method:`, `comment:`, `valuelist:`, `same_as:`,
-`standard:`, `origin.document:`, `where:` and a condition's `variable:`, ARM `dataset:` /
-`variables:` / `parameter:` / `join_comment:`, a document reference's `ref:`, and
-`linked_to:`. Not a reference: `origin.source:` (free text such as `DM.STUDYID`).
+Reference fields: `codelist:`, `role_codelist:`, `method:`, `comment:`, `valuelist:`,
+`same_as:`, `standard:`, `origin.document:`, `where:` (and its `any:` branches) and a
+condition's `variable:`, ARM `dataset:` / `variables:` / `parameter:` / `join_comment:`, a
+document reference's `ref:`, and `linked_to:`. Not a reference: `origin.source:` (free text such as `DM.STUDYID`).
 
 **Standards** may share a name (two CT versions). A unique name works as a reference; an
 ambiguous one only by `{oid: …}`. `standard:` on a dataset or codelist is optional -
@@ -128,7 +131,19 @@ Two things are stored because there's no list to take them from:
 - **Conditions over more than one dataset need a join comment** (build error): `comment:`
   on a named clause, or on the value-list entry for inline conditions. Inline conditions
   on an ARM dataset have no comment slot - use a named clause.
-- No `OR` (Define-XML has none); use several items with `same_as:`.
+- **OR**: `where: {any: [...]}` on a value-list entry - each branch is a named clause or
+  an inline condition list, and becomes its own `def:WhereClauseRef` (spec §5.3.9.2.1:
+  several are a logical OR). Inline branch *n* gets OID `WC.<DS>.<VAR>.<ENTRY>.<n>`; the
+  entry's `comment:` is the join comment of its inline branches.
+
+  ```yaml
+  where:
+    any:
+    - lb-lbtestcd-alb-blood   # named
+    - - {variable: LB.LBTESTCD, comparator: EQ, values: [ALB]}
+      - {variable: LB.LBSPEC, comparator: EQ, values: [URINE]}
+  ```
+- A dataset can also repeat one ItemDef with `same_as:` (a second ItemRef).
 - Repeated inline clauses are never merged automatically (that produces hash OIDs);
   move them to `whereclauses/` yourself.
 - ARM results using more than one dataset need `join_comment:`.
@@ -156,7 +171,8 @@ expressions:
       trtsdt <- min(ex$EXSTDTC[ex$EXDOSE > 0], na.rm = TRUE)
 ```
 
-- `expressions:` is always a list. Each `context` is required and unique.
+- `expressions:` is always a list. Each `context` is required; lint warns when two share
+  one (the spec allows it - the CDISC SDTM example does).
 - `description:` is required when there are expressions (readers fall back to it).
 - Code is escaped by lxml, never wrapped in CDATA.
 - Optional `study.yaml` `expression_contexts: ["SAS 9.4", "R 4.4"]` - lint warns on
@@ -167,7 +183,10 @@ expressions:
 
 ## 9. Codelists
 
-A codelist is one of three kinds:
+A codelist is one of three kinds. Every kind takes the CodeList-level fields:
+`description:` (CodeList/Description), `nci_code:`, `extended:` (def:IsNonStandard),
+`standard:`, `sas_format_name:`, `comment:`, `aliases:`. `label:` is an editor-only display
+name and is never emitted.
 
 | Kind | YAML | XML |
 |---|---|---|
@@ -185,9 +204,9 @@ type: text
 external: {dictionary: MedDRA, version: "26.1"}
 ```
 
-An external codelist lives in `codelists/` and is referenced like any other. It takes
-only `name`, `label`, `type`, `external`, `oid`. The dictionary is free text; the editor
-suggests CT C66788 values.
+An external codelist lives in `codelists/` and is referenced like any other. `external:`
+also takes `href:` (URL) and `ref:` (local instance). The dictionary is free text; the
+editor suggests CT C66788 values.
 
 ### Linked codelists
 
@@ -222,7 +241,10 @@ Fields that aren't obvious from the shapes above:
 | `ItemGroupDef/@SASDatasetName` | `sas_dataset_name` (defaults to `name`) |
 | `ItemGroupDef/@Domain` | `domain` |
 | `def:Class` / `def:SubClass` | `class` / `subclasses` (`name`: `TIME-TO-EVENT` or `ADVERSE EVENT`; `parent_class`) |
-| `Alias` (dataset, codelist, term) | `aliases: [{context, name}]`; the NCI code goes in `nci_code:` |
+| `Alias` (dataset, variable, codelist, term) | `aliases: [{context, name}]`; the NCI code goes in `nci_code:` |
+| `ItemRef/@RoleCodeListOID` | `role_codelist` (a codelist reference) |
+| `CodeList/Description`, `def:ValueListDef/Description` | `description` |
+| `def:Class` absent | `class:` omitted (a non-standard ADaM dataset) |
 | `CodeList/@SASFormatName` | `sas_format_name` |
 | `def:CommentOID` | `comment:` (standard, dataset, variable, codelist, comment, `metadata_version`) |
 | `ItemRef/@Role` | `role` |
@@ -230,6 +252,8 @@ Fields that aren't obvious from the shapes above:
 | `def:Origin/@Source` | `origin.data_source` (`Investigator` / `Sponsor` / `Subject` / `Vendor`) |
 | `def:Origin/Description` | `origin.source` for Predecessor, else `origin.description` |
 | several `def:Origin` | `origin:` as a list (a single one stays a mapping) |
+| several `def:DocumentRef` in `def:Origin` | `origin.documents: [{ref, pages, title}]` (one stays `document:`/`pages:`/`pages_title:`) |
+| several `def:DocumentRef` on ARM `ResultDisplay` / `Documentation` / `ProgrammingCode` | `documents:` (one stays `document:`) |
 | `def:IsNonStandard` / `def:HasNoData` | `is_non_standard` / `has_no_data` (written only when true) |
 | term `def:ExtendedValue` | term `extended` (separate from the codelist's `extended`) |
 | term `Description` | term `description` |
@@ -250,8 +274,9 @@ pages: {first: 112, last: 114}  # a range
 ```
 
 Numbers vs names decide `PhysicalRef` vs `NamedDestination`. The page label is `title:`
-on a document reference, or `pages_title:` on an origin or comment. Lint warns when a
-Collected origin from the Investigator or Subject cites no CRF page.
+on a document reference, or `pages_title:` on an origin. Several `def:PDFPageRef` in one
+reference: `page_refs: [{pages, title}]` instead of `pages:`/`title:` (not both). Lint warns
+when a Collected origin from the Investigator or Subject cites no CRF page.
 
 ## 12. Example
 

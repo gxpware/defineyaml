@@ -32,6 +32,7 @@ from defineyaml.io.yaml_io import LOAD_ERRORS
 # listed are walked into (if a dict/list) but never treated as a reference themselves.
 _FIELD_TARGET_KIND = {
     "codelist": "codelists",
+    "role_codelist": "codelists",  # ItemRef/@RoleCodeListOID
     "linked_to": "codelists",  # a linked codelist's source (DefineYAML extension)
     "method": "methods",
     "comment": "comments",
@@ -100,6 +101,14 @@ def _walk(data, dataset_name: str | None, edges: list[tuple[str, str, str]]):
                     v if "." in v else (f"{dataset_name}.{v}" if dataset_name else v)
                 )
                 edges.append(("valuelists", target, k))
+                continue
+            if k == "where" and isinstance(v, dict) and isinstance(v.get("any"), list):
+                # where: {any: [...]} - each string branch names a where clause.
+                for branch in v["any"]:
+                    if isinstance(branch, str):
+                        edges.append(("whereclauses", branch, k))
+                    else:
+                        _walk(branch, dataset_name, edges)
                 continue
             if k in _FIELD_TARGET_KIND and isinstance(v, str):
                 edges.append((_FIELD_TARGET_KIND[k], v, k))

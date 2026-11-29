@@ -44,18 +44,9 @@ def test_render_xml_bytes_matches_write_define_xml(tmp_path):
 
 
 def test_render_xml_bytes_is_well_formed(tmp_path):
-    import re
 
     dest_tree = tmp_path / "tree"
     import_define_xml(EXAMPLES["sdtm"], dest_tree)
-    # methods/bmisn.yaml: a source data-quality issue in the CDISC fixture itself, not a
-    # bug here - see test_roundtrip.py's _patch_known_source_data_issues for the full story.
-    bmisn = dest_tree / "methods" / "bmisn.yaml"
-    patched, count = re.subn(
-        r"(- context: ')", r"\1(variant 2) ", bmisn.read_text(), count=1
-    )
-    assert count == 1
-    bmisn.write_text(patched)
     data = render_xml_bytes(dest_tree)
     root = etree.fromstring(data)
     assert etree.QName(root).localname == "ODM"

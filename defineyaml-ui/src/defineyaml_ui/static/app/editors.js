@@ -155,7 +155,11 @@ const EDITORS = {
     ]));
     meta.appendChild(el("div", { class: "two-col" }, [
       selectField("Class", working.class, enumOptions(ENUMS.item_group_classes, working.class), (v) => (working.class = v), {
-        validate: (v) => requiredField("Class")(v) || enumCheck("dataset class", () => ENUMS.item_group_classes)(v),
+        hint: "def:Class. Leave blank only for a non-standard ADaM dataset (Define-XML 2.1 §5.3.11.2).",
+        validate: (v) =>
+          (!v && !(working.is_non_standard && working.purpose === "Analysis")
+            ? { warn: true, msg: "Required for an SDTM, SEND or ADaM dataset" }
+            : null) || enumCheck("dataset class", () => ENUMS.item_group_classes)(v),
       }),
       textField("Structure", working.structure, (v) => (working.structure = v), { validate: requiredField("Structure") }),
     ]));
@@ -278,9 +282,10 @@ const EDITORS = {
     const wrap = el("div", {});
     wrap.appendChild(el("div", { class: "two-col" }, [
       textField("Name", working.name, (v) => (working.name = v)),
-      textField("Label", working.label, (v) => (working.label = v)),
+      textField("Label", working.label, (v) => (working.label = v), { hint: "Editor-only - not written to define.xml (use Description)." }),
     ]));
     wrap.appendChild(selectField("Data Type", working.type, ["text", "integer", "float"], (v) => (working.type = v)));
+    wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "CodeList/Description (optional)." }));
 
     // Define-XML's three CodeList shapes. The model discriminates the first two purely on
     // whether the terms carry Decode (EnumeratedCodeList._check_decode_uniform); "external"
@@ -325,7 +330,8 @@ const EDITORS = {
       if (losingTerms && !(await lose("Switching to an external dictionary discards this codelist's terms."))) return renderEditor();
       if (losingDecodes && !(await lose("Switching to EnumeratedItem drops every term's Decode value."))) return renderEditor();
       if (next === "external") {
-        for (const k of ["terms", "extended", "standard", "sas_format_name", "comment", "nci_code", "aliases"]) delete working[k];
+        // CodeList-level attributes, Description and Alias apply to every kind - only the terms go.
+        delete working.terms;
         working.external = { dictionary: "", version: "" };
       } else {
         delete working.external;
@@ -345,6 +351,26 @@ const EDITORS = {
       })
     );
 
+    // CodeList-level fields shared by every kind (Define-XML 2.1 §5.3.13).
+    function codelistCommonFields() {
+      return el("div", {}, [
+        el("div", { class: "two-col" }, [
+          checkboxField("Non-standard codelist (def:IsNonStandard)", working.extended, (v) => (working.extended = v)),
+          textField("NCI Code", working.nci_code, (v) => (working.nci_code = v)),
+        ]),
+        el("div", { class: "two-col" }, [
+          refField("Standard (CT version)", working.standard, (v) => (working.standard = v), { hint: "The CT standard its terms come from, by name in Standards.", suggestions: standardNames("CT") }),
+          textField("SAS Format Name", working.sas_format_name, (v) => (working.sas_format_name = v), {
+            validate: (v) => (v && working.type === "text" && !v.startsWith("$") ? { warn: true, msg: "A text codelist's SAS format starts with $" } : null),
+          }),
+        ]),
+        el("div", { class: "two-col" }, [
+          refField("Comment", working.comment, (v) => (working.comment = v), { hint: "Double-click to search existing comments or create a new one.", onPicker: openCommentPicker }),
+          aliasesField(working, {}, { noNci: true, hint: "Sponsor aliases (e.g. Context Sponsor). The NCI C-code goes in NCI Code, not here." }),
+        ]),
+      ]);
+    }
+
     let dictNames = externalDictNamesCache || [];
     const shapeBox = el("div", {});
     function renderShape() {
@@ -360,20 +386,14 @@ const EDITORS = {
           }),
           textField("Version", working.external.version, (v) => (working.external.version = v)),
         ]));
+        shapeBox.appendChild(el("div", { class: "two-col" }, [
+          textField("Href", working.external.href, (v) => (working.external.href = v), { hint: "URL of an external instance of the dictionary (optional)." }),
+          textField("Ref", working.external.ref, (v) => (working.external.ref = v), { hint: "Reference to a local instance of the dictionary (optional)." }),
+        ]));
+        shapeBox.appendChild(codelistCommonFields());
       } else {
         if (!working.terms && !working.linked_to) working.terms = [];
-        shapeBox.appendChild(el("div", { class: "two-col" }, [
-          checkboxField("Non-standard codelist (def:IsNonStandard)", working.extended, (v) => (working.extended = v)),
-          textField("NCI Code", working.nci_code, (v) => (working.nci_code = v)),
-        ]));
-        shapeBox.appendChild(el("div", { class: "two-col" }, [
-          refField("Standard (CT version)", working.standard, (v) => (working.standard = v), { hint: "The CT standard its terms come from, by name in Standards.", suggestions: standardNames("CT") }),
-          textField("SAS Format Name", working.sas_format_name, (v) => (working.sas_format_name = v)),
-        ]));
-        shapeBox.appendChild(el("div", { class: "two-col" }, [
-          refField("Comment", working.comment, (v) => (working.comment = v), { hint: "Double-click to search existing comments or create a new one.", onPicker: openCommentPicker }),
-          aliasesField(working, {}, { noNci: true, hint: "Sponsor aliases (e.g. Context Sponsor). The NCI C-code goes in NCI Code, not here." }),
-        ]));
+        shapeBox.appendChild(codelistCommonFields());
         shapeBox.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Terms"));
         const linkHost = el("div", { class: "link-host" });
         shapeBox.appendChild(linkHost);
@@ -401,7 +421,9 @@ const EDITORS = {
     const wrap = el("div", {});
     wrap.appendChild(el("div", { class: "two-col" }, [
       textField("Name", working.name, (v) => (working.name = v)),
-      selectField("Type", working.type, ["Computation", "Imputation", "Other"], (v) => (working.type = v)),
+      selectField("Type", working.type, enumOptions(ENUMS.method_types, working.type), (v) => (working.type = v), {
+        hint: "Define-XML 2.1 allows Computation or Imputation (ODM's Transpose/Other are flagged by Check).",
+      }),
     ]));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "Required whenever expressions: are present." }));
     const expressions = optionalList(working, "expressions");
@@ -459,6 +481,7 @@ const EDITORS = {
         hint: "The variable whose values this list describes; its valuelist: field must point back here.",
       }),
     ]));
+    wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "def:ValueListDef/Description (optional)." }));
     if (!working.entries) working.entries = [];
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Entries"));
     wrap.appendChild(
@@ -471,7 +494,7 @@ const EDITORS = {
           addLabel: "+ Add entry",
           extra: (item) => {
             const box = el("div", {});
-            box.appendChild(whereEditor(item, { viewKey: "valuelists.entries.where", commentKey: "comment" }));
+            box.appendChild(whereEditor(item, { viewKey: "valuelists.entries.where", commentKey: "comment", allowAny: true }));
             box.appendChild(el("fieldset", {}, [el("legend", {}, "Item"), ...variableFieldSpecs().map((spec) => buildFieldFromSpec(spec, item.item))]));
             return box;
           },
@@ -487,8 +510,8 @@ const EDITORS = {
       textField("Name", working.name, (v) => (working.name = v)),
       textField("Title", working.title, (v) => (working.title = v)),
     ]));
-    wrap.appendChild(el("h4", { class: "sub-heading" }, "Output document"));
-    wrap.appendChild(documentRefFields(working, "document", { hint: "The submitted output (table, figure or listing), from documents.yaml, by name.", validate: requiredField("Document") }));
+    wrap.appendChild(el("h4", { class: "sub-heading" }, "Output documents"));
+    wrap.appendChild(documentRefsField(working, "analysis_results.documents", { hint: "The submitted output (table, figure or listing), from documents.yaml, by name - one or more." }));
     if (!working.results) working.results = [];
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Results"));
     wrap.appendChild(

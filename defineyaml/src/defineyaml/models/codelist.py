@@ -56,13 +56,17 @@ class Term(DefineBaseModel):
 class ExternalCodeList(DefineBaseModel):
     dictionary: str
     version: str
+    href: str | None = None  # -> @href: URL of an external instance of the dictionary
+    ref: str | None = None  # -> @ref: reference to a local instance of the dictionary
 
 
 class EnumeratedCodeList(DefineBaseModel):
     name: str
-    label: str
+    label: str | None = None  # editor-only display label, never emitted
     type: CodeListDataType = "text"
+    description: str | None = None  # -> CodeList/Description (§5.3.13, optional)
     nci_code: str | None = None
+    # -> def:IsNonStandard: a sponsor-defined codelist. (Not term-level `extended`.)
     extended: bool = False
     # DefineYAML extension, never emitted as such: the name of another enumerated
     # codelist whose *decodes* are this codelist's coded values (LBTEST linked_to
@@ -152,11 +156,26 @@ def derive_linked_terms(source: EnumeratedCodeList) -> list[Term]:
 
 
 class ExternalCodeListDef(DefineBaseModel):
+    """A CodeList whose content is an ExternalCodeList. Every CodeList-level attribute,
+    Description and Alias applies here too (§5.3.13) - only the terms are replaced."""
+
     name: str
-    label: str
+    label: str | None = None  # editor-only, never emitted
     type: CodeListDataType = "text"
+    description: str | None = None  # -> CodeList/Description
     external: ExternalCodeList
+    nci_code: str | None = None
+    extended: bool = False  # -> def:IsNonStandard
+    standard: Ref | None = None  # -> def:StandardOID
+    sas_format_name: str | None = None  # -> CodeList/@SASFormatName
+    comment: Ref | None = None  # -> def:CommentOID
+    aliases: list[Alias] = Field(default_factory=list)  # -> CodeList/Alias*
     oid: str | None = None
+
+    @model_validator(mode="after")
+    def _check_aliases(self) -> ExternalCodeListDef:
+        _check_no_nci_alias(self.aliases, where="aliases")
+        return self
 
 
 CodeList = EnumeratedCodeList | ExternalCodeListDef

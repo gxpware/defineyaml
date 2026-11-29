@@ -7,14 +7,8 @@
 // Shared field specs
 // ---------------------------------------------------------------------------
 
-const VARIABLE_TYPES = [
-  "text", "integer", "float", "date", "time", "datetime", "partialDate", "partialTime",
-  "partialDatetime", "durationDatetime", "intervalDatetime", "incompleteDatetime",
-  "incompleteDatePartialTime", "incompleteTimePartialDate", "boolean",
-];
-
-const ORIGIN_TYPES = ["Assigned", "Collected", "Derived", "Not Available", "Predecessor", "Protocol"];
-const ORIGIN_SOURCES = ["Investigator", "Sponsor", "Subject", "Vendor"];
+// Data types, origin types/sources, standard types/statuses and method types come from
+// ENUMS (/api/schema/enums -> core ct.py, tested against the XSD) - never hard-coded here.
 
 // `hints` (optional): { VARNAME: { codelist: [...], role: [...], sources: [...] } } from
 // the attached standards that describe this dataset - drives the datalist on Codelist and
@@ -35,7 +29,11 @@ function variableFieldSpecs(hints) {
       validate: (v) => requiredField("Label")(v) || maxLenField("Label", 40)(v),
       hint: "Variable labels are capped at 40 characters in xpt v5.",
     },
-    { key: "type", label: "Type", kind: "select", options: VARIABLE_TYPES, validate: requiredField("Type") },
+    {
+      key: "type", label: "Type", kind: "select", options: (item) => enumOptions(ENUMS.data_types, item.type),
+      validate: (v) => requiredField("Type")(v) || (v && ENUMS.data_types.length && !ENUMS.data_types.includes(v)
+        ? { warn: true, msg: `"${v}" is ODM-valid but not a Define-XML 2.1 data type` } : null),
+    },
     { key: "length", label: "Length", kind: "number" },
     {
       key: "codelist", label: "Codelist", kind: "ref",
@@ -47,6 +45,11 @@ function variableFieldSpecs(hints) {
     { key: "origin", label: "Origin", kind: "custom", render: (item, ctx) => originField(item, ctx) },
     { key: "mandatory", label: "Mandatory", kind: "checkbox" },
     { key: "role", label: "Role", kind: "text", suggest: hints ? (item) => listFor(item, "role") : undefined },
+    {
+      key: "role_codelist", label: "Role Codelist", kind: "ref", hidden: true,
+      hint: "ItemRef/@RoleCodeListOID - the codelist defining the Role values. Double-click to search codelists.",
+      picker: (text, setValue) => openCodelistPicker(text, setValue),
+    },
     {
       key: "method", label: "Method", kind: "ref",
       hint: "Reference by path under methods/ (e.g. adsl/trtsdt), or oid:LITERAL. Double-click to search existing methods or create a new one.",
@@ -66,6 +69,10 @@ function variableFieldSpecs(hints) {
     { key: "significant_digits", label: "Significant Digits", kind: "number" },
     { key: "sas_field_name", label: "SAS Field Name", kind: "text", hidden: true, hint: "Defaults to Name if left blank.", validate: (v) => variableNameWarnings(v) },
     { key: "same_as", label: "Same As (alias target)", kind: "ref", hidden: true, hint: "DATASET.VARIABLE this variable shares its definition with.", suggest: () => itemRefList(), validate: itemRefCheck },
+    {
+      key: "aliases", label: "Aliases", kind: "custom", hidden: true,
+      render: (item, ctx) => aliasesField(item, ctx, { hint: "ItemDef/Alias - e.g. Context SAS carrying the full SAS name when it is longer than 8 characters (Define-XML 2.1 §4.3.3.6)." }),
+    },
     { key: "is_non_standard", label: "Non-standard", kind: "yesonly", hidden: true, hint: "def:IsNonStandard - a sponsor-defined variable that isn't part of the standard." },
     { key: "has_no_data", label: "No data", kind: "yesonly", hidden: true, hint: "def:HasNoData - the variable is submitted, but has no values." },
     { key: "oid", label: "OID override", kind: "oid", hidden: true },
@@ -151,7 +158,7 @@ function originFields(o) {
       textBox.appendChild(textField("Description", o.description, (v) => (o.description = v), { hint: "Optional clarification, e.g. “EDC System” or “From central lab”." }));
     }
   };
-  box.appendChild(selectField("Origin Type", o.type, ORIGIN_TYPES, (v) => {
+  box.appendChild(selectField("Origin Type", o.type, enumOptions(ENUMS.origin_types, o.type), (v) => {
     const text = o.type === "Predecessor" ? o.source : o.description;
     delete o.source; delete o.description;
     o.type = v;
@@ -161,15 +168,55 @@ function originFields(o) {
   renderText();
   box.appendChild(textBox);
   const pageRule = () =>
-    o.type === "Collected" && ["Investigator", "Subject"].includes(o.data_source) && !o.document
+    o.type === "Collected" && ["Investigator", "Subject"].includes(o.data_source) && !o.document && !o.documents
       ? { warn: true, msg: "A Collected origin from the Investigator or Subject should cite its CRF page" }
       : null;
-  box.appendChild(selectField("Source", o.data_source, ORIGIN_SOURCES, (v) => (o.data_source = v), { hint: "Who provided the value (def:Origin/@Source)." }));
-  const doc = refField("Document", o.document, (v) => (o.document = v), { hint: "e.g. the annotated CRF, from documents.yaml.", suggestions: documentNames(), validate: pageRule });
-  revalidateOnEdit(box, doc);
-  box.appendChild(el("div", { class: "two-col" }, [doc, pagesField(o, "pages")]));
-  box.appendChild(textField("Page-link title", o.pages_title, (v) => (o.pages_title = v), { hint: "Optional label for the page link (def:PDFPageRef/@Title)." }));
+  box.appendChild(selectField("Source", o.data_source, ENUMS.origin_sources, (v) => (o.data_source = v), { hint: "Who provided the value (def:Origin/@Source). SDTM/ADaM: required except Predecessor; ADaM Derived/Assigned: Sponsor; SEND: not used." }));
+  // One document: the flat document:/pages:/pages_title: shorthand. Several (def:DocumentRef
+  // is unbounded): documents: [{ref, pages, title}] - never both.
+  const docBox = el("div", {});
+  const renderDocs = () => {
+    clear(docBox);
+    if (o.documents) {
+      docBox.appendChild(el("label", { class: "sub-heading" }, "Documents"));
+      docBox.appendChild(documentRefListEditor("origin.documents", o.documents));
+      return;
+    }
+    const doc = refField("Document", o.document, (v) => (o.document = v), { hint: "e.g. the annotated CRF, from documents.yaml.", suggestions: documentNames(), validate: pageRule });
+    revalidateOnEdit(box, doc); // the whole origin form: Type and Source drive the rule
+    docBox.appendChild(el("div", { class: "two-col" }, [doc, pagesField(o, "pages")]));
+    docBox.appendChild(textField("Page-link title", o.pages_title, (v) => (o.pages_title = v), { hint: "Optional label for the page link (def:PDFPageRef/@Title)." }));
+    docBox.appendChild(el("button", {
+      class: "link-btn", type: "button", style: "font-size:11px;", title: "def:Origin can cite several documents, or several page references in one",
+      onclick: () => {
+        const first = o.document != null ? { ref: o.document, ...(o.pages != null ? { pages: o.pages } : {}), ...(o.pages_title ? { title: o.pages_title } : {}) } : null;
+        delete o.document; delete o.pages; delete o.pages_title;
+        o.documents = first ? [first, { ref: null }] : [{ ref: null }, { ref: null }];
+        notifyDirty();
+        renderDocs();
+      },
+    }, "+ cite several documents / page references"));
+  };
+  renderDocs();
+  box.appendChild(docBox);
   return box;
+}
+
+// On closing the origin dialog: drop blank document rows, and go back to the
+// document:/pages:/pages_title: shorthand when one plain reference is left.
+function normalizeOriginDocuments(o) {
+  if (!o.documents) return;
+  const filled = o.documents.filter((d) => refToText(d.ref) || d.pages != null || d.page_refs);
+  if (filled.length > 1 || (filled[0] && filled[0].page_refs)) {
+    o.documents = filled;
+    return;
+  }
+  delete o.documents;
+  const d = filled[0];
+  if (!d) return;
+  o.document = d.ref;
+  if (d.pages != null) o.pages = d.pages;
+  if (d.title) o.pages_title = d.title;
 }
 
 // A one-line summary of what an origin says, for the chip.
@@ -181,6 +228,7 @@ function originSummary(o) {
   if (o.data_source) bits.push(o.data_source);
   const doc = refToText(o.document);
   if (doc) bits.push("↪ " + doc);
+  else if (o.documents) bits.push("↪ " + o.documents.map((d) => refToText(d.ref) || "?").join(", "));
   return bits.join(" · ");
 }
 
@@ -235,7 +283,11 @@ function openOriginOverlay(item, refresh) {
       body.addEventListener("change", commit);
       return body;
     },
-    refresh
+    () => {
+      list.forEach(normalizeOriginDocuments);
+      commit();
+      refresh();
+    }
   );
 }
 
@@ -246,7 +298,7 @@ const STANDARD_FIELDS = [
     validate: (v, item) => requiredField("Name")(v) || enumCheck("standard name", () => ENUMS.standard_names)(v) ||
       (item && item.type === "CT" && v && v !== "CDISC/NCI" ? { warn: true, msg: "A CT standard is normally named CDISC/NCI" } : null),
   },
-  { key: "type", label: "Type", kind: "select", options: ["IG", "CT"], required: true },
+  { key: "type", label: "Type", kind: "select", options: () => ENUMS.standard_types, required: true },
   { key: "version", label: "Version", kind: "text", validate: requiredField("Version") },
   {
     key: "publishing_set", label: "Publishing Set", kind: "select", options: (item) => enumOptions(ENUMS.standard_publishing_sets, item.publishing_set),
@@ -254,7 +306,7 @@ const STANDARD_FIELDS = [
     validate: (v, item) => enumCheck("publishing set", () => ENUMS.standard_publishing_sets)(v) ||
       (item && item.type === "CT" && !v ? { warn: true, msg: "A CT standard normally names its publishing set" } : null),
   },
-  { key: "status", label: "Status", kind: "select", options: ["Final", "Draft"] },
+  { key: "status", label: "Status", kind: "select", options: () => ENUMS.standard_statuses },
   { key: "comment", label: "Comment", kind: "ref", picker: (text, setValue) => openCommentPicker(text, setValue) },
   { key: "oid", label: "OID override", kind: "oid" },
   { key: "standards_file", label: "Local CSV", kind: "text", hint: "Path in the Standards folder, e.g. data_tabulation/SDTMIG_v3.4.csv. Drives 'new dataset / codelists from standard'." },

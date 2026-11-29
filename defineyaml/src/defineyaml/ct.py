@@ -58,3 +58,54 @@ ITEM_GROUP_CLASSES = (  # def:Class/@Name and ItemGroupDef/@def:Class - ItemGrou
     "SUBJECT LEVEL ANALYSIS DATASET",
     "TRIAL DESIGN",
 )
+
+# Closed enumerations the pydantic models *do* enforce (as Literal): each is small and
+# stable, so an off-list value is a typo, not a CT update. Tested against the XSD.
+STANDARD_TYPES = ("CT", "IG")  # def:Standard/@Type - StandardType
+STANDARD_STATUSES = ("Final", "Draft", "Provisional")  # @Status - StandardStatus
+ORIGIN_TYPES = (  # def:Origin/@Type - OriginType
+    "Assigned",
+    "Collected",
+    "Derived",
+    "Not Available",
+    "Other",
+    "Predecessor",
+    "Protocol",
+)
+ORIGIN_SOURCES = ("Investigator", "Sponsor", "Subject", "Vendor")  # OriginSource
+
+# ItemDef/@DataType. ODM 1.3.2's DataType enumeration (Define-XML doesn't restrict it) is
+# what the model accepts; DEFINE_DATA_TYPES is the subset the Define-XML 2.1 spec lists
+# (§4.3.1) - what the editor offers, and what lint expects.
+DEFINE_DATA_TYPES = (
+    "text",
+    "integer",
+    "float",
+    "date",
+    "time",
+    "datetime",
+    "partialDate",
+    "partialTime",
+    "partialDatetime",
+    "incompleteDatetime",
+    "durationDatetime",
+    "intervalDatetime",
+)
+ODM_DATA_TYPES = (
+    *DEFINE_DATA_TYPES,
+    "string",
+    "double",
+    "URI",
+    "boolean",
+    "hexBinary",
+    "base64Binary",
+    "hexFloat",
+    "base64Float",
+    "incompleteDate",
+    "incompleteTime",
+)
+
+# MethodDef/@Type. ODM MethodType is what the model accepts; Define-XML 2.1 §5.3.14
+# allows only the first two (lint warns on the rest).
+DEFINE_METHOD_TYPES = ("Computation", "Imputation")
+ODM_METHOD_TYPES = (*DEFINE_METHOD_TYPES, "Transpose", "Other")

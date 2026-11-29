@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from .common import DefineBaseModel, Ref
 
@@ -19,6 +19,14 @@ class RangeCheck(DefineBaseModel):
         if len(self.values) > 1 and self.comparator not in ("IN", "NOTIN"):
             raise ValueError("multiple values: require an IN or NOTIN comparator")
         return self
+
+
+class WhereAny(DefineBaseModel):
+    """`where: {any: [...]}` - several def:WhereClauseRef on one value-list ItemRef, which
+    Define-XML 2.1 reads as a logical OR (§4.5.1, §5.3.9.2.1). Each branch is a named
+    where clause reference or an inline list of conditions (AND)."""
+
+    any: list[Ref | list[RangeCheck]] = Field(min_length=1)
 
 
 class WhereClauseDef(DefineBaseModel):

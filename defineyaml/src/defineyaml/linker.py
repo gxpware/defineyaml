@@ -27,6 +27,7 @@ from .models import (
     StandardsFile,
     StudyFile,
     ValueListDef,
+    WhereAny,
     WhereClauseDef,
     derive_linked_terms,
     parse_codelist,
@@ -396,6 +397,19 @@ def build_symbol_table(tree: LoadedTree) -> SymbolTable:
                     None,
                     path,
                 )
+            elif isinstance(entry.where, WhereAny):
+                # Inline branch n of a where: {any: [...]} (xml_emit uses the same OID).
+                for n, branch in enumerate(entry.where.any, start=1):
+                    if isinstance(branch, list):
+                        table.register(
+                            "whereclause",
+                            f"{item_key}.{n}",
+                            oidmod.whereclause_inline_oid(
+                                vl.dataset, vl.variable, f"{entry.name}.{n}"
+                            ),
+                            None,
+                            path,
+                        )
 
     for relpath, (path, rd) in tree.analysis_results.items():
         table.register(

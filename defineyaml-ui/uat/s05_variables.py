@@ -180,3 +180,39 @@ def run(s):
         expect("PARMCD" in s.col_values("name"), "table shows new name")
         code, body = s.srv.status_of("/api/render/xml")
         expect(code == 200, f"builds ({code}: {body[:200]})")
+
+    @s.case(
+        "V-07",
+        "Origin: '+ cite several documents' saves origin.documents and builds two def:DocumentRef",
+        "variables",
+    )
+    def _(ev):
+        s.open("datasets", "dm")
+        row_of(s, "SUBJID").locator("td[data-col=origin] button.origin-chip").click()
+        pg.wait_for_timeout(400)
+        m = s.modal()
+        m.locator(
+            ".field-row:has(> label:text-is('Origin Type')) select"
+        ).select_option("Collected")
+        m.locator(".field-row:has(> label:text-is('Source')) select").select_option(
+            "Investigator"
+        )
+        m.locator("button:has-text('cite several documents')").click()
+        pg.wait_for_timeout(400)
+        rows = m.locator(".table-list tbody tr")
+        ev.append(f"document rows: {rows.count()}")
+        for i, pages in enumerate(["3", "7"]):
+            rows.nth(i).locator("td[data-col=ref] input").fill("acrf")
+            rows.nth(i).locator("td[data-col=pages] input").fill(pages)
+        pg.wait_for_timeout(300)
+        s.modal_click("Done")
+        s.save()
+        text = s.file("datasets/dm.yaml")
+        block = text[text.find('name: "SUBJID"') :][:400]
+        ev.append(block.replace("\n", "⏎")[:300])
+        expect("documents:" in block and "pages:" in block, "origin.documents on disk")
+        xml = s.srv.get("/api/render/xml", raw=True)
+        item = xml[xml.find('ItemDef OID="IT.DM.SUBJID"') :]
+        item = item[: item.find("</ItemDef>")]
+        ev.append(f"DocumentRef in IT.DM.SUBJID: {item.count('<def:DocumentRef')}")
+        expect(item.count("<def:DocumentRef") == 2, "two def:DocumentRef")

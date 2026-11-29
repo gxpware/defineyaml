@@ -392,6 +392,13 @@ def import_define_xml(
                     "values": [cv.text or "" for cv in rc_el.findall(_o("CheckValue"))],
                 }
             )
+            if rc_el.get("SoftHard") == "Hard":
+                # No meaning in Define-XML (§5.3.10.1) and not modelled; build writes Soft.
+                _report(
+                    "attribute",
+                    xpath + "/RangeCheck",
+                    "SoftHard='Hard' (rebuilt as Soft)",
+                )
             _check_unknown(
                 rc_el,
                 {"Comparator", "SoftHard", _d("ItemOID")},
@@ -413,16 +420,23 @@ def import_define_xml(
         oid_value = cl_el.get("OID")
         name = cl_el.get("Name")
         xpath = f"/.../CodeList[@OID={oid_value!r}]"
-        entry: dict = {"name": name, "label": name, "type": cl_el.get("DataType")}
+        entry: dict = {"name": name, "type": cl_el.get("DataType")}
+        cl_desc = ctx.text_of(cl_el, _o("Description"), xpath=xpath)
+        if cl_desc:
+            entry["description"] = cl_desc
         ext_el = cl_el.find(_o("ExternalCodeList"))
         if ext_el is not None:
-            entry["external"] = {
+            external: dict = {
                 "dictionary": ext_el.get("Dictionary"),
                 "version": ext_el.get("Version"),
             }
+            for attr in ("href", "ref"):
+                if ext_el.get(attr):
+                    external[attr] = ext_el.get(attr)
+            entry["external"] = external
             _check_unknown(
                 ext_el,
-                {"Dictionary", "Version", "href"},
+                {"Dictionary", "Version", "href", "ref"},
                 set(),
                 xpath + "/ExternalCodeList",
             )
@@ -448,17 +462,9 @@ def import_define_xml(
                         tts = decode_el.findall(_o("TranslatedText"))
                         decode_text = tts[0].text if tts else None
                     term["decode"] = decode_text or ""
-                sponsor_aliases = []
-                for alias_el in item_el.findall(_o("Alias")):
-                    if alias_el.get("Context") == "nci:ExtCodeID":
-                        term["nci_code"] = alias_el.get("Name")
-                    else:
-                        sponsor_aliases.append(
-                            {
-                                "context": alias_el.get("Context"),
-                                "name": alias_el.get("Name"),
-                            }
-                        )
+                nci_code, sponsor_aliases = _import_aliases(item_el)
+                if nci_code:
+                    term["nci_code"] = nci_code
                 if sponsor_aliases:
                     term["aliases"] = sponsor_aliases
                 term_desc = ctx.text_of(item_el, _o("Description"), xpath=xpath)
@@ -488,42 +494,29 @@ def import_define_xml(
                 )
                 _check_unknown(item_el, known_attrs, known_children, item_xpath)
             entry["terms"] = terms
-            if cl_el.get(_d("IsNonStandard")) == "Yes":
-                entry["extended"] = True
-            if cl_el.get("SASFormatName"):
-                entry["sas_format_name"] = cl_el.get("SASFormatName")
-            cl_std_oid_value = cl_el.get(_d("StandardOID"))
-            if cl_std_oid_value:
-                entry["standard"] = index.ref_or_oid(cl_std_oid_value)
-            cl_comment_oid_value = cl_el.get(_d("CommentOID"))
-            if cl_comment_oid_value:
-                entry["comment"] = index.ref_or_oid(cl_comment_oid_value)
-            cl_sponsor_aliases = []
-            for cl_alias_el in cl_el.findall(_o("Alias")):
-                if cl_alias_el.get("Context") == "nci:ExtCodeID":
-                    entry["nci_code"] = cl_alias_el.get("Name")
-                else:
-                    cl_sponsor_aliases.append(
-                        {
-                            "context": cl_alias_el.get("Context"),
-                            "name": cl_alias_el.get("Name"),
-                        }
-                    )
-            if cl_sponsor_aliases:
-                entry["aliases"] = cl_sponsor_aliases
-        if ext_el is not None and cl_el.get(_d("StandardOID")):
-            _report(
-                "attribute",
-                xpath,
-                "def:StandardOID (not modelled on an external codelist)",
-            )
+        # CodeList-level attributes and Alias apply to every kind, external included.
+        if cl_el.get(_d("IsNonStandard")) == "Yes":
+            entry["extended"] = True
+        if cl_el.get("SASFormatName"):
+            entry["sas_format_name"] = cl_el.get("SASFormatName")
+        cl_std_oid_value = cl_el.get(_d("StandardOID"))
+        if cl_std_oid_value:
+            entry["standard"] = index.ref_or_oid(cl_std_oid_value)
+        cl_comment_oid_value = cl_el.get(_d("CommentOID"))
+        if cl_comment_oid_value:
+            entry["comment"] = index.ref_or_oid(cl_comment_oid_value)
+        cl_nci_code, cl_sponsor_aliases = _import_aliases(cl_el)
+        if cl_nci_code:
+            entry["nci_code"] = cl_nci_code
+        if cl_sponsor_aliases:
+            entry["aliases"] = cl_sponsor_aliases
         derived = f"CL.{_slugify(name)}"
         if oid_value != derived:
             entry["oid"] = oid_value
         index.add(oid_value, "codelist", name.lower())
         codelists_data[name.lower()] = entry
         known_children = (
-            {_o("ExternalCodeList")}
+            {_o("ExternalCodeList"), _o("Alias")}
             if ext_el is not None
             else {_o("CodeListItem"), _o("EnumeratedItem"), _o("Alias")}
         )
@@ -615,10 +608,9 @@ def import_define_xml(
         if ig_el.get(_d("HasNoData")) == "Yes":
             entry["has_no_data"] = True
         cls_el = ig_el.find(_d("Class"))
-        entry["class"] = cls_el.get("Name") if cls_el is not None else ""
-        if cls_el is None:
-            _report("element", xpath, "def:Class (required; using an empty class:)")
-        else:
+        if cls_el is not None:  # absent for a non-standard ADaM dataset (§5.3.11.2)
+            entry["class"] = cls_el.get("Name")
+            _check_unknown(cls_el, {"Name"}, {_d("SubClass")}, xpath + "/Class")
             subclasses = []
             for sub_el in cls_el.findall(_d("SubClass")):
                 sub_entry: dict = {"name": sub_el.get("Name")}
@@ -667,6 +659,7 @@ def import_define_xml(
                     "KeySequence",
                     "MethodOID",
                     "Role",
+                    "RoleCodeListOID",
                     _d("IsNonStandard"),
                     _d("HasNoData"),
                 },
@@ -817,6 +810,7 @@ def import_define_xml(
                     "Mandatory",
                     "MethodOID",
                     "Role",
+                    "RoleCodeListOID",
                     _d("IsNonStandard"),
                     _d("HasNoData"),
                 },
@@ -840,11 +834,13 @@ def import_define_xml(
                 xpath=f"/.../ItemDef[@OID={item_oid_value!r}]",
             )
             entry_name = f"ENTRY{i}"
-            wc_ref_el = ir_el.find(_d("WhereClauseRef"))
+            wc_refs = [
+                index.ref_or_oid(w.get("WhereClauseOID"))
+                for w in ir_el.findall(_d("WhereClauseRef"))
+            ]
+            # Several def:WhereClauseRef = logical OR (§5.3.9.2.1) -> where: {any: [...]}.
             where_ref = (
-                index.ref_or_oid(wc_ref_el.get("WhereClauseOID"))
-                if wc_ref_el is not None
-                else []
+                wc_refs[0] if len(wc_refs) == 1 else {"any": wc_refs} if wc_refs else []
             )
             var_entry_oid = var_entry.pop("__oid__", None)
             item_data = {k: v for k, v in var_entry.items()}
@@ -855,8 +851,11 @@ def import_define_xml(
         vl_entry: dict = {
             "dataset": dataset_name or "UNKNOWN",
             "variable": variable_name,
-            "entries": entries,
         }
+        vl_desc = ctx.text_of(vl_el, _o("Description"), xpath=xpath)
+        if vl_desc:
+            vl_entry["description"] = vl_desc
+        vl_entry["entries"] = entries
         derived = f"VL.{_slugify(vl_entry['dataset'])}.{_slugify(variable_name)}"
         if oid_value != derived:
             vl_entry["oid"] = oid_value
@@ -875,9 +874,7 @@ def import_define_xml(
                 "name": rd_el.get("Name"),
                 "title": ctx.text_of(rd_el, _o("Description"), xpath=xpath) or "",
             }
-            doc_ref_el = rd_el.find(_d("DocumentRef"))
-            if doc_ref_el is not None:
-                rd_entry["document"] = _import_document_ref(doc_ref_el, index)
+            rd_entry.update(_document_ref_fields(rd_el, index))
             derived = f"RD.{_path_to_slug(key)}"
             if oid_value != derived:
                 rd_entry["oid"] = oid_value
@@ -963,34 +960,68 @@ _slugify = oidmod.slugify
 _path_to_slug = oidmod.path_to_slug
 
 
+def _import_page_ref(page_el: etree._Element) -> dict:
+    result: dict = {}
+    if page_el.get("FirstPage") and page_el.get("LastPage"):
+        result["pages"] = {
+            "first": int(page_el.get("FirstPage")),
+            "last": int(page_el.get("LastPage")),
+        }
+    elif page_el.get("PageRefs"):
+        refs = page_el.get("PageRefs").split()
+        # A PhysicalRef's PageRefs are real page numbers (list[int]); a
+        # NamedDestination's are PDF bookmark names, e.g. "section2.1" (list[str]) -
+        # Pages' own docstring is what xml_emit later infers Type back out from.
+        result["pages"] = (
+            [int(r) for r in refs] if all(r.isdigit() for r in refs) else refs
+        )
+    if page_el.get("Title"):
+        result["title"] = page_el.get("Title")
+    _check_unknown(
+        page_el,
+        {"PageRefs", "FirstPage", "LastPage", "Type", "Title"},
+        set(),
+        "/.../PDFPageRef",
+    )
+    return result
+
+
 def _import_document_ref(doc_ref_el: etree._Element, index: ReverseIndex) -> dict:
+    """One def:DocumentRef: `pages:`/`title:` for one def:PDFPageRef, `page_refs:` for
+    several (maxOccurs="unbounded")."""
     leaf_id = doc_ref_el.get("leafID")
     result: dict = {"ref": index.ref_or_oid(leaf_id)}
-    page_el = doc_ref_el.find(_d("PDFPageRef"))
-    if page_el is not None:
-        if page_el.get("FirstPage") and page_el.get("LastPage"):
-            result["pages"] = {
-                "first": int(page_el.get("FirstPage")),
-                "last": int(page_el.get("LastPage")),
-            }
-        elif page_el.get("PageRefs"):
-            refs = page_el.get("PageRefs").split()
-            # A PhysicalRef's PageRefs are real page numbers (list[int]); a
-            # NamedDestination's are PDF bookmark names, e.g. "section2.1" (list[str]) -
-            # Pages' own docstring is what xml_emit later infers Type back out from.
-            result["pages"] = (
-                [int(r) for r in refs] if all(r.isdigit() for r in refs) else refs
-            )
-        if page_el.get("Title"):
-            result["title"] = page_el.get("Title")
-        _check_unknown(
-            page_el,
-            {"PageRefs", "FirstPage", "LastPage", "Type", "Title"},
-            set(),
-            "/.../PDFPageRef",
-        )
+    page_refs = [_import_page_ref(p) for p in doc_ref_el.findall(_d("PDFPageRef"))]
+    if len(page_refs) == 1:
+        result.update(page_refs[0])
+    elif page_refs:
+        result["page_refs"] = page_refs
     _check_unknown(doc_ref_el, {"leafID"}, {_d("PDFPageRef")}, "/.../DocumentRef")
     return result
+
+
+def _document_ref_fields(parent_el: etree._Element, index: ReverseIndex) -> dict:
+    """`document:` for one def:DocumentRef child, `documents:` for several."""
+    refs = [
+        _import_document_ref(d, index) for d in parent_el.findall(_d("DocumentRef"))
+    ]
+    if len(refs) == 1:
+        return {"document": refs[0]}
+    return {"documents": refs} if refs else {}
+
+
+def _import_aliases(el: etree._Element) -> tuple[str | None, list[dict]]:
+    """Alias children: the Context="nci:ExtCodeID" one as nci_code, the rest as aliases."""
+    nci_code = None
+    aliases = []
+    for alias_el in el.findall(_o("Alias")):
+        if alias_el.get("Context") == "nci:ExtCodeID" and nci_code is None:
+            nci_code = alias_el.get("Name")
+        else:
+            aliases.append(
+                {"context": alias_el.get("Context"), "name": alias_el.get("Name")}
+            )
+    return nci_code, aliases
 
 
 def _import_variable(
@@ -1017,8 +1048,7 @@ def _import_variable(
     if item_el.get(_d("DisplayFormat")):
         entry["display_format"] = item_el.get(_d("DisplayFormat"))
     entry["mandatory"] = ir_el.get("Mandatory") == "Yes"
-    if ir_el.get("Role"):
-        entry["role"] = ir_el.get("Role")
+    _import_item_ref_role(entry, ir_el, index)
     if ir_el.get(_d("IsNonStandard")) == "Yes":
         entry["is_non_standard"] = True
     if ir_el.get(_d("HasNoData")) == "Yes":
@@ -1037,6 +1067,12 @@ def _import_variable(
     if vl_ref_el is not None:
         entry["valuelist"] = index.ref_or_oid(vl_ref_el.get("ValueListOID"))
         _check_unknown(vl_ref_el, {"ValueListOID"}, set(), xpath + "/ValueListRef")
+    item_aliases = [
+        {"context": a.get("Context"), "name": a.get("Name")}
+        for a in item_el.findall(_o("Alias"))
+    ]
+    if item_aliases:
+        entry["aliases"] = item_aliases
     origin_els = item_el.findall(_d("Origin"))
     origins = [
         _import_origin(o, index, ctx, xpath=f"{xpath}/Origin[{n}]")
@@ -1058,7 +1094,13 @@ def _import_variable(
             _d("DisplayFormat"),
             _d("CommentOID"),
         },
-        {_o("Description"), _o("CodeListRef"), _d("Origin"), _d("ValueListRef")},
+        {
+            _o("Description"),
+            _o("CodeListRef"),
+            _o("Alias"),
+            _d("Origin"),
+            _d("ValueListRef"),
+        },
         xpath,
     )
     entry["__oid__"] = item_el.get("OID")
@@ -1081,8 +1123,7 @@ def _import_alias_variable(
         "mandatory": ir_el.get("Mandatory") == "Yes",
         "same_as": index.ref_or_oid(item_oid_value),
     }
-    if ir_el.get("Role"):
-        entry["role"] = ir_el.get("Role")
+    _import_item_ref_role(entry, ir_el, index)
     if ir_el.get(_d("IsNonStandard")) == "Yes":
         entry["is_non_standard"] = True
     if ir_el.get(_d("HasNoData")) == "Yes":
@@ -1091,6 +1132,15 @@ def _import_alias_variable(
     if method_oid_value:
         entry["method"] = index.ref_or_oid(method_oid_value)
     return entry
+
+
+def _import_item_ref_role(
+    entry: dict, ir_el: etree._Element, index: ReverseIndex
+) -> None:
+    if ir_el.get("Role"):
+        entry["role"] = ir_el.get("Role")
+    if ir_el.get("RoleCodeListOID"):
+        entry["role_codelist"] = index.ref_or_oid(ir_el.get("RoleCodeListOID"))
 
 
 def _import_origin(
@@ -1106,14 +1156,18 @@ def _import_origin(
             entry["description"] = desc_text
     if origin_el.get("Source"):
         entry["data_source"] = origin_el.get("Source")
-    doc_ref_el = origin_el.find(_d("DocumentRef"))
-    if doc_ref_el is not None:
-        doc_ref = _import_document_ref(doc_ref_el, index)
-        entry["document"] = doc_ref["ref"]
-        if "pages" in doc_ref:
-            entry["pages"] = doc_ref["pages"]
-        if "title" in doc_ref:
-            entry["pages_title"] = doc_ref["title"]
+    doc_refs = [
+        _import_document_ref(d, index) for d in origin_el.findall(_d("DocumentRef"))
+    ]
+    if len(doc_refs) == 1 and "page_refs" not in doc_refs[0]:
+        # The one-reference shorthand: document:/pages:/pages_title:.
+        entry["document"] = doc_refs[0]["ref"]
+        if "pages" in doc_refs[0]:
+            entry["pages"] = doc_refs[0]["pages"]
+        if "title" in doc_refs[0]:
+            entry["pages_title"] = doc_refs[0]["title"]
+    elif doc_refs:
+        entry["documents"] = doc_refs
     _check_unknown(
         origin_el, {"Type", "Source"}, {_o("Description"), _d("DocumentRef")}, xpath
     )
@@ -1181,9 +1235,7 @@ def _import_analysis_result(
             )
             or ""
         }
-        dr_el = doc_el.find(_d("DocumentRef"))
-        if dr_el is not None:
-            doc_entry["document"] = _import_document_ref(dr_el, index)
+        doc_entry.update(_document_ref_fields(doc_el, index))
         entry["documentation"] = doc_entry
         _check_unknown(
             doc_el,
@@ -1199,9 +1251,7 @@ def _import_analysis_result(
         code_el = pc_el.find(_a("Code"))
         if code_el is not None:
             pc_entry["code"] = code_el.text or ""
-        dr_el = pc_el.find(_d("DocumentRef"))
-        if dr_el is not None:
-            pc_entry["document"] = _import_document_ref(dr_el, index)
+        pc_entry.update(_document_ref_fields(pc_el, index))
         entry["programming_code"] = pc_entry
         _check_unknown(
             pc_el,

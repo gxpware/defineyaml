@@ -245,3 +245,39 @@ def run(s):
         pg.click("button:text-is('Table view')")
         pg.wait_for_timeout(400)
         expect(pg.locator(".table-list").count() >= 1, "table back")
+
+    @s.case(
+        "C-10",
+        "External codelist: Description, Href and the codelist fields (NCI code, Comment) save and build",
+        "codelists",
+    )
+    def _(ev):
+        s.open("codelists", "meddra")
+        s.field("Description").fill("Medical dictionary")
+        s.field("Href").fill("https://www.meddra.org")
+        s.field("NCI Code").fill("C43820")
+        pg.wait_for_timeout(300)
+        s.save()
+        text = s.file("codelists/meddra.yaml")
+        ev.append(text.replace("\n", "⏎")[:300])
+        expect(
+            "description: Medical dictionary" in text
+            and "href:" in text
+            and "nci_code:" in text,
+            "on disk",
+        )
+        xml = s.srv.get("/api/render/xml", raw=True)
+        cl = xml[xml.find('CodeList OID="CL.MEDDRA"') :]
+        cl = cl[: cl.find("</CodeList>")]
+        ev.append(cl.replace("\n", " ")[:300])
+        expect(
+            "<Description>" in cl
+            and 'href="https://www.meddra.org"' in cl
+            and "C43820" in cl,
+            "in define.xml",
+        )
+        code, body = s.srv.status_of("/api/check")
+        expect(
+            code == 200 and '"xsd":[]' in body.replace(" ", ""),
+            f"XSD-valid: {body[-300:]}",
+        )

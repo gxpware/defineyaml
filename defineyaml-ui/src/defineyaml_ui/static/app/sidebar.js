@@ -351,12 +351,12 @@ const NEW_ITEM_SKELETONS = {
   standards: { standards: [] },
   documents: { documents: [] },
   datasets: { name: "", label: "", class: "", structure: "", variables: [] },
-  codelists: { name: "", label: "", type: "text", terms: [] },
+  codelists: { name: "", type: "text", terms: [] },
   methods: { name: "", type: "Computation" },
   comments: { description: "" },
   whereclauses: { conditions: [] },
   valuelists: { dataset: "", variable: "", entries: [] },
-  analysis_results: { name: "", title: "", document: { ref: "" }, results: [] },
+  analysis_results: { name: "", title: "", results: [] },
 };
 
 async function newItem(kind) {

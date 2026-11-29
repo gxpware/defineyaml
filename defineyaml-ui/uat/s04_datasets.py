@@ -143,7 +143,7 @@ def run(s):
         m.locator(
             ".columns-row:has-text('SAS Field Name') input[type=checkbox]"
         ).check()
-        role = m.locator(".columns-row:has-text('Role')")
+        role = m.locator(".columns-row").filter(has=pg.locator("text='Role'"))
         for _ in range(4):
             role.locator("button[title='Move up']").click()
             pg.wait_for_timeout(100)

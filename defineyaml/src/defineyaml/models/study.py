@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from ..ct import STANDARD_STATUSES, STANDARD_TYPES
 from .common import DefineBaseModel, Ref
 from .documents import Document
 
@@ -60,10 +61,10 @@ class StudyFile(DefineBaseModel):
 
 class StandardDef(DefineBaseModel):
     name: str
-    type: Literal["IG", "CT"]
+    type: Literal[STANDARD_TYPES]
     version: str
     publishing_set: str | None = None
-    status: Literal["Final", "Draft"] = "Final"
+    status: Literal[STANDARD_STATUSES] = "Final"
     comment: Ref | None = None  # -> def:CommentOID
     oid: str | None = None
     # A local editor pointer only - the path (relative to the configured Standards

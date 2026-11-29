@@ -33,6 +33,7 @@ from .models import (
     RangeCheck,
     RefByOid,
     Variable,
+    WhereAny,
 )
 
 ODM_NS = "http://www.cdisc.org/ns/odm/v1.3"
@@ -78,21 +79,22 @@ def _document_ref(
     leaf_oid = resolve_ref(table, "document", doc_ref.ref, context=context)
     el = etree.SubElement(parent, _d("DocumentRef"))
     el.set("leafID", leaf_oid)
-    if doc_ref.pages is not None:
+    for page_ref in doc_ref.all_page_refs():
+        pages = page_ref.pages
         page_el = etree.SubElement(el, _d("PDFPageRef"))
-        if isinstance(doc_ref.pages, PageRange):
+        if isinstance(pages, PageRange):
             page_el.set("Type", "PhysicalRef")
-            page_el.set("FirstPage", str(doc_ref.pages.first))
-            page_el.set("LastPage", str(doc_ref.pages.last))
+            page_el.set("FirstPage", str(pages.first))
+            page_el.set("LastPage", str(pages.last))
         else:
             # A list of actual page numbers is a PhysicalRef; a list of PDF bookmark
             # names (Pages' list[str] alternative) is a NamedDestination - inferred from
             # which one the pages: value parsed as, per Pages' own docstring.
-            is_physical = all(isinstance(p, int) for p in doc_ref.pages)
+            is_physical = all(isinstance(p, int) for p in pages)
             page_el.set("Type", "PhysicalRef" if is_physical else "NamedDestination")
-            page_el.set("PageRefs", " ".join(str(p) for p in doc_ref.pages))
-        if doc_ref.title is not None:
-            page_el.set("Title", doc_ref.title)
+            page_el.set("PageRefs", " ".join(str(p) for p in pages))
+        if page_ref.title is not None:
+            page_el.set("Title", page_ref.title)
 
 
 def _leaf(parent: etree._Element, leaf_id: str, href: str, title: str | None) -> None:
@@ -154,10 +156,7 @@ def _origin(
     desc_text = origin.source if origin.type == "Predecessor" else origin.description
     if desc_text:
         _text_el(el, "Description", desc_text)
-    if origin.document is not None:
-        doc_ref = DocumentRef(
-            ref=origin.document, pages=origin.pages, title=origin.pages_title
-        )
+    for doc_ref in origin.document_refs():
         _document_ref(el, doc_ref, table, context=context)
 
 
@@ -191,6 +190,7 @@ def _item_def(
         cl_ref.set(
             "CodeListOID", resolve_ref(table, "codelist", var.codelist, context=context)
         )
+    _aliases(el, var.aliases)  # Alias* sits after CodeListRef, before def:Origin
     for origin in var.origins():
         _origin(el, origin, table, context=context)
     if var.valuelist is not None:
@@ -211,8 +211,9 @@ def _item_ref(
     mandatory: bool,
     key_sequence: int | None = None,
     method_oid_value: str | None = None,
-    where_clause_oid: str | None = None,
+    where_clause_oids: list[str] | None = None,
     role: str | None = None,
+    role_codelist_oid: str | None = None,
     is_non_standard: bool = False,
     has_no_data: bool = False,
 ) -> None:
@@ -226,13 +227,35 @@ def _item_ref(
         el.set("MethodOID", method_oid_value)
     if role is not None:
         el.set("Role", role)
+    if role_codelist_oid is not None:
+        el.set("RoleCodeListOID", role_codelist_oid)
     if is_non_standard:
         el.set(_d("IsNonStandard"), "Yes")
     if has_no_data:
         el.set(_d("HasNoData"), "Yes")
-    if where_clause_oid is not None:
+    # Several def:WhereClauseRef = logical OR (§5.3.9.2.1).
+    for where_clause_oid in where_clause_oids or []:
         wc_ref = etree.SubElement(el, _d("WhereClauseRef"))
         wc_ref.set("WhereClauseOID", where_clause_oid)
+
+
+def _aliases(parent: etree._Element, aliases, nci_code: str | None = None) -> None:
+    if nci_code:
+        alias = etree.SubElement(parent, _o("Alias"))
+        alias.set("Context", "nci:ExtCodeID")
+        alias.set("Name", nci_code)
+    for a in aliases:
+        alias = etree.SubElement(parent, _o("Alias"))
+        alias.set("Context", a.context)
+        alias.set("Name", a.name)
+
+
+def _role_codelist_oid(
+    table: SymbolTable, var: Variable, *, context: str
+) -> str | None:
+    if var.role_codelist is None:
+        return None
+    return resolve_ref(table, "codelist", var.role_codelist, context=context)
 
 
 def _codelist(parent: etree._Element, name: str, cl, table: SymbolTable) -> None:
@@ -243,21 +266,23 @@ def _codelist(parent: etree._Element, name: str, cl, table: SymbolTable) -> None
     el.set("OID", oid_value)
     el.set("Name", cl.name)
     el.set("DataType", cl.type)
+    if cl.sas_format_name is not None:
+        el.set("SASFormatName", cl.sas_format_name)
+    if cl.standard is not None:
+        el.set(
+            _d("StandardOID"),
+            resolve_ref(table, "standard", cl.standard, context=name),
+        )
+    if cl.comment is not None:
+        el.set(
+            _d("CommentOID"),
+            resolve_ref(table, "comment", cl.comment, context=name),
+        )
+    if cl.extended:
+        el.set(_d("IsNonStandard"), "Yes")
+    if cl.description:  # first child, before the items (§3.3)
+        _text_el(el, "Description", cl.description)
     if isinstance(cl, EnumeratedCodeList):
-        if cl.sas_format_name is not None:
-            el.set("SASFormatName", cl.sas_format_name)
-        if cl.standard is not None:
-            el.set(
-                _d("StandardOID"),
-                resolve_ref(table, "standard", cl.standard, context=name),
-            )
-        if cl.comment is not None:
-            el.set(
-                _d("CommentOID"),
-                resolve_ref(table, "comment", cl.comment, context=name),
-            )
-        if cl.extended:
-            el.set(_d("IsNonStandard"), "Yes")
         # A term with no decode: emits as EnumeratedItem, not CodeListItem - the two element
         # kinds are a schema-level choice per CodeList, never mixed (EnumeratedCodeList's
         # _check_decode_uniform enforces every term agrees, so checking the first is enough).
@@ -278,28 +303,18 @@ def _codelist(parent: etree._Element, name: str, cl, table: SymbolTable) -> None
                 item_el.set(_d("ExtendedValue"), "Yes")
             if has_decode:
                 _text_el(item_el, "Decode", term.decode)
-            if term.nci_code:
-                alias = etree.SubElement(item_el, _o("Alias"))
-                alias.set("Context", "nci:ExtCodeID")
-                alias.set("Name", term.nci_code)
-            for term_alias in term.aliases:
-                alias = etree.SubElement(item_el, _o("Alias"))
-                alias.set("Context", term_alias.context)
-                alias.set("Name", term_alias.name)
+            _aliases(item_el, term.aliases, term.nci_code)
             if term.description:  # after Alias*, per CodeListItemElementExtension
                 _text_el(item_el, "Description", term.description)
-        if cl.nci_code:
-            alias = etree.SubElement(el, _o("Alias"))
-            alias.set("Context", "nci:ExtCodeID")
-            alias.set("Name", cl.nci_code)
-        for cl_alias in cl.aliases:
-            alias = etree.SubElement(el, _o("Alias"))
-            alias.set("Context", cl_alias.context)
-            alias.set("Name", cl_alias.name)
     else:
         ext = etree.SubElement(el, _o("ExternalCodeList"))
         ext.set("Dictionary", cl.external.dictionary)
         ext.set("Version", cl.external.version)
+        if cl.external.ref is not None:
+            ext.set("ref", cl.external.ref)
+        if cl.external.href is not None:
+            ext.set("href", cl.external.href)
+    _aliases(el, cl.aliases, cl.nci_code)
 
 
 def _method_def(parent: etree._Element, relpath: str, md, table: SymbolTable) -> None:
@@ -441,6 +456,8 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
         ) or oidmod.valuelist_oid(vl.dataset, vl.variable)
         el = etree.SubElement(mdv, _d("ValueListDef"))
         el.set("OID", vl_oid)
+        if vl.description:
+            _text_el(el, "Description", vl.description)
         for i, entry in enumerate(vl.entries, start=1):
             context = f"{vl.dataset}.{vl.variable}.{entry.name}"
             item_oid_value = table.lookup_own(
@@ -459,20 +476,35 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                 if entry.comment
                 else None
             )
-            inline_oid = oidmod.whereclause_inline_oid(
-                vl.dataset, vl.variable, entry.name
+            # where: {any: [...]} -> one def:WhereClauseRef per branch (logical OR); an
+            # inline branch n gets WC.<DS>.<VAR>.<ENTRY>.<n> (linker registers the same).
+            branches = (
+                [(b, f"{entry.name}.{n}") for n, b in enumerate(entry.where.any, 1)]
+                if isinstance(entry.where, WhereAny)
+                else [(entry.where, entry.name)]
             )
-            where_clause_oid_value = _resolve_where(
-                table, mdv, entry.where, inline_oid, comment_oid_value, context=context
-            )
+            where_clause_oids = [
+                _resolve_where(
+                    table,
+                    mdv,
+                    branch,
+                    oidmod.whereclause_inline_oid(vl.dataset, vl.variable, entry_key),
+                    comment_oid_value,
+                    context=context,
+                )
+                for branch, entry_key in branches
+            ]
             _item_ref(
                 el,
                 item_oid_value,
                 order=i,
                 mandatory=entry.item.mandatory,
                 method_oid_value=method_oid_value,
-                where_clause_oid=where_clause_oid_value,
+                where_clause_oids=[o for o in where_clause_oids if o is not None],
                 role=entry.item.role,
+                role_codelist_oid=_role_codelist_oid(
+                    table, entry.item, context=context
+                ),
                 is_non_standard=entry.item.is_non_standard,
                 has_no_data=entry.item.has_no_data,
             )
@@ -523,6 +555,11 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
         if ds.leaf is not None:
             el.set(_d("ArchiveLocationID"), leaf_id)
         _text_el(el, "Description", ds.label)
+        unknown_keys = [k for k in ds.keys if k not in {v.name for v in ds.variables}]
+        if unknown_keys:
+            raise LinkError(
+                f"keys: {', '.join(unknown_keys)} not a variable of {name} ({path})"
+            )
         for i, var in enumerate(ds.variables, start=1):
             context = f"{name}.{var.name}"
             if var.same_as is not None:
@@ -547,20 +584,19 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                 key_sequence=key_sequence,
                 method_oid_value=method_oid_value,
                 role=var.role,
+                role_codelist_oid=_role_codelist_oid(table, var, context=context),
                 is_non_standard=var.is_non_standard,
                 has_no_data=var.has_no_data,
             )
-        for alias in ds.aliases:
-            alias_el = etree.SubElement(el, _o("Alias"))
-            alias_el.set("Context", alias.context)
-            alias_el.set("Name", alias.name)
-        cls_el = etree.SubElement(el, _d("Class"))
-        cls_el.set("Name", ds.cls)
-        for sub in ds.subclasses:
-            sub_el = etree.SubElement(cls_el, _d("SubClass"))
-            sub_el.set("Name", sub.name)
-            if sub.parent_class is not None:
-                sub_el.set("ParentClass", sub.parent_class)
+        _aliases(el, ds.aliases)
+        if ds.cls:  # none for a non-standard ADaM dataset (§5.3.11.2)
+            cls_el = etree.SubElement(el, _d("Class"))
+            cls_el.set("Name", ds.cls)
+            for sub in ds.subclasses:
+                sub_el = etree.SubElement(cls_el, _d("SubClass"))
+                sub_el.set("Name", sub.name)
+                if sub.parent_class is not None:
+                    sub_el.set("ParentClass", sub.parent_class)
         if ds.leaf is not None:
             _leaf(el, leaf_id, ds.leaf.href, ds.leaf.title)
 
@@ -617,7 +653,8 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
             rd_el.set("OID", rd_oid)
             rd_el.set("Name", rd.name)
             _text_el(rd_el, "Description", rd.title)
-            _document_ref(rd_el, rd.document, table, context=relpath)
+            for doc_ref in rd.document_refs():
+                _document_ref(rd_el, doc_ref, table, context=relpath)
             for result in rd.results:
                 context = f"{relpath}.{result.name}"
                 ar_oid = table.lookup_own(
@@ -655,13 +692,8 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                 if result.documentation is not None:
                     doc_el = etree.SubElement(ar_el, _a("Documentation"))
                     _text_el(doc_el, "Description", result.documentation.description)
-                    if result.documentation.document is not None:
-                        _document_ref(
-                            doc_el,
-                            result.documentation.document,
-                            table,
-                            context=context,
-                        )
+                    for doc_ref in result.documentation.document_refs():
+                        _document_ref(doc_el, doc_ref, table, context=context)
                 if result.programming_code is not None:
                     pc_el = etree.SubElement(ar_el, _a("ProgrammingCode"))
                     if result.programming_code.context:
@@ -670,13 +702,8 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                         etree.SubElement(
                             pc_el, _a("Code")
                         ).text = result.programming_code.code
-                    if result.programming_code.document is not None:
-                        _document_ref(
-                            pc_el,
-                            result.programming_code.document,
-                            table,
-                            context=context,
-                        )
+                    for doc_ref in result.programming_code.document_refs():
+                        _document_ref(pc_el, doc_ref, table, context=context)
 
     return root
 

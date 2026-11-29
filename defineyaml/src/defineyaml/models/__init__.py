@@ -16,7 +16,7 @@ from .codelist import (
 from .comment import CommentDef
 from .common import Alias, Ref, RefByOid, ref_name, ref_oid
 from .dataset import Dataset, Leaf, Origin, SubClass, Variable
-from .documents import Document, DocumentRef, PageRange
+from .documents import Document, DocumentRef, PageRange, PageRef
 from .method import Expression, MethodDef
 from .study import (
     DocumentsFile,
@@ -28,7 +28,7 @@ from .study import (
     StudyFile,
 )
 from .valuelist import ValueListDef, ValueListEntry
-from .whereclause import RangeCheck, WhereClauseDef
+from .whereclause import RangeCheck, WhereAny, WhereClauseDef
 
 __all__ = [
     "Alias",
@@ -50,6 +50,7 @@ __all__ = [
     "OdmHeader",
     "Origin",
     "PageRange",
+    "PageRef",
     "ProgrammingCode",
     "RangeCheck",
     "Ref",
@@ -64,6 +65,7 @@ __all__ = [
     "ValueListDef",
     "ValueListEntry",
     "Variable",
+    "WhereAny",
     "WhereClauseDef",
     "derive_linked_terms",
     "parse_codelist",

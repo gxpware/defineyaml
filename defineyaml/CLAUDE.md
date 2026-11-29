@@ -123,6 +123,10 @@ an Excel cell. `expressions:` is always a list (one shape for the emitter and `f
 CDATA, because most parsers drop it and import would be lossy. No code in where
 clauses: validators and the stylesheet expect `Comparator`.
 
+A repeated `context:` was a model error until the spec was checked: Define-XML 2.1 doesn't
+forbid it, and CDISC's own SDTM example (`MT.BMISN`) has one, so every test had to patch
+that file before it would build. Now a lint warning.
+
 ### 7.6 Linked codelists
 
 - **Expanded in `load_tree`**: every consumer (build, lint, HTML, XSD) goes through it,
@@ -147,4 +151,25 @@ attributes; all are now in [XMLYAML.md](XMLYAML.md) "Element mapping". Walking
 - `origin:` takes a mapping *or* a list: list-only would have broken every tree.
   `Variable.origins()` gives code one shape.
 
-**Open**: `IsNonStandard` and `@href` on external codelists aren't modelled.
+### 8.1 What the spec check found (2026-11-29)
+
+Reading the Define-XML 2.1 PDF against the model found valid XML that import dropped
+(several `def:WhereClauseRef` = OR, several DocumentRefs/PDFPageRefs, CodeList and
+ValueListDef `Description`, `ItemDef/Alias`, `RoleCodeListOID`, external-codelist
+attributes) or couldn't build (`Status="Provisional"`, `Origin Type="Other"`, a dataset
+without `def:Class`, a ResultDisplay without a DocumentRef). All are modelled now;
+`tests/test_spec_conformance.py` injects each into a CDISC example and checks it survives.
+
+- **Two spellings, one shape** for "one or several": `document:` / `documents:`,
+  `pages:` / `page_refs:`, origin `document:`+`pages:` / `documents:`. The single form
+  stays because it's what every existing tree uses; a validator forbids both; model
+  methods (`document_refs()`, `all_page_refs()`) give code one list.
+- **OR is `where: {any: [...]}`**, not a list of refs: a bare list already means inline
+  AND conditions, and a list mixing refs and condition lists would be ambiguous.
+- **Codelist `label:` stays, editor-only**: Define-XML's CodeList has no label, and
+  removing a required key would have broken every tree. `description:` is what's emitted.
+- **Lint calibration**: run on both CDISC examples. Where CDISC's own example breaks a
+  rule whose wording is conditional (HasNoData "if planned"; Predecessor Source "is not
+  used"), the rule is a warning; a plain *must* stays an error even when the example
+  breaks it (Derived without MethodOID).
+- **Unknown `keys:` names** were dropped silently by the emitter; now a build error.

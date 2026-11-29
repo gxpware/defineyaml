@@ -73,13 +73,18 @@ What the XSD and models don't catch. A file that fails validation is reported an
 Exits 1 only on errors.
 
 - **error** - schema-validation failure, unresolved reference, OID collision, slug
-  collision within a kind, stale `dataset_order:` name.
+  collision within a kind, stale `dataset_order:` name, a `keys:` name that isn't a
+  variable, and every Define-XML 2.1 rule the spec states as must/shall/required.
 - **warning** - orphan codelist/method/comment/where clause; a name reused across kinds;
   ARM `reason:`/`purpose:` outside CDISC CT; `context:` not in `expression_contexts:`
-  (only once declared); a method with neither description nor expressions; a value list
-  mixing named and inline `where:`; a Collected Investigator/Subject origin with no CRF
-  page (`collected-origin-page-ref`).
+  (only once declared); two expressions sharing a context; a method with neither
+  description nor expressions; a value list mixing named and inline `where:`; spec
+  *should* rules; and the submission-only rules (spec §4.9), which `odm.context: Other`
+  turns off.
 - **info** - every `oid:` override and `{oid: …}` reference, for visibility.
+
+The Define-XML rules, their spec sections and rule names:
+[DEFINEXML.md](../define-xml/DEFINEXML.md) §3.
 
 ## `define edit [--source PATH] [--host 127.0.0.1] [--port 8765] [--open/--no-open]`
 

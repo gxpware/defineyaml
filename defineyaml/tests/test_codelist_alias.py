@@ -75,21 +75,12 @@ def test_nci_and_sponsor_alias_both_survive_on_same_codelist(tmp_path):
 
 
 def test_alias_roundtrips_through_emit(tmp_path):
-    import re
 
     dest_tree = tmp_path / "tree"
     import_define_xml(
         Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
         dest_tree,
     )
-    # methods/bmisn.yaml: a source data-quality issue in the CDISC fixture itself, not a
-    # bug here - see test_roundtrip.py's _patch_known_source_data_issues for the full story.
-    bmisn = dest_tree / "methods" / "bmisn.yaml"
-    patched, count = re.subn(
-        r"(- context: ')", r"\1(variant 2) ", bmisn.read_text(), count=1
-    )
-    assert count == 1
-    bmisn.write_text(patched)
     rebuilt_xml = tmp_path / "define.xml"
     write_define_xml(dest_tree, rebuilt_xml)
     rebuilt = etree.parse(str(rebuilt_xml))

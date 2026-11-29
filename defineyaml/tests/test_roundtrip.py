@@ -20,7 +20,6 @@ per object - without that noise.
 from __future__ import annotations
 
 import copy
-import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,7 +27,6 @@ from pathlib import Path
 import pytest
 from lxml import etree
 
-from defineyaml.linker import LinkError
 from defineyaml.xml_emit import ARM_NS, DEF_NS, ODM_NS, XLINK_NS, write_define_xml
 from defineyaml.xml_import import import_define_xml
 
@@ -102,40 +100,12 @@ class RoundTrip:
     dest_tree: Path
 
 
-# OIDs whose source content is deliberately altered by _patch_known_source_data_issues below -
-# excluded from every content-equality check against the (now-inapplicable) original, since the
-# whole point of the patch is that they no longer match it.
-_PATCHED_SOURCE_OIDS = {"MT.BMISN"}
-
-
-def _patch_known_source_data_issues(name: str, dest_tree: Path) -> None:
-    """Work around data quality issues in the CDISC-published example itself - not bugs
-    in this tool - so the round trip can run. Each is called out explicitly rather than
-    silently normalised, and is covered by its own dedicated test elsewhere in this file.
-    """
-    if name == "sdtm":
-        # methods/bmisn.yaml: the source XML's MethodDef OID="MT.BMISN" has two
-        # FormalExpression elements with byte-for-byte identical (and unusually long,
-        # prose-like) Context text, differing only in Code. CLAUDE.md §7.5 decides
-        # "Duplicate Context within one method -> error", enforced by
-        # MethodDef._check_expressions - correctly, per test_sdtm_duplicate_context_is_rejected
-        # below. Patched here purely so the rest of the suite can exercise a full round trip.
-        path = dest_tree / "methods" / "bmisn.yaml"
-        text = path.read_text()
-        patched, count = re.subn(r"(- context: ')", r"\1(variant 2) ", text, count=1)
-        assert count == 1, (
-            "expected exactly one FormalExpression context to patch in bmisn.yaml"
-        )
-        path.write_text(patched)
-
-
 @pytest.fixture(scope="module", params=sorted(EXAMPLES))
 def roundtrip(request, tmp_path_factory) -> RoundTrip:
     name = request.param
     source_xml = EXAMPLES[name]
     dest_tree = tmp_path_factory.mktemp(f"{name}-tree")
     import_define_xml(source_xml, dest_tree)
-    _patch_known_source_data_issues(name, dest_tree)
     rebuilt_xml = tmp_path_factory.mktemp(f"{name}-out") / "define.xml"
     write_define_xml(dest_tree, rebuilt_xml)
     return RoundTrip(
@@ -145,17 +115,6 @@ def roundtrip(request, tmp_path_factory) -> RoundTrip:
         rebuilt=etree.parse(str(rebuilt_xml)),
         dest_tree=dest_tree,
     )
-
-
-def test_sdtm_duplicate_context_is_rejected(tmp_path):
-    """CLAUDE.md §7.5's decided rule, exercised against the real source data that motivates
-    it, unpatched - proves the enforcement is intentional, not an oversight this suite works
-    around silently.
-    """
-    dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["sdtm"], dest_tree)
-    with pytest.raises(LinkError, match="duplicate Context"):
-        write_define_xml(dest_tree, tmp_path / "define.xml")
 
 
 # ---------------------------------------------------------------------------
@@ -435,8 +394,8 @@ def test_formal_expression_code_survives_byte_for_byte(roundtrip: RoundTrip):
         expressions_by_method(roundtrip.original),
         expressions_by_method(roundtrip.rebuilt),
     )
-    common = (original.keys() & rebuilt.keys()) - _PATCHED_SOURCE_OIDS
-    missing = original.keys() - rebuilt.keys() - _PATCHED_SOURCE_OIDS
+    common = original.keys() & rebuilt.keys()
+    missing = original.keys() - rebuilt.keys()
     assert not missing, (
         f"{roundtrip.name}: MethodDef with FormalExpression lost entirely: {sorted(missing)[:5]}"
     )
@@ -713,7 +672,7 @@ def test_object_canonical_xml_equivalent(roundtrip: RoundTrip, local, ns, attr):
     rebuilt_by_oid = {
         el.get(attr): el for el in roundtrip.rebuilt.iter(f"{{{ns}}}{local}")
     }
-    common = (original_by_oid.keys() & rebuilt_by_oid.keys()) - _PATCHED_SOURCE_OIDS
+    common = original_by_oid.keys() & rebuilt_by_oid.keys()
     diffs = []
     for oid in sorted(common):
         original_c14n = _c14n(original_by_oid[oid])

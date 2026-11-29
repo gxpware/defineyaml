@@ -353,6 +353,14 @@ def create_app(source: Path | None) -> FastAPI:
             "item_group_classes": list(ct.ITEM_GROUP_CLASSES),
             "analysis_reasons": list(ct.ANALYSIS_REASON_CT),
             "analysis_purposes": list(ct.ANALYSIS_PURPOSE_CT),
+            "standard_types": list(ct.STANDARD_TYPES),
+            "standard_statuses": list(ct.STANDARD_STATUSES),
+            "origin_types": list(ct.ORIGIN_TYPES),
+            "origin_sources": list(ct.ORIGIN_SOURCES),
+            # Offered: the Define-XML 2.1 subsets; the model also accepts the rest of
+            # ODM's (lint warns), which enumOptions keeps visible when a file holds one.
+            "data_types": list(ct.DEFINE_DATA_TYPES),
+            "method_types": list(ct.DEFINE_METHOD_TYPES),
         }
 
     @app.get("/api/check")

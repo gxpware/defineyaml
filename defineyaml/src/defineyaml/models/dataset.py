@@ -4,31 +4,14 @@ from typing import Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
+from ..ct import ODM_DATA_TYPES, ORIGIN_SOURCES, ORIGIN_TYPES
 from .common import Alias, DefineBaseModel, Ref
-from .documents import Pages
+from .documents import DocumentRef, Pages, single_or_list
 
-OriginType = Literal[
-    "Assigned", "Collected", "Derived", "Not Available", "Predecessor", "Protocol"
-]
-OriginSource = Literal["Investigator", "Sponsor", "Subject", "Vendor"]
-
-VariableType = Literal[
-    "text",
-    "integer",
-    "float",
-    "date",
-    "time",
-    "datetime",
-    "partialDate",
-    "partialTime",
-    "partialDatetime",
-    "durationDatetime",
-    "intervalDatetime",
-    "incompleteDatetime",
-    "incompleteDatePartialTime",
-    "incompleteTimePartialDate",
-    "boolean",
-]
+OriginType = Literal[ORIGIN_TYPES]
+OriginSource = Literal[ORIGIN_SOURCES]
+# ODM 1.3.2 DataType - Define-XML doesn't restrict it; lint warns outside the §4.3.1 list.
+VariableType = Literal[ODM_DATA_TYPES]
 
 
 class Origin(DefineBaseModel):
@@ -50,9 +33,25 @@ class Origin(DefineBaseModel):
     document: Ref | None = None
     pages: Pages | None = None
     pages_title: str | None = None  # -> def:PDFPageRef/@Title
+    # -> def:DocumentRef* (maxOccurs="unbounded"). document:/pages:/pages_title: is the
+    # one-reference shorthand; documents: is for two or more (or several page refs).
+    documents: list[DocumentRef] = Field(default_factory=list)
+
+    def document_refs(self) -> list[DocumentRef]:
+        """Every def:DocumentRef of this origin, whichever form it was written in."""
+        if self.document is None:
+            return list(self.documents)
+        return [
+            DocumentRef(ref=self.document, pages=self.pages, title=self.pages_title)
+        ]
 
     @model_validator(mode="after")
     def _check_source_description_by_type(self) -> Origin:
+        single_or_list(
+            DocumentRef(ref=self.document) if self.document is not None else None,
+            self.documents,
+            where="origin",
+        )
         if self.type == "Predecessor" and self.description is not None:
             raise ValueError(
                 "description: is only valid for a non-Predecessor origin - use source: for a Predecessor's dataset.variable"
@@ -95,6 +94,8 @@ class Variable(DefineBaseModel):
     valuelist: Ref | None = None
     same_as: Ref | None = None
     role: str | None = None
+    # -> ItemRef/@RoleCodeListOID: the codelist defining the codes used in role:.
+    role_codelist: Ref | None = None
     # -> ItemRef/@def:IsNonStandard; a sponsor-defined variable not part of the standard domain.
     is_non_standard: bool = False
     # -> ItemRef/@def:HasNoData; the variable is legitimately submitted with zero records.
@@ -107,6 +108,9 @@ class Variable(DefineBaseModel):
     # which a value-level ItemDef's longer, descriptive Name can differ from (e.g.
     # Name="VSORRESU1", SASFieldName="HEIGHTOM").
     sas_field_name: str | None = None
+    # -> ItemDef/Alias* (§5.3.11.1), e.g. Context="SAS" carrying a SAS name longer than 8
+    # characters (§4.3.3.6).
+    aliases: list[Alias] = Field(default_factory=list)
     oid: str | None = None
 
     def origins(self) -> list[Origin]:
@@ -122,7 +126,9 @@ class Dataset(DefineBaseModel):
 
     name: str
     label: str
-    cls: str = Field(alias="class")
+    # -> def:Class/@Name. Optional: a non-standard ADaM dataset has no def:Class (§4.1,
+    # §5.3.11.2); lint requires it for every other SDTM/SEND/ADaM dataset.
+    cls: str | None = Field(default=None, alias="class")
     # -> def:Class/def:SubClass*; ADaM's two-level classification, e.g.
     # OCCURRENCE DATA STRUCTURE > ADVERSE EVENT. maxOccurs is unbounded in the
     # schema, though real submissions carry at most one.
@@ -154,3 +160,11 @@ class Dataset(DefineBaseModel):
     # a SUPPQUAL-shaped domain (confirmed real on the bundled SDTM SUPPDM/SUPPVS datasets).
     aliases: list[Alias] = Field(default_factory=list)
     oid: str | None = None
+
+    @model_validator(mode="after")
+    def _subclasses_need_class(self) -> Dataset:
+        if self.subclasses and not self.cls:
+            raise ValueError(
+                "subclasses: need class: (def:SubClass sits inside def:Class)"
+            )
+        return self

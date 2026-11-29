@@ -112,3 +112,36 @@ def run(s):
         ev.append(f"state={s.row_state(v)!r}")
         expect(s.row_state(v) == "warn", "amber")
         s.discard()
+
+    @s.case(
+        "W-05",
+        "Value-list entry: 'any of several alternatives' saves where: {any: [...]} and builds one def:WhereClauseRef per alternative (OR)",
+        "value lists",
+    )
+    def _(ev):
+        s.open("valuelists", "adlb__aval")
+        pg.locator("input[type=radio][value=any]").first.check()
+        pg.wait_for_timeout(400)
+        # The first alternative is seeded with the entry's current where: (W-03 left it
+        # inline), the second is a blank named reference.
+        alts = pg.locator("fieldset:has(> legend:text-matches('^Alternative'))")
+        refs = pg.locator(".field-row:has(> label:text-is('Where clause')) input")
+        ev.append(f"alternatives shown: {alts.count()}; named fields: {refs.count()}")
+        expect(alts.count() == 2, "two alternatives, seeded from the current where:")
+        refs.last.fill("alt-week24")
+        pg.wait_for_timeout(300)
+        s.save()
+        text = s.file("valuelists/adlb__aval.yaml")
+        ev.append(text[text.find("where:") :][:120].replace("\n", "⏎"))
+        expect("any:" in text and "alt-week24" in text, "where: {any: [...]} on disk")
+        ev.append(f"dirty after save: {s.dirty()}")
+        expect(not s.dirty(), "clean after save")
+        s.open("valuelists", "adlb__aval")
+        ev.append(f"dirty after reopening: {s.dirty()}")
+        expect(not s.dirty(), "opening an any: entry doesn't dirty the form")
+        xml = s.srv.get("/api/render/xml", raw=True)
+        vld = xml[xml.find('ValueListDef OID="VL.ADLB.AVAL"') :]
+        first_ref = vld[: vld.find("</ItemRef>")]
+        n = first_ref.count("WhereClauseRef")
+        ev.append(f"WhereClauseRef in the first ItemRef: {n}")
+        expect(n == 2, "two def:WhereClauseRef")

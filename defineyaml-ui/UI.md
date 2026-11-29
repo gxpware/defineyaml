@@ -29,8 +29,10 @@
 
 ## Editing
 
-- **Every Define-XML field has a widget.** Closed schema enumerations are drop-downs; an
-  off-list value already in a file shows red. Clearing a field removes its line; empty
+- **Every Define-XML field has a widget.** Closed schema enumerations are drop-downs, their
+  values served from core `ct.py` (tested against the XSD); an off-list value already in a
+  file shows red. Data Type and Method Type offer the Define-XML 2.1 values and flag
+  other ODM ones amber. Clearing a field removes its line; empty
   optional lists aren't written. Every object has **Advanced - OID override**.
 - **Datasets**: metadata starts collapsed when there are variables. Variables are a
   table; **⤢** opens one variable as a full form (Previous/Next, Alt+↑/↓); **⚙ Columns**
@@ -38,9 +40,15 @@
   default.
 - **Variables**: several origins allowed; the origin dialog shows Predecessor or
   Description by type and flags a Collected Investigator/Subject origin with no CRF page.
+  **+ cite several documents / page references** switches an origin to a document list
+  (it goes back to the single form on close when one plain reference is left). Hidden
+  columns add **Aliases** (e.g. a long SAS name) and **Role Codelist**.
+- **Datasets**: Class may be blank only for a non-standard ADaM dataset (amber otherwise).
 - **Reordering** (▲/▼ or drag) changes OrderNumber / term order. Dragging datasets in the
   sidebar sets `dataset_order:`.
-- **Codelists**: kind = with Decode / without Decode / external dictionary / linked.
+- **Codelists**: kind = with Decode / without Decode / external dictionary / linked. The
+  codelist fields (Description, NCI code, Standard, Comment, Aliases, …) apply to every kind,
+  and switching to external keeps them; external adds Href and Ref. Label is editor-only.
   Click a column header to sort the terms (this really reorders them). **Rank = row
   order** numbers them; **Clear ranks** removes them.
 - **Linked codelists** ([XMLYAML.md](../defineyaml/XMLYAML.md) "Linked codelists"): pick
@@ -49,10 +57,12 @@
   source's Decodes. A linked list is read-only, with **Change source…** and **Unlink**
   (which keeps the values).
 - **Where clauses**: *Applies when* = a named where clause or conditions on the entry
-  (AND only). Using more than one dataset turns **Join comment** red until set; the same
+  (AND), or on a value-list entry **any of several alternatives** (OR - one
+  `def:WhereClauseRef` each). Value lists have a Description. Using more than one dataset turns **Join comment** red until set; the same
   goes for named clauses and multi-dataset analysis results.
-- **Analysis results**: datasets (variables; all records / named clause / conditions),
-  join comment, documentation, programming code (inline or a program file). Reason and
+- **Analysis results**: output documents (one or more), datasets (variables; all records /
+  named clause / conditions), join comment, documentation, programming code (inline or
+  program files). Any document reference can hold several page references (**+ several**). Reason and
   Purpose suggest the ARM values.
 - **References**: variable fields suggest saved `DATASET.VARIABLE` names and flag unknown
   ones amber. Comment and where-clause fields double-click to search or create. Each
