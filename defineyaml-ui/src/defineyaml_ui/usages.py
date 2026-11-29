@@ -32,6 +32,7 @@ from defineyaml.io.yaml_io import LOAD_ERRORS
 # listed are walked into (if a dict/list) but never treated as a reference themselves.
 _FIELD_TARGET_KIND = {
     "codelist": "codelists",
+    "linked_to": "codelists",  # a linked codelist's source (DefineYAML extension)
     "method": "methods",
     "comment": "comments",
     "join_comment": "comments",

@@ -64,7 +64,14 @@ class EnumeratedCodeList(DefineBaseModel):
     type: CodeListDataType = "text"
     nci_code: str | None = None
     extended: bool = False
-    terms: list[Term]
+    # DefineYAML extension, never emitted as such: the name of another enumerated
+    # codelist whose *decodes* are this codelist's coded values (LBTEST linked_to
+    # LBTESTCD). A linked codelist stores no terms: of its own - linker.load_tree derives
+    # them (derive_linked_terms), so a paired TESTCD/TEST is edited in one place.
+    linked_to: str | None = None
+    # Required unless linked_to: is set (_check_terms_or_link); a linked codelist's list
+    # is filled in by the linker, never read from its file.
+    terms: list[Term] = Field(default_factory=list)
     standard: Ref | None = (
         None  # -> def:StandardOID; which CT version the terms are drawn from
     )
@@ -75,6 +82,21 @@ class EnumeratedCodeList(DefineBaseModel):
     # codelist-level Context="Sponsor" alias alongside its per-term NCI aliases.
     aliases: list[Alias] = Field(default_factory=list)
     oid: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_terms_or_link(cls, data):
+        if not isinstance(data, dict):
+            return data
+        linked = data.get("linked_to")
+        if linked is not None and data.get("terms"):
+            raise ValueError(
+                "terms: a codelist with linked_to: derives its terms from that codelist's "
+                "decodes - remove terms: (or remove linked_to: to unlink)"
+            )
+        if linked is None and "terms" not in data:
+            raise ValueError("terms: required (or linked_to: another codelist)")
+        return data
 
     @model_validator(mode="after")
     def _check_decode_uniform(self) -> EnumeratedCodeList:
@@ -115,6 +137,18 @@ class EnumeratedCodeList(DefineBaseModel):
             seen.add(key)
         _check_no_nci_alias(self.aliases, where="aliases")
         return self
+
+
+def derive_linked_terms(source: EnumeratedCodeList) -> list[Term]:
+    """A linked codelist's terms: one EnumeratedItem per source term, in source order, its
+    coded value the source term's decode. NCI code, rank and the extended flag carry over
+    (a paired CDISC TESTCD/TEST term shares one C-code); description and aliases don't -
+    they describe the source's code, not the decode."""
+    return [
+        Term(code=t.decode, nci_code=t.nci_code, rank=t.rank, extended=t.extended)
+        for t in source.terms
+        if t.decode is not None
+    ]
 
 
 class ExternalCodeListDef(DefineBaseModel):

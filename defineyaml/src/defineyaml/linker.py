@@ -19,6 +19,7 @@ from .models import (
     CommentDef,
     Dataset,
     DocumentsFile,
+    EnumeratedCodeList,
     MethodDef,
     Ref,
     RefByOid,
@@ -27,6 +28,7 @@ from .models import (
     StudyFile,
     ValueListDef,
     WhereClauseDef,
+    derive_linked_terms,
     parse_codelist,
 )
 
@@ -101,6 +103,58 @@ def _ordered_datasets(
     return ordered
 
 
+def expand_linked_codelists(
+    codelists: dict[str, tuple[Path, CodeList]],
+) -> dict[str, tuple[Path, CodeList]]:
+    """Fill in every `linked_to:` codelist's terms from its source's decodes (XMLYAML.md,
+    "Linked codelists"). The source must be an enumerated codelist with decodes that is
+    not itself linked - one hop, so there is no chain or cycle to resolve. Names match
+    the way every other reference does (slugified). The derived list is re-validated, so
+    two source terms sharing a decode fail here as a duplicate code, naming the link.
+    """
+    by_slug: dict[str, tuple[Path, CodeList]] = {}
+    for name, entry in codelists.items():
+        try:
+            by_slug.setdefault(_norm(name), entry)
+        except ValueError:  # an unsluggable name - build_symbol_table reports it
+            continue
+    expanded = dict(codelists)
+    for name, (path, cl) in codelists.items():
+        if not isinstance(cl, EnumeratedCodeList) or cl.linked_to is None:
+            continue
+        where = f"{path}: linked_to: {cl.linked_to!r}"
+        try:
+            source_entry = by_slug.get(_norm(cl.linked_to))
+        except ValueError:
+            source_entry = None
+        if source_entry is None:
+            raise LinkError(f"{where} - no codelist with that name")
+        source = source_entry[1]
+        if source is cl:
+            raise LinkError(f"{where} - a codelist can't be linked to itself")
+        if not isinstance(source, EnumeratedCodeList):
+            raise LinkError(
+                f"{where} - the source is an external dictionary, not terms"
+            )
+        if source.linked_to is not None:
+            raise LinkError(
+                f"{where} - the source is itself linked (to {source.linked_to!r}); "
+                "link to that codelist directly"
+            )
+        if not source.terms or source.terms[0].decode is None:
+            raise LinkError(
+                f"{where} - the source has no decodes (EnumeratedItem) to derive values from"
+            )
+        data = cl.model_dump(exclude_none=True, exclude={"linked_to", "terms"})
+        data["terms"] = [
+            t.model_dump(exclude_none=True) for t in derive_linked_terms(source)
+        ]
+        derived = _validate(EnumeratedCodeList.model_validate, data, path)
+        derived.linked_to = cl.linked_to
+        expanded[name] = (path, derived)
+    return expanded
+
+
 def load_tree(root: Path) -> LoadedTree:
     """Load every file under `root` into its pydantic model, keyed by relative path."""
     study_path = root / "study.yaml"
@@ -125,7 +179,9 @@ def load_tree(root: Path) -> LoadedTree:
     )
 
     codelists_by_path = _load_dir(root, "codelists", parse_codelist)
-    codelists = {cl.name: (path, cl) for path, cl in codelists_by_path.values()}
+    codelists = expand_linked_codelists(
+        {cl.name: (path, cl) for path, cl in codelists_by_path.values()}
+    )
 
     methods = _load_dir(root, "methods", MethodDef.model_validate)
     comments = _load_dir(root, "comments", CommentDef.model_validate)

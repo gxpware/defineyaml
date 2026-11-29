@@ -203,6 +203,20 @@ by `buildFieldFromSpec`/`buildCellFromSpec` via `textOpts`, so it works in both 
 
 **Scaffolded `class:` is the XSD value** (`standard_csv.xsd_class`). The IG CSVs spell classes `Events`, `Special-Purpose`, `Subject-Level Analysis Dataset`. `ItemGroupClass` is a closed enumeration of `EVENTS`, `SPECIAL PURPOSE`, ... (core `ct.ITEM_GROUP_CLASSES`). So every dataset created "From standard" used to fail the XSD on `def:Class` and showed red in the editor. Hyphens become spaces and the text is upper-cased. If the result is in the enumeration it's used; otherwise the CSV text is kept as-is, so the editor's class check still flags it.
 
+**Linked codelists in the editor** (`codelist_links.py`, `static/app/codelist-links.js`; model and derivation are core's, core §7.6). The module reads raw files tolerantly, like `usages.py`, so one broken codelist doesn't blank the panel. Routes are `/api/codelist-links/{status,candidates,preview}` (GET) and `{link,unlink}` (POST). Choices:
+
+- **Candidates are ranked without CT**: a name pair (`X` + `XCD`/`XN`) first, then by value overlap (target codes ∩ source decodes) or NCI-code overlap. Zero-score sources are still listed, since a new sponsor list has nothing to match on yet.
+- **Adopt by NCI code.** A CT-scaffolded TESTCD's decodes are NCI Preferred Terms (`codelist_detail`'s decode ← NCI Preferred Term, e.g. "Systolic Blood Pressure Measurement") while TEST's values are submission values. They don't match by text, but each pair shares a C-code. `link(adopt=True)` first copies the target's value into the source's decode by C-code, so linking doesn't silently change the submitted TEST values. The preview marks those rows `adoptable`, and lists terms that would be `dropped`.
+- **Both files are validated before either is written**, including the derived list, so a duplicate-decode source is refused up front.
+- **Unlink writes the derived terms in** as the codelist's own. The values stay; only the link goes. With a broken source there's nothing to write, so it says to fix by hand.
+- **The kind select gets a fourth option**, *linked*. Choosing it opens the link dialog instead of changing the working copy, because link/unlink are server-side writes on two files, not an edit of the open object. The select snaps back until that's done. A new, unsaved codelist must be saved first.
+- `linked_to:` is a reference, so `usages.py` (`_FIELD_TARGET_KIND`) and `rename.py` treat it like `codelist:`. The source shows "used by" the linked list, and renaming the source rewrites the link.
+- **CT New-codelist dialog**: a pick whose name + `CD`/`N` is another pick (by its possibly-renamed name) or a tree codelist gets a ticked *Link to …* box. `create_codelists` creates everything first, then links with `adopt=True`, reporting per-link errors in `linked` rather than failing the batch.
+
+**Term sorting** (`opts.sortable` on `tableListEditor`; terms only today): a header click reorders the list itself, not a view, because position is term order (core §3). The sort is stable, puts blanks last both ways and compares naturally (`A2` < `A10`). **Rank = row order** (`opts.toolbar`) is how "auto-rank" works: sort or drag, then number. Rank stays a separate field because it means significance, not display order.
+
+Verified in headless Chromium (system `/usr/bin/chromium`, isolated `HOME`) on a scratch copy of the example tree + `cl-dsb` fixture with a VSTEST/VSTESTCD pair appended: link dialog, linked (derived) view, header sort (desc) + Rank = row order + Ctrl+S (ranks show in the linked view), Unlink (writes the derived terms in); the CT dialog showed the link box for VSTEST, created both and wrote `linked_to: VSTESTCD` with VSTESTCD's decodes set to the submission values. No console errors; lint 0 errors. `tests/test_codelist_links.py` covers the server half.
+
 `suggest(item)` also works on a `ref` spec now (`refControl`/`textControl` share a `withDatalist`
 helper), which is how the datasets variables list gets Codelist suggestions from
 `dataset_standard_hints` above - a `ref` field, unlike `role` which is plain text.

@@ -22,6 +22,7 @@ from typing import Any
 from defineyaml import oid as oidmod
 from defineyaml import tree as treemod
 
+from . import codelist_links
 from .cdisc import local_standards, nci_evs, standard_csv
 from .copy_variables import _unique_key
 
@@ -695,13 +696,18 @@ def _existing_codelist_slugs(root: Path) -> set[str]:
 def create_codelists(root: Path, standard_name: str, values: list) -> dict:
     """Create a codelist file per item. Each item is either a plain submission-value
     string (whole codelist, standard name) or `{value, name?, codes?}` - `name` renames
-    the codelist, `codes` keeps only that subset of its terms (a sponsor-narrowed list)."""
+    the codelist, `codes` keeps only that subset of its terms (a sponsor-narrowed list),
+    `link_to` names a codelist (created in this call or already in the tree) to link the
+    new one to once everything is written - its decodes become this one's values, with
+    this CT list's submission values adopted into them by NCI code (codelist_links.link).
+    """
     _, relpath = _resolve(root, standard_name)
     folder = _folder(root)
     existing_keys = {i["key"] for i in treemod.list_items(root, "codelists")}
     existing_slugs = _existing_codelist_slugs(root)
     created: list[str] = []
     skipped: list[dict] = []
+    to_link: list[tuple[str, str]] = []
     for item in values:
         spec = {"value": item} if isinstance(item, str) else dict(item)
         value = spec.get("value")
@@ -734,7 +740,20 @@ def create_codelists(root: Path, standard_name: str, values: list) -> dict:
         existing_keys.add(key)
         existing_slugs.add(slug)
         created.append(key)
-    return {"created": created, "skipped": skipped}
+        if spec.get("link_to"):
+            to_link.append((key, spec["link_to"]))
+    linked: list[dict] = []
+    for key, source_name in to_link:
+        entry: dict[str, Any] = {"key": key, "source": source_name}
+        found = codelist_links.find_by_name(root, source_name)
+        try:
+            if found is None:
+                raise codelist_links.LinkError("no codelist with that name")
+            entry.update(codelist_links.link(root, key, found[0], adopt=True))
+        except codelist_links.LinkError as exc:
+            entry["error"] = str(exc)
+        linked.append(entry)
+    return {"created": created, "skipped": skipped, "linked": linked}
 
 
 def _referenced_codelist_slugs(root: Path) -> dict[str, str]:

@@ -493,6 +493,19 @@ Handling rules:
 
 Note that `arm:ProgrammingCode` (section 7.1) is a separate element with the same `Context` + code shape but different semantics - it documents the program that produced a TFL, not an algorithm that derives a variable. The model keeps them distinct; the `expression_contexts` lint list applies to both.
 
+### 7.6 Linked codelists - a YAML-only link, expanded at load
+
+Paired lists (LBTESTCD/LBTEST, sponsor TRT01PN/TRT01P) repeat the same values: the name list's codes are the code list's decodes. Keeping two copies aligned by hand was the user's complaint. The spec is in [XMLYAML.md](XMLYAML.md), "Linked codelists". The choices behind it:
+
+- **Expanded in `load_tree`, not in the emitter.** Every consumer (build, lint, HTML, the XSD check) goes through `load_tree`, so filling the derived terms in there covers all of them. Nothing downstream knows links exist. Output is a plain `EnumeratedItem` list, so the round-trip gate is untouched and import never needs to infer a link.
+- **Source = decodes, target = EnumeratedItem.** That's the CDISC shape: TESTCD carries code + decode, TEST is just names. Deriving a *decoded* target would need a second value per term from nowhere.
+- **One hop.** A linked codelist can't be a source. That rules out chains and cycles with no graph walk, and no real pair needs more.
+- **`terms` became optional** on `EnumeratedCodeList`, guarded by a `mode="before"` validator (terms *or* `linked_to:`, never both). Making it optional for everyone would have silently accepted a codelist with neither.
+- **The derived list is re-validated as a normal codelist**, so two source terms sharing a decode surface as a duplicate-code error pointing at the link, not at a later XSD failure.
+- **Carried over:** `nci_code` (a CDISC pair shares one C-code per term), `rank`, `extended`. **Not carried:** `description`, `aliases` - they describe the code, not the decode.
+
+Tests: `tests/test_linked_codelist.py` (emission, edit-source-updates-target, every rejection, lint reporting, `fmt` keeping the file link-only).
+
 ---
 
 ## 8. Remaining unknowns

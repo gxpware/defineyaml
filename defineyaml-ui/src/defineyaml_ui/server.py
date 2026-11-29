@@ -21,10 +21,10 @@ from defineyaml.lint import run_lint
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 
+from . import codelist_links, standard_scaffold
 from . import config as editor_config
 from . import copy_variables as copy_variables_module
 from . import rename as rename_module
-from . import standard_scaffold
 from . import state as state_module
 from . import usages as usages_module
 from .cdisc import csv_db, local_standards, nci_evs, standard_csv
@@ -654,6 +654,32 @@ def create_app(source: Path | None) -> FastAPI:
     @app.post("/api/standards/scaffold/missing-codelists")
     def scaffold_create_missing_codelists():
         return _scaffold_call(standard_scaffold.create_missing_codelists)
+
+    # Linked codelists (codelist_links.py; XMLYAML.md "Linked codelists").
+    @app.get("/api/codelist-links/status")
+    def codelist_link_status(key: str):
+        return _scaffold_call(codelist_links.status, key)
+
+    @app.get("/api/codelist-links/candidates")
+    def codelist_link_candidates(key: str):
+        return _scaffold_call(codelist_links.candidates, key)
+
+    @app.get("/api/codelist-links/preview")
+    def codelist_link_preview(key: str, source: str):
+        return _scaffold_call(codelist_links.preview, key, source)
+
+    @app.post("/api/codelist-links/link")
+    def codelist_link(body: dict):
+        return _scaffold_call(
+            codelist_links.link,
+            body.get("key"),
+            body.get("source"),
+            bool(body.get("adopt")),
+        )
+
+    @app.post("/api/codelist-links/unlink")
+    def codelist_unlink(body: dict):
+        return _scaffold_call(codelist_links.unlink, body.get("key"))
 
     @app.get("/")
     def index():

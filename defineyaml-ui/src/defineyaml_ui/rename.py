@@ -217,7 +217,9 @@ def rename_object(
         old = _slug(old_name)
 
         def scalar(k: str, v: str, ctx: dict) -> str | None:
-            return new_name if k == "codelist" and _slug(v) == old else None
+            # linked_to: (a DefineYAML-only codelist -> codelist link) names one too.
+            hit = k in ("codelist", "linked_to") and _slug(v) == old
+            return new_name if hit else None
 
         updated = _apply_everywhere(root, scalar, None)
     elif kind == "datasets" and new_name is not None:

@@ -399,6 +399,40 @@ ODM's `CodeList` content model is a three-way choice, never mixed:
 `model_validator`. `CodedValue` is **case-sensitive** per ODM: `PA` and `Pa` are
 distinct terms, and two terms sharing a code is invalid.
 
+### Linked codelists (DefineYAML extension)
+
+CDISC pairs some codelists: each `--TESTCD` code has one `--TEST` name, and both carry
+the same NCI C-code per term (LBTESTCD/LBTEST, VSTESTCD/VSTEST). A sponsor pair
+(`TRT01PN`/`TRT01P`) has the same shape. In define.xml these are two independent
+`CodeList`s. In DefineYAML the name list can be **linked** to the code list instead of
+repeating its values:
+
+```yaml
+# codelists/lbtest.yaml
+name: LBTEST
+label: Laboratory Test Name
+type: text
+nci_code: C67154
+linked_to: LBTESTCD    # no terms: - they are LBTESTCD's decodes
+```
+
+- **Derivation** (`linker.expand_linked_codelists`, run inside `load_tree`): one
+  `EnumeratedItem` per source term, in source order. Its `CodedValue` is the source
+  term's `decode:`. `nci_code`, `rank` and `extended` carry over. `description` and
+  `aliases` don't, because they describe the source's code, not its decode. Build,
+  lint, `define.html` and the XSD check all see the derived terms. **Nothing new is
+  emitted**: the output is an ordinary `EnumeratedItem` codelist, and `define import`
+  never writes `linked_to:`.
+- **Rules** (build errors, naming the file): `linked_to:` and a non-empty `terms:`
+  can't both be set. The source must be an enumerated codelist whose terms all have
+  decodes, and it can't itself be linked; one hop only, so there are no chains or
+  cycles. It can't be the codelist itself. Two source terms that share a decode fail
+  as a duplicate code. `linked_to:` is rejected on an external codelist. A codelist
+  with neither `terms:` nor `linked_to:` is still invalid.
+- **Names resolve like every other reference** (slugified). A rename of the source
+  rewrites `linked_to:` too.
+- `fmt` keeps the file link-only: it never writes the derived terms back.
+
 ### `def:leaf`
 
 Datasets carry an explicit `leaf:` block (a wrong `xlink:href` produces a

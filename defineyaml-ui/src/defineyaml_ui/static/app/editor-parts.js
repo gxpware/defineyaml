@@ -210,6 +210,22 @@ async function renderCodelistTerms(host, working, opts = {}) {
     toggleableListEditor("codelists.terms", working.terms, specs, {
       newItem: () => (withDecode ? { code: "", decode: "" } : { code: "" }),
       addLabel: "+ Add term",
+      sortable: true,
+      toolbar: (rerender) => {
+        const anyRank = working.terms.some((t) => t.rank !== null && t.rank !== undefined && t.rank !== "");
+        const setRanks = (fn) => { working.terms.forEach(fn); notifyDirty(); rerender(); };
+        return [
+          el("button", {
+            class: "secondary", type: "button",
+            title: "Set Rank to 1, 2, 3… in the current row order (sort or drag the rows first). Rank is the terms' significance (e.g. severity), separate from display order.",
+            onclick: () => setRanks((t, i) => (t.rank = i + 1)),
+          }, "Rank = row order"),
+          anyRank && el("button", {
+            class: "secondary", type: "button", title: "Remove Rank from every term (it's optional, but all-or-none)",
+            onclick: () => setRanks((t) => delete t.rank),
+          }, "Clear ranks"),
+        ];
+      },
       summary: (item) => `${item.code || "(new)"}${withDecode && item.decode ? " - " + item.decode : ""}${item.rank != null && item.rank !== "" ? "  ·  rank " + item.rank : ""}${item.extended ? "  ·  extended" : ""}`,
     })
   );

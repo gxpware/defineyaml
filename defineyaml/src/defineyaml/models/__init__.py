@@ -10,6 +10,7 @@ from .codelist import (
     EnumeratedCodeList,
     ExternalCodeListDef,
     Term,
+    derive_linked_terms,
     parse_codelist,
 )
 from .comment import CommentDef
@@ -64,6 +65,7 @@ __all__ = [
     "ValueListEntry",
     "Variable",
     "WhereClauseDef",
+    "derive_linked_terms",
     "parse_codelist",
     "ref_name",
     "ref_oid",

@@ -552,6 +552,18 @@ function openNewCodelistDialog(presetName) {
       createBtn.textContent = selected.size ? `Create ${selected.size} codelist${selected.size === 1 ? "" : "s"}` : "Create codelists";
     }
 
+    // The codelist `name` would link to: NAME + CD / N, among the other picks (by their
+    // possibly-renamed names) or the codelists already in the tree.
+    function pairSourceFor(name) {
+      const want = (name || "").trim().toUpperCase();
+      if (!want) return null;
+      const names = [
+        ...[...selected.values()].map((x) => x.name),
+        ...(state.itemsByKind.codelists || []).map((i) => i.name),
+      ].filter(Boolean);
+      return names.find((n) => ["CD", "N"].some((sfx) => n.trim().toUpperCase() === want + sfx)) || null;
+    }
+
     function renderConfig() {
       clear(configBox);
       if (!selected.size) return;
@@ -563,12 +575,31 @@ function openNewCodelistDialog(presetName) {
           el("button", { class: "row-remove", type: "button", onclick: () => { selected.delete(value); loadList(); renderConfig(); refresh(); } }, "✕"),
         ]));
         const nameInput = el("input", { type: "text", value: e.name, oninput: (ev) => (e.name = ev.target.value) });
+        nameInput.addEventListener("change", renderConfig); // a rename can make or break a pair
         card.appendChild(fieldRow("Name", nameInput));
+
+        // A paired list (LBTEST + LBTESTCD, X + XN) picked together, or whose partner is
+        // already in the tree, is offered linked: its values become the partner's Decodes
+        // (codelist_links.py; CT submission values are adopted into them by NCI code).
+        const partner = pairSourceFor(e.name);
+        if (partner) {
+          if (e.link === undefined) e.link = true;
+          const cb = el("input", { type: "checkbox", onchange: (ev) => { e.link = ev.target.checked; renderTerms(); } });
+          cb.checked = e.link;
+          card.appendChild(el("label", { class: "link-adopt", style: "margin:6px 0;" }, [
+            cb,
+            el("span", {}, [
+              `🔗 Link to ${partner}: values are its Decodes, kept in one place `,
+              el("span", { class: "field-hint" }, `(${partner}'s Decodes take these submission values, matched by NCI code)`),
+            ]),
+          ]));
+        }
 
         const termsHost = el("div", {});
         card.appendChild(termsHost);
         const renderTerms = () => {
           clear(termsHost);
+          if (partner && e.link) { termsHost.appendChild(el("div", { class: "field-hint" }, `Terms follow ${partner}.`)); return; }
           if (e.terms === null) { termsHost.appendChild(el("div", { class: "field-hint" }, "Loading terms…")); return; }
           const total = e.terms.length;
           const kept = e.codes ? e.codes.size : total;
@@ -637,7 +668,9 @@ function openNewCodelistDialog(presetName) {
       clear(errorBox);
       const items = [...selected].map(([value, e]) => {
         const it = { value, name: (e.name || "").trim() || value };
-        if (e.codes) it.codes = [...e.codes];
+        const partner = pairSourceFor(it.name);
+        if (partner && e.link !== false) it.link_to = partner;
+        else if (e.codes) it.codes = [...e.codes];
         return it;
       });
       try {
@@ -647,6 +680,10 @@ function openNewCodelistDialog(presetName) {
         renderSidebar();
         const parts = [`Created ${r.created.length} codelist${r.created.length === 1 ? "" : "s"}.`];
         if (r.skipped.length) parts.push(`Skipped: ${r.skipped.map((s) => `${s.value} (${s.reason})`).join(", ")}.`);
+        const linked = (r.linked || []).filter((l) => !l.error);
+        const failed = (r.linked || []).filter((l) => l.error);
+        if (linked.length) parts.push(`Linked: ${linked.map((l) => `${l.key} → ${l.source}`).join(", ")}.`);
+        if (failed.length) parts.push(`Not linked: ${failed.map((l) => `${l.key} (${l.error})`).join(", ")}.`);
         showStatus(true, parts.join(" "));
       } catch (err) {
         errorBox.appendChild(el("div", { class: "error-list" }, [el("div", {}, describeError(err))]));

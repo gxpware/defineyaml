@@ -54,6 +54,25 @@ Value List, Display Format, Significant Digits; SAS Field Name, Same As,
 Non-standard, No data and OID override are hidden until shown. Other lists
 (terms, documents, ...) keep the Table/Card view toggle.
 
+**A codelist's terms** sort by clicking any column header (ascending, then
+descending; blanks last). Sorting really reorders the terms, because row order is
+the order define.xml lists them in. **Rank = row order** sets Rank to 1, 2, 3…
+in the current order. **Clear ranks** removes them all.
+
+**Linked codelists** keep a paired list (LBTEST with LBTESTCD, TRT01P with
+TRT01PN) in one place: the linked list's values are the other list's Decodes
+([XMLYAML.md](../defineyaml/XMLYAML.md), "Linked codelists"). Pick *Values from
+another codelist's Decodes* as the Codelist kind, or **Link to…**, to choose a
+source. Likely partners come first, matched by name (`X` with `XCD`/`XN`), by
+values, or by NCI codes. A preview shows what each value becomes and which terms
+would be dropped. When the two lists match by NCI code but are spelled differently
+(a CDISC TEST/TESTCD pair), linking can first copy this list's values into the
+source's Decodes. A linked codelist shows its values read-only, with a link to
+the source, **Change source…** and **Unlink**. Unlink copies the current values in
+as the list's own terms. The source codelist lists the codelists linked to it.
+In the CT *New codelist* dialog, a pair picked together (or whose partner is
+already in the tree) is offered linked, ticked by default.
+
 The sidebar's **define.html ↗** and **define.xml ↗** links
 build the current tree on demand and open it in a new browser tab -
 `GET /api/render/xml`/`GET /api/render/html`, the same linker pass and XML

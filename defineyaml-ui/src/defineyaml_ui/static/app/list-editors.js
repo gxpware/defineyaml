@@ -337,17 +337,62 @@ function openRowDetails(list, fields, opts, startItem, shownItems, onClose) {
 // allow. Options beyond cardListEditor's:
 //   columnsKey - enables "⚙ Columns" (show/hide/reorder, persisted under that key)
 //   details    - {title(item)}: a ⤢ per row opens every field of that item as a form
+// opts.sortable: clicking a column header sorts the list itself (asc, then desc) - a real
+// reorder, not a view, since row order is what define.xml's OrderNumber is derived from.
+// Blank values sort last both ways; numbers numerically; text naturally ("A2" < "A10").
+function sortValue(v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "boolean") return v ? 1 : 0;
+  if (typeof v === "number") return v;
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+function sortList(list, key, dir) {
+  const sign = dir === "desc" ? -1 : 1;
+  const keyed = list.map((item, i) => ({ item, i, v: sortValue(get(item, key)) }));
+  keyed.sort((a, b) => {
+    if (a.v === null || b.v === null) return a.v === null ? (b.v === null ? a.i - b.i : 1) : -1;
+    const c = typeof a.v === "number" && typeof b.v === "number"
+      ? a.v - b.v
+      : String(a.v).localeCompare(String(b.v), undefined, { numeric: true, sensitivity: "base" });
+    return c ? sign * c : a.i - b.i; // stable
+  });
+  list.splice(0, list.length, ...keyed.map((k) => k.item));
+}
+
 function tableListEditor(list, fields, opts) {
   const container = el("div", { class: "table-list-wrap" });
   let dragFromIdx = null;
   let cols = fields;
+  let sorted = null; // {key, dir} of the last header sort, until a manual reorder
 
   function moveItem(fromIdx, toIdx) {
     if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length) return;
     const [moved] = list.splice(fromIdx, 1);
     list.splice(toIdx, 0, moved);
+    sorted = null;
     notifyDirty();
     rerender();
+  }
+
+  function sortBy(spec) {
+    const dir = sorted && sorted.key === spec.key && sorted.dir === "asc" ? "desc" : "asc";
+    sortList(list, spec.key, dir);
+    sorted = { key: spec.key, dir };
+    notifyDirty();
+    rerender();
+  }
+  const canSort = (spec) => opts.sortable && spec.key && !["custom", "oid"].includes(spec.kind);
+  function headerCell(spec) {
+    if (!canSort(spec)) return el("th", { "data-col": spec.key || null }, spec.label);
+    const on = sorted && sorted.key === spec.key;
+    return el("th", { "data-col": spec.key, "aria-sort": on ? (sorted.dir === "asc" ? "ascending" : "descending") : null }, [
+      el("button", {
+        type: "button", class: "th-sort" + (on ? " active" : ""),
+        title: `Sort rows by ${spec.label} (${on && sorted.dir === "asc" ? "descending" : "ascending"}) - this reorders them, and row order is what define.xml's OrderNumber follows`,
+        onclick: () => sortBy(spec),
+      }, [spec.label, el("span", { class: "th-sort-mark", "aria-hidden": "true" }, on ? (sorted.dir === "asc" ? "▲" : "▼") : "↕")]),
+    ]);
   }
 
   function renderRow(item, idx) {
@@ -429,7 +474,8 @@ function tableListEditor(list, fields, opts) {
   const columnsBtn = opts.columnsKey
     ? el("button", { class: "secondary list-columns-btn", type: "button", title: "Show, hide or reorder columns", onclick: () => openColumnsDialog(opts.columnsKey, fields, rerender) })
     : null;
-  const toolbar = el("div", { class: "list-toolbar" }, [filterInput, countLabel, columnsBtn && el("span", { class: "list-toolbar-spacer" }), columnsBtn].filter(Boolean));
+  const extrasBox = el("span", { class: "list-toolbar-extras" });
+  const toolbar = el("div", { class: "list-toolbar" }, [filterInput, countLabel, el("span", { class: "list-toolbar-spacer" }), extrasBox, columnsBtn].filter(Boolean));
   const host = el("div", { class: "table-list" });
 
   function matches(item) {
@@ -448,7 +494,11 @@ function tableListEditor(list, fields, opts) {
     const showFilter = list.length >= FILTER_MIN_ROWS || !!filterText;
     filterInput.hidden = !showFilter;
     countLabel.hidden = !showFilter;
-    if (showFilter || (columnsBtn && list.length)) container.appendChild(toolbar);
+    clear(extrasBox);
+    // opts.toolbar(rerender) -> extra toolbar controls (the codelist's "Rank = row order").
+    const extras = opts.toolbar && list.length ? opts.toolbar(rerender).filter(Boolean) : [];
+    extras.forEach((x) => extrasBox.appendChild(x));
+    if (showFilter || ((columnsBtn || extras.length) && list.length)) container.appendChild(toolbar);
     // An empty list is just its "+ Add" button - no empty bordered grid.
     if (list.length) container.appendChild(host);
     const tbody = el("tbody", {});
@@ -468,7 +518,7 @@ function tableListEditor(list, fields, opts) {
       tbody.appendChild(el("tr", {}, [el("td", { colspan: String(cols.length + 2), class: "field-hint", style: "padding:12px;" }, "No rows match the filter.")]));
     }
     const table = el("table", { class: "rows" }, [
-      el("thead", {}, [el("tr", {}, [el("th", {}, ""), ...cols.map((f) => el("th", { "data-col": f.key || null }, f.label)), el("th", { class: "row-table-actions" }, "")])]),
+      el("thead", {}, [el("tr", {}, [el("th", {}, ""), ...cols.map(headerCell), el("th", { class: "row-table-actions" }, "")])]),
       tbody,
     ]);
     host.appendChild(table);

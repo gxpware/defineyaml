@@ -289,10 +289,12 @@ const EDITORS = {
       decoded: "Coded values with Decode (CodeListItem)",
       enumerated: "Coded values only, no Decode (EnumeratedItem)",
       external: "External dictionary reference (ExternalCodeList)",
+      linked: "Values from another codelist's Decodes (linked - DefineYAML)",
     };
     const KIND_BY_LABEL = Object.fromEntries(Object.entries(KIND_LABELS).map(([k, v]) => [v, k]));
     const currentKind = () => {
       if (working.external != null) return "external";
+      if (working.linked_to) return "linked";
       const t = working.terms || [];
       return t.length ? (t[0].decode != null ? "decoded" : "enumerated") : "decoded";
     };
@@ -300,6 +302,23 @@ const EDITORS = {
     async function switchKind(next) {
       const cur = currentKind();
       if (next === cur) return;
+      // Linking and unlinking write files server-side (codelist-links.js) - the select
+      // snaps back to the current kind until that's done.
+      if (next === "linked") {
+        renderEditor();
+        if (state.isNew) return uiAlert("Save this codelist first, then link it.", "Link codelist");
+        return openLinkCodelistDialog(working);
+      }
+      if (cur === "linked") {
+        renderEditor();
+        const st = await apiGet(`/api/codelist-links/status?key=${encodeURIComponent(state.selection.key)}`).catch(() => null);
+        const info = st && st.linked_to;
+        if (info && info.terms) return unlinkCodelist(working, info);
+        delete working.linked_to;
+        working.terms = [];
+        notifyDirty();
+        return renderEditor();
+      }
       const losingTerms = cur !== "external" && next === "external" && (working.terms || []).length;
       const losingDecodes = cur === "decoded" && next === "enumerated" && (working.terms || []).some((t) => t.decode);
       const lose = (msg) => uiConfirm(msg, { title: "Change codelist kind", danger: true });
@@ -342,7 +361,7 @@ const EDITORS = {
           textField("Version", working.external.version, (v) => (working.external.version = v)),
         ]));
       } else {
-        if (!working.terms) working.terms = [];
+        if (!working.terms && !working.linked_to) working.terms = [];
         shapeBox.appendChild(el("div", { class: "two-col" }, [
           checkboxField("Non-standard codelist (def:IsNonStandard)", working.extended, (v) => (working.extended = v)),
           textField("NCI Code", working.nci_code, (v) => (working.nci_code = v)),
@@ -356,9 +375,14 @@ const EDITORS = {
           aliasesField(working, {}, { noNci: true, hint: "Sponsor aliases (e.g. Context Sponsor). The NCI C-code goes in NCI Code, not here." }),
         ]));
         shapeBox.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Terms"));
-        const termsHost = el("div", {});
-        shapeBox.appendChild(termsHost);
-        renderCodelistTerms(termsHost, working, { withDecode: currentKind() === "decoded" });
+        const linkHost = el("div", { class: "link-host" });
+        shapeBox.appendChild(linkHost);
+        renderCodelistLinkPanel(linkHost, working, { onUnlinkedKind: renderEditor });
+        if (currentKind() !== "linked") {
+          const termsHost = el("div", {});
+          shapeBox.appendChild(termsHost);
+          renderCodelistTerms(termsHost, working, { withDecode: currentKind() === "decoded" });
+        }
       }
     }
     renderShape();
