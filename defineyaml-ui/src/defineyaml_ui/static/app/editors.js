@@ -141,9 +141,11 @@ const EDITORS = {
     const wrap = el("div", {});
 
     // General dataset metadata - collapses to a one-line summary so the variables list
-    // below gets the room. Collapse state is module-level, so it stays put across
-    // autosaves and carries to the next dataset you open.
-    const meta = el("div", { hidden: datasetMetaCollapsed || null });
+    // below gets the room. Collapsed by default once there are variables; a toggle
+    // sticks for this dataset for the session (so an autosave re-render keeps it).
+    const metaKey = state.isNew ? null : state.selection && state.selection.key;
+    let metaCollapsed = datasetMetaCollapsed.has(metaKey) ? datasetMetaCollapsed.get(metaKey) : (working.variables || []).length > 0;
+    const meta = el("div", { hidden: metaCollapsed || null });
     meta.appendChild(el("div", { class: "two-col" }, [
       textField("Name", working.name, (v) => (working.name = v), { validate: requiredField("Name") }),
       textField("Label", working.label, (v) => (working.label = v), {
@@ -222,15 +224,18 @@ const EDITORS = {
       if (working.leaf && working.leaf.href) bits.push(working.leaf.href);
       return bits.join("  ·  ") || "no metadata set yet";
     };
-    const chevron = el("span", {}, datasetMetaCollapsed ? "▸" : "▾");
-    const summarySpan = el("span", { class: "section-collapse-summary" }, datasetMetaCollapsed ? metaSummary() : "");
+    const chevron = el("span", {}, metaCollapsed ? "▸" : "▾");
+    const summarySpan = el("span", { class: "section-collapse-summary" }, metaCollapsed ? metaSummary() : "");
     wrap.appendChild(el("button", {
       class: "section-collapse", type: "button", title: "Show/hide dataset metadata",
-      onclick: () => {
-        datasetMetaCollapsed = !datasetMetaCollapsed;
-        meta.hidden = datasetMetaCollapsed;
-        chevron.textContent = datasetMetaCollapsed ? "▸" : "▾";
-        summarySpan.textContent = datasetMetaCollapsed ? metaSummary() : "";
+      "aria-expanded": String(!metaCollapsed),
+      onclick: (e) => {
+        metaCollapsed = !metaCollapsed;
+        if (metaKey) datasetMetaCollapsed.set(metaKey, metaCollapsed);
+        meta.hidden = metaCollapsed;
+        e.currentTarget.setAttribute("aria-expanded", String(!metaCollapsed));
+        chevron.textContent = metaCollapsed ? "▸" : "▾";
+        summarySpan.textContent = metaCollapsed ? metaSummary() : "";
       },
     }, [chevron, el("span", {}, "Dataset metadata"), summarySpan]));
     wrap.appendChild(meta);

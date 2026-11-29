@@ -242,7 +242,7 @@ def _version_entry(standard: str, version: str) -> dict:
         if entry["version"] == version:
             return entry
     raise NciEvsError(
-        f"no {version!r} release listed for {standard} - try 'check for updates' to refresh the version list"
+        f"no {version!r} release listed for {standard} - re-check NCI EVS (↻) to refresh the version list"
     )
 
 

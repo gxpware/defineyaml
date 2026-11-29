@@ -208,14 +208,139 @@ function cardListEditor(list, fields, opts) {
   return container;
 }
 
+// Which columns a table shows, in order. fields[0] (the identity column - Name, Code,
+// ...) is pinned first and always shown (it's also the sticky column). The rest follow
+// listColumnState[columnsKey] when the user has arranged them; a field that preference
+// doesn't know (added since, or only present with standard hints) keeps its spec
+// position relative to its predecessor, and its spec `hidden` default.
+function columnLayout(columnsKey, fields) {
+  const [pinned, ...rest] = fields;
+  const pref = columnsKey && listColumnState[columnsKey];
+  if (!pref || !Array.isArray(pref.order)) {
+    return { pinned, order: rest, hidden: new Set(rest.filter((f) => f.hidden).map((f) => f.key)) };
+  }
+  const byKey = new Map(rest.map((f) => [f.key, f]));
+  const known = new Set(pref.order);
+  const order = pref.order.filter((k) => byKey.has(k)).map((k) => byKey.get(k));
+  rest.forEach((f, i) => {
+    if (known.has(f.key)) return;
+    const prev = i > 0 ? order.indexOf(rest[i - 1]) : -1;
+    order.splice(prev + 1, 0, f);
+  });
+  const hidden = new Set(order.filter((f) => (known.has(f.key) ? (pref.hidden || []).includes(f.key) : f.hidden)).map((f) => f.key));
+  return { pinned, order, hidden };
+}
+
+function saveColumnLayout(columnsKey, order, hidden) {
+  if (order) listColumnState[columnsKey] = { order: order.map((f) => f.key), hidden: [...hidden] };
+  else delete listColumnState[columnsKey];
+  API.putEditorState({ list_columns: listColumnState }).catch(() => {});
+}
+
+// "⚙ Columns" - show/hide and reorder (drag or ▲▼) a table's columns. Applies live;
+// the layout persists per list (listColumnState). The pinned identity column isn't listed.
+function openColumnsDialog(columnsKey, fields, onChange) {
+  openModal("Columns", () => {
+    const box = el("div", { class: "columns-dialog" });
+    let dragFrom = null;
+    const render = () => {
+      const { pinned, order, hidden } = columnLayout(columnsKey, fields);
+      const commit = (newOrder, newHidden) => {
+        saveColumnLayout(columnsKey, newOrder, newHidden);
+        onChange();
+        render();
+      };
+      const move = (from, to) => {
+        if (to < 0 || to >= order.length || from === to) return;
+        const next = order.slice();
+        next.splice(to, 0, next.splice(from, 1)[0]);
+        commit(next, hidden);
+      };
+      clear(box);
+      box.appendChild(el("div", { class: "field-hint", style: "margin-bottom:8px;" },
+        `${pinned.label} stays first. Hidden columns are still edited in each row's ⤢ details.`));
+      const list = el("div", { class: "columns-list" });
+      order.forEach((f, i) => {
+        const cb = el("input", { type: "checkbox" });
+        cb.checked = !hidden.has(f.key);
+        cb.addEventListener("change", () => {
+          const h = new Set(hidden);
+          if (cb.checked) h.delete(f.key); else h.add(f.key);
+          commit(order, h);
+        });
+        list.appendChild(el("div", {
+          class: "columns-row",
+          ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); },
+          ondragleave: (e) => e.currentTarget.classList.remove("drag-over"),
+          ondrop: (e) => { e.preventDefault(); if (dragFrom !== null) move(dragFrom, i); dragFrom = null; },
+        }, [
+          el("span", { class: "drag-handle", draggable: "true", title: "Drag to reorder", ondragstart: (e) => { dragFrom = i; e.dataTransfer.effectAllowed = "move"; }, ondragend: () => (dragFrom = null) }, "⠿"),
+          el("label", {}, [cb, ` ${f.label}`]),
+          el("button", { class: "row-move", type: "button", title: "Move up", disabled: i === 0 ? "" : null, onclick: () => move(i, i - 1) }, "▲"),
+          el("button", { class: "row-move", type: "button", title: "Move down", disabled: i === order.length - 1 ? "" : null, onclick: () => move(i, i + 1) }, "▼"),
+        ]));
+      });
+      box.appendChild(list);
+      box.appendChild(el("div", { class: "columns-actions" }, [
+        el("button", { class: "secondary", type: "button", onclick: () => commit(order, new Set()) }, "Show all"),
+        el("button", { class: "secondary", type: "button", onclick: () => { saveColumnLayout(columnsKey, null); onChange(); render(); } }, "Reset to default"),
+      ]));
+    };
+    render();
+    return box;
+  }, null, { small: true });
+}
+
+// One item's every field as a form - the "card" for a single row of a wide table,
+// including columns the table hides. ‹ › step through the rows currently shown (the
+// filter applies). Edits write straight into the item; closing re-renders the table.
+function openRowDetails(list, fields, opts, startItem, shownItems, onClose) {
+  let item = startItem;
+  let titleEl = null;
+  const body = el("div", { class: "row-details" });
+  const show = () => {
+    const pos = shownItems.indexOf(item);
+    if (titleEl) titleEl.textContent = opts.details.title ? opts.details.title(item) : "Details";
+    clear(body);
+    const go = (d) => { item = shownItems[pos + d]; show(); };
+    body.appendChild(el("div", { class: "row-details-nav" }, [
+      el("button", { class: "secondary", type: "button", disabled: pos <= 0 ? "" : null, onclick: () => go(-1), title: "Previous (Alt+↑)" }, "‹ Previous"),
+      el("span", { class: "list-count" }, `${pos + 1} of ${shownItems.length}`),
+      el("button", { class: "secondary", type: "button", disabled: pos >= shownItems.length - 1 ? "" : null, onclick: () => go(1), title: "Next (Alt+↓)" }, "Next ›"),
+    ]));
+    const grid = el("div", { class: "row-details-grid" });
+    for (const spec of fields) grid.appendChild(buildFieldFromSpec(spec, item, { rerender: show }));
+    body.appendChild(grid);
+    if (opts.extra) {
+      const extra = opts.extra(item, () => {});
+      if (extra) body.appendChild(extra);
+    }
+    const first = grid.querySelector("input:not([type=checkbox]):not([disabled]), select");
+    if (first) first.focus();
+  };
+  body.addEventListener("keydown", (e) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    // commit the focused control first (some fields write on change, not input)
+    if (document.activeElement) document.activeElement.dispatchEvent(new Event("change", { bubbles: true }));
+    const btn = body.querySelectorAll(".row-details-nav button")[e.key === "ArrowUp" ? 0 : 1];
+    if (btn && !btn.disabled) btn.click();
+  });
+  openModal("", () => body, onClose, { wide: true });
+  titleEl = body.closest(".modal").querySelector(".modal-title");
+  show();
+}
+
 // Same list/fields/opts shape as cardListEditor - one row per item, one column per
-// field, for a kind where a spreadsheet-style overview reads better than a stack of
-// cards (a handful of fields each, many items: standards, documents, ...). Reuses
-// duplicateItem()'s identity-uniqueness prompt and the same in-place moveItem()
-// mutation cardListEditor uses, so the two layouts can't drift in what they allow.
+// field. Reuses duplicateItem()'s identity-uniqueness prompt and the same in-place
+// moveItem() mutation cardListEditor uses, so the two layouts can't drift in what they
+// allow. Options beyond cardListEditor's:
+//   columnsKey - enables "⚙ Columns" (show/hide/reorder, persisted under that key)
+//   details    - {title(item)}: a ⤢ per row opens every field of that item as a form
 function tableListEditor(list, fields, opts) {
   const container = el("div", { class: "table-list-wrap" });
   let dragFromIdx = null;
+  let cols = fields;
 
   function moveItem(fromIdx, toIdx) {
     if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length) return;
@@ -247,11 +372,15 @@ function tableListEditor(list, fields, opts) {
         el("button", { class: "row-move", type: "button", title: "Move down", disabled: idx === list.length - 1 ? "" : null, onclick: () => moveItem(idx, idx + 1) }, "▼"),
       ])
     );
-    for (const spec of fields) {
+    for (const spec of cols) {
       row.appendChild(el("td", { "data-col": spec.key || null }, buildCellFromSpec(spec, item, { rerender })));
     }
     row.appendChild(
       el("td", { class: "row-table-actions" }, [
+        opts.details && el("button", {
+          class: "row-duplicate", type: "button", title: "Edit every field of this row (incl. hidden columns)",
+          onclick: () => openRowDetails(list, fields, opts, item, list.filter(matches), rerender),
+        }, "⤢"),
         ...(opts.rowActions ? opts.rowActions(item) : []),
         el(
           "button",
@@ -270,7 +399,7 @@ function tableListEditor(list, fields, opts) {
           "⧉"
         ),
         el("button", { class: "row-remove", type: "button", title: "Remove", onclick: () => { list.splice(idx, 1); notifyDirty(); rerender(); } }, "✕"),
-      ])
+      ].filter(Boolean))
     );
     return row;
   }
@@ -284,7 +413,7 @@ function tableListEditor(list, fields, opts) {
   function renderExtraRow(item) {
     const content = opts.extra(item, () => {});
     if (!content) return null;
-    return el("tr", { class: "array-item-extra" }, [el("td", { colspan: String(fields.length + 2) }, [content])]);
+    return el("tr", { class: "array-item-extra" }, [el("td", { colspan: String(cols.length + 2) }, [content])]);
   }
 
   // A long list (ADSL's ~150 variables, a 40-term codelist) gets a filter box that hides
@@ -297,7 +426,10 @@ function tableListEditor(list, fields, opts) {
   const countLabel = el("span", { class: "list-count" });
   filterInput.addEventListener("input", () => { filterText = filterInput.value.trim().toLowerCase(); rerender(); });
   filterInput.addEventListener("keydown", (e) => { if (e.key === "Escape" && filterInput.value) { e.stopPropagation(); filterInput.value = ""; filterText = ""; rerender(); } });
-  const toolbar = el("div", { class: "list-toolbar" }, [filterInput, countLabel]);
+  const columnsBtn = opts.columnsKey
+    ? el("button", { class: "secondary list-columns-btn", type: "button", title: "Show, hide or reorder columns", onclick: () => openColumnsDialog(opts.columnsKey, fields, rerender) })
+    : null;
+  const toolbar = el("div", { class: "list-toolbar" }, [filterInput, countLabel, columnsBtn && el("span", { class: "list-toolbar-spacer" }), columnsBtn].filter(Boolean));
   const host = el("div", { class: "table-list" });
 
   function matches(item) {
@@ -306,9 +438,17 @@ function tableListEditor(list, fields, opts) {
   }
 
   function rerender() {
+    if (opts.columnsKey) {
+      const layout = columnLayout(opts.columnsKey, fields);
+      cols = [layout.pinned, ...layout.order.filter((f) => !layout.hidden.has(f.key))];
+      columnsBtn.textContent = layout.hidden.size ? `⚙ Columns · ${layout.hidden.size} hidden` : "⚙ Columns";
+    }
     clear(container);
     clear(host);
-    if (list.length >= FILTER_MIN_ROWS || filterText) container.appendChild(toolbar);
+    const showFilter = list.length >= FILTER_MIN_ROWS || !!filterText;
+    filterInput.hidden = !showFilter;
+    countLabel.hidden = !showFilter;
+    if (showFilter || (columnsBtn && list.length)) container.appendChild(toolbar);
     // An empty list is just its "+ Add" button - no empty bordered grid.
     if (list.length) container.appendChild(host);
     const tbody = el("tbody", {});
@@ -325,10 +465,10 @@ function tableListEditor(list, fields, opts) {
     countLabel.textContent = filterText ? `${shown} of ${list.length} rows` : `${list.length} rows`;
     container.classList.toggle("is-filtered", !!filterText);
     if (filterText && !shown) {
-      tbody.appendChild(el("tr", {}, [el("td", { colspan: String(fields.length + 2), class: "field-hint", style: "padding:12px;" }, "No rows match the filter.")]));
+      tbody.appendChild(el("tr", {}, [el("td", { colspan: String(cols.length + 2), class: "field-hint", style: "padding:12px;" }, "No rows match the filter.")]));
     }
     const table = el("table", { class: "rows" }, [
-      el("thead", {}, [el("tr", {}, [el("th", {}, ""), ...fields.map((f) => el("th", { "data-col": f.key || null }, f.label)), el("th", {}, "")])]),
+      el("thead", {}, [el("tr", {}, [el("th", {}, ""), ...cols.map((f) => el("th", { "data-col": f.key || null }, f.label)), el("th", { class: "row-table-actions" }, "")])]),
       tbody,
     ]);
     host.appendChild(table);

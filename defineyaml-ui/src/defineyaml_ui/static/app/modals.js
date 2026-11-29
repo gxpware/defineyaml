@@ -85,7 +85,7 @@ function openModal(title, bodyBuilder, onClose, opts = {}) {
     close();
   }
   document.addEventListener("keydown", onKeydown);
-  const modal = el("div", { class: `modal${opts.small ? " modal-small" : ""}` }, [
+  const modal = el("div", { class: `modal${opts.small ? " modal-small" : ""}${opts.wide ? " modal-wide" : ""}` }, [
     el("div", { class: "modal-header" }, [el("div", { class: "modal-title" }, title), el("button", { class: "modal-close", type: "button", onclick: close }, "✕")]),
     el("div", { class: "modal-body" }, [bodyBuilder(close)]),
   ]);

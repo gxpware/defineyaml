@@ -1,3 +1,19 @@
+/* Vendored, unsubset (fonts/README.md): same rendering on every machine, offline. */
+@font-face {
+  font-family: "DY Inter";
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DY JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   --bg: #ffffff;
@@ -23,8 +39,8 @@
   --shadow-lg: 0 12px 40px rgba(16, 24, 40, 0.22);
   --radius: 8px;
   --radius-sm: 6px;
-  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "DY Inter", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: "DY JetBrains Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -60,9 +76,26 @@ body {
   font-family: var(--sans);
   font-size: 13px;
   line-height: 1.45;
+  letter-spacing: -0.005em;
+  /* cv05: tailed l, so l / I / 1 never read alike in labels. */
+  font-feature-settings: "cv05" 1;
+  /* Codes, OIDs and derivations must read literally: no "->"/"!=" ligatures. */
+  font-variant-ligatures: none;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Tabular figures only where numbers stack: Inter's tnum also widens "-" to figure width. */
+input[type=number], .kind-count, .tile-value, .sv-count, .sv-meta { font-variant-numeric: tabular-nums; }
+
+/* Form controls don't inherit font settings by default; later rules still set size/mono. */
+button, input, select, textarea {
+  font-family: inherit;
+  font-feature-settings: inherit;
+  font-variant-numeric: inherit;
+  font-variant-ligatures: inherit;
+  letter-spacing: inherit;
 }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
@@ -1030,3 +1063,23 @@ details.menu > summary.icon-summary { padding: 4px 11px; font-size: 16px; line-h
 .table-list table.rows thead th[data-col="name"] { z-index: 3; background: var(--bg-alt); }
 .table-list table.rows tr.array-item:hover > td.row-table-handle,
 .table-list table.rows tr.array-item:hover > td[data-col="name"] { background: var(--bg-alt); }
+
+/* Row actions (⤢ details, ✎, ⧉, ✕) stay in view at the right edge of a wide table. */
+.table-list table.rows td.row-table-actions,
+.table-list table.rows thead th.row-table-actions { position: sticky; right: 0; z-index: 1; background: var(--bg); box-shadow: -1px 0 0 var(--border); }
+.table-list table.rows thead th.row-table-actions { z-index: 3; background: var(--bg-alt); }
+.table-list table.rows tr.array-item:hover > td.row-table-actions { background: var(--bg-alt); }
+.list-toolbar-spacer { flex: 1; }
+.list-columns-btn { font-size: 11px; padding: 3px 9px; }
+
+.columns-list { display: flex; flex-direction: column; gap: 1px; max-height: 60vh; overflow-y: auto; }
+.columns-row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: var(--radius-sm); }
+.columns-row:hover { background: var(--bg-alt); }
+.columns-row.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.columns-row label { flex: 1; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
+.columns-row .drag-handle { cursor: grab; color: var(--text-dim); }
+.columns-actions { display: flex; gap: 8px; margin-top: 12px; }
+
+.modal.modal-wide { width: min(980px, 94vw); }
+.row-details-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.row-details-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 18px; }

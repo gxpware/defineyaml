@@ -233,6 +233,7 @@ async function renderDatasetVariables(host, working) {
       toggleableListEditor("datasets.variables", working.variables, variableFieldSpecs(hints), {
         newItem: () => ({ name: "", label: "", type: "text", mandatory: false }),
         addLabel: "+ Add variable",
+        details: { title: (v) => `Variable ${v.name || "(new)"}${v.label ? " - " + v.label : ""}` },
         // Only a saved variable can be renamed everywhere (references are on disk).
         rowActions: (item) => (savedNames.has(item.name)
           ? [el("button", { class: "row-duplicate", type: "button", title: "Rename this variable and every reference to it", onclick: () => renameVariableEverywhere(item) }, "✎")]

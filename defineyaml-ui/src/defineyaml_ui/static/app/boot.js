@@ -208,6 +208,7 @@ async function boot() {
     const saved = await API.getEditorState();
     state.autosave = !!saved.autosave;
     Object.assign(listViewState, saved.list_views || {});
+    Object.assign(listColumnState, saved.list_columns || {});
     // The URL wins (a reload, a bookmark, Back into this page); otherwise reopen the
     // last-viewed object - unless the URL explicitly says the overview (#/).
     const target = parseHash() || (location.hash === "#/" ? null : saved.kind && saved.key ? { kind: saved.kind, key: saved.key } : null);

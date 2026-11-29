@@ -38,8 +38,21 @@ edits asks first - Discard or stay.
 
 Tables with 12 or more rows (a dataset's variables, a codelist's terms)
 get a **Filter rows** box; reordering is paused while a filter is on. In
-wide tables the row handle and Name column stay in view while scrolling
-sideways. The editor follows the system's light/dark setting.
+wide tables the row handle, the Name column and the row actions (duplicate ⧉,
+remove ✕, ...) stay in view while scrolling sideways. The editor follows the
+system's light/dark setting.
+
+**A dataset** opens with its metadata collapsed to a one-line summary when it
+has variables (expanded when it has none); the toggle sticks for that dataset
+until reload. Its **variables** are always a table - no card view. Each row's
+**⤢** opens every field of that one variable as a form, hidden columns included,
+with Previous/Next (Alt+↑/↓) to step through the rows the filter shows.
+**⚙ Columns** shows, hides and reorders columns (Name stays first); the layout is
+saved per tree with the other editor preferences. Default order: Name, Label,
+Type, Length, Codelist, Standard, Origin, Mandatory, Role, Method, Comment,
+Value List, Display Format, Significant Digits; SAS Field Name, Same As,
+Non-standard, No data and OID override are hidden until shown. Other lists
+(terms, documents, ...) keep the Table/Card view toggle.
 
 The sidebar's **define.html ↗** and **define.xml ↗** links
 build the current tree on demand and open it in a new browser tab -
@@ -143,33 +156,35 @@ independently OID-referenced rather than read in sequence.
 The sidebar's "Standards & CT browser" link opens a separate window (`/cdisc-viewer`,
 [CLAUDE.md](CLAUDE.md) §2) - a local-first lookup for Controlled Terminology and standards
 metadata, independent of any one `define/` tree (so a window, not a tab).
-Two panels:
+Two tabs, each a toolbar over a list pane and a detail pane; the URL hash
+(`#ct/SDTM/2026-09-25/CL.C66742.NY`, `#folder/<path>`) keeps the place across reloads.
 
-**NCI EVS Controlled Terminology** - NCI's free, no-key CT export
-(`evs.nci.nih.gov`), one ODM-XML file per standard (SDTM, ADaM, SEND) per
-quarterly release. Per standard, "List versions" shows every dated release
-(newest first, back to 2011 - no separate "current release" entry, since the
-newest date *is* the current one) with a mark for the ones already on disk;
-pick one and "Download & browse" fetches it if needed - cached indefinitely
-per `(standard, date)` under `~/.cache/defineyaml/cdisc/nci-evs/`, never
-re-fetched once local - then browse and search its codelists and terms.
-"Check for updates" re-lists (the listing itself is cached 24h). If a local
-standards folder is configured for this tree, a **"Save to standards folder"**
-button converts the browsed release to a CDISC-DSB-style CT CSV and writes it
-to `terminology/<standard>/<STANDARD>_CT_<date>.csv` there - ready to scaffold
-datasets and codelists from, like any hand-downloaded export.
+**Controlled Terminology** - NCI's free, no-key CT export (`evs.nci.nih.gov`), one
+ODM-XML file per standard (SDTM, ADaM, SEND) per quarterly release. Pick the standard,
+then a release from one select: releases already on disk first, then every other dated
+release (back to 2011, with size). Picking one not on disk downloads it - cached
+indefinitely per `(standard, date)` under `~/.cache/defineyaml/cdisc/nci-evs/`, never
+re-fetched. The newest release on disk opens by default; a chip flags a newer one
+available, and ↻ re-checks NCI (the listing is otherwise cached 24h). Codelists filter
+by submission value, name or C-code (exact matches first, Enter opens the top one);
+terms filter within the open codelist. If a local standards folder is configured for
+this tree, **"Save to standards folder"** converts the open release to a
+CDISC-DSB-style CT CSV at `terminology/<standard>/<STANDARD>_CT_<date>.csv` there -
+ready to scaffold datasets and codelists from, like any hand-downloaded export.
 
 **Local standards folder** - a directory of CDISC CSV exports you maintain by
 hand (variable tables, CT term lists, CDASH, QRS supplements); new versions are
 yours to add as CDISC publishes them, this only reads. The path is **per-tree** -
 `standards.yaml`'s `standards_folder:` (absolute, or relative to the `define/`
-tree), set in the Standards editor or the Standards Viewer, no default. If the
+tree), set in the Standards editor or the Standards window, no default. If the
 path is set but the folder isn't there yet (a hand-edited `standards.yaml`, a
 cloned or moved tree), a **"Create this folder"** button next to the warning
 `mkdir -p`s it. Files are
-grouped by the folder's own layout; a global search box scans every CSV at once,
-and opening one file gives a paginated, column-searchable table plus a raw-CSV
-download. Browsing and searching run off a DuckDB cache at
+grouped by the folder's own layout (filterable by name); the toolbar's search scans
+every CSV as you type, showing up to 8 hits per file with blank columns hidden - a
+file's heading opens it filtered to the query. An open file is a paginated,
+row-filterable table (cells clamp to 3 lines, click a row to expand) plus a raw-CSV
+link. Browsing and searching run off a DuckDB cache at
 `<tree>/.cache/standards.duckdb` (one table per CSV, rebuilt for a file only when
 its size or mtime changes) so a big CT export isn't re-parsed on every request;
 `.cache/` is disposable and git-ignored. Without `duckdb` (a `defineyaml-ui` dependency) it

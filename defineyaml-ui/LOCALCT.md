@@ -99,7 +99,7 @@ clients').
   `define import`.
 - Absolute, or relative to the `define/` tree root
   (`defineyaml_ui/standard_scaffold.py`'s `resolve_folder`).
-- No default - the editor and the Standards Viewer both show it unset until set.
+- No default - the editor and the Standards window both show it unset until set.
 - `local_standards` itself is purely functional: every entry point takes the resolved
   folder `Path` as its first argument.
 
@@ -261,9 +261,9 @@ GET  /api/standards/external-dictionaries
 `/cdisc-viewer` (`defineyaml_ui/static/cdisc-viewer.{html,js,css}`) opens from the editor's
 `#sidebar-actions` row via a **named window target** (repeat clicks focus one window)
 - a separate window, not a tab, because both sources are global per-machine, not tied
-to one `define/` tree. Two panels: NCI EVS CT (per-standard version list, download &
-browse, term-detail table) and the local standards folder (path setting, global
-search, grouped file browser with a paginated in-file-searchable table).
+to one `define/` tree. Two tabs, laid out in [UI.md](UI.md): Controlled Terminology
+(standard + release toolbar, codelist list, term table) and Local folder (path, global
+search, grouped file list, paginated row-filterable table).
 
 ---
 

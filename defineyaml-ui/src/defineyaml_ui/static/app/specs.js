@@ -25,6 +25,9 @@ function variableFieldSpecs(hints) {
     const h = entryFor(item);
     return h ? h[field] || [] : [];
   };
+  // Column order = how often a column is filled in practice: identity and type first,
+  // then the references a reviewer checks, then the rare ones. `hidden` = off by default
+  // in the table (the user's ⚙ Columns choice overrides); the details editor shows all.
   const specs = [
     { key: "name", label: "Name", kind: "text", validate: (v) => requiredField("Name")(v) || variableNameWarnings(v) },
     {
@@ -34,11 +37,6 @@ function variableFieldSpecs(hints) {
     },
     { key: "type", label: "Type", kind: "select", options: VARIABLE_TYPES, validate: requiredField("Type") },
     { key: "length", label: "Length", kind: "number" },
-    { key: "significant_digits", label: "Significant Digits", kind: "number" },
-    { key: "display_format", label: "Display Format", kind: "text" },
-    { key: "mandatory", label: "Mandatory", kind: "checkbox" },
-    { key: "role", label: "Role", kind: "text", suggest: hints ? (item) => listFor(item, "role") : undefined },
-    { key: "sas_field_name", label: "SAS Field Name", kind: "text", hint: "Defaults to Name if left blank.", validate: (v) => variableNameWarnings(v) },
     {
       key: "codelist", label: "Codelist", kind: "ref",
       hint: "Reference by name, or oid:LITERAL. Double-click to search existing codelists or create a new one.",
@@ -46,6 +44,9 @@ function variableFieldSpecs(hints) {
       validate: hints ? (v, item) => codelistStandardCheck(v, entryFor(item)) : undefined,
       picker: (text, setValue) => openCodelistPicker(text, setValue),
     },
+    { key: "origin", label: "Origin", kind: "custom", render: (item, ctx) => originField(item, ctx) },
+    { key: "mandatory", label: "Mandatory", kind: "checkbox" },
+    { key: "role", label: "Role", kind: "text", suggest: hints ? (item) => listFor(item, "role") : undefined },
     {
       key: "method", label: "Method", kind: "ref",
       hint: "Reference by path under methods/ (e.g. adsl/trtsdt), or oid:LITERAL. Double-click to search existing methods or create a new one.",
@@ -61,14 +62,17 @@ function variableFieldSpecs(hints) {
       hint: "VARIABLE (a value list for this dataset) or DATASET.VARIABLE, from valuelists/.",
       suggest: () => valuelistRefList(state.selection && state.selection.kind === "datasets" ? state.working.name : null),
     },
-    { key: "same_as", label: "Same As (alias target)", kind: "ref", hint: "DATASET.VARIABLE this variable shares its definition with.", suggest: () => itemRefList(), validate: itemRefCheck },
-    { key: "origin", label: "Origin", kind: "custom", render: (item, ctx) => originField(item, ctx) },
-    { key: "is_non_standard", label: "Non-standard", kind: "yesonly", hint: "def:IsNonStandard - a sponsor-defined variable that isn't part of the standard." },
-    { key: "has_no_data", label: "No data", kind: "yesonly", hint: "def:HasNoData - the variable is submitted, but has no values." },
-    { key: "oid", label: "OID override", kind: "oid" },
+    { key: "display_format", label: "Display Format", kind: "text" },
+    { key: "significant_digits", label: "Significant Digits", kind: "number" },
+    { key: "sas_field_name", label: "SAS Field Name", kind: "text", hidden: true, hint: "Defaults to Name if left blank.", validate: (v) => variableNameWarnings(v) },
+    { key: "same_as", label: "Same As (alias target)", kind: "ref", hidden: true, hint: "DATASET.VARIABLE this variable shares its definition with.", suggest: () => itemRefList(), validate: itemRefCheck },
+    { key: "is_non_standard", label: "Non-standard", kind: "yesonly", hidden: true, hint: "def:IsNonStandard - a sponsor-defined variable that isn't part of the standard." },
+    { key: "has_no_data", label: "No data", kind: "yesonly", hidden: true, hint: "def:HasNoData - the variable is submitted, but has no values." },
+    { key: "oid", label: "OID override", kind: "oid", hidden: true },
   ];
   if (hints) {
-    specs.push({ key: "__standard", label: "Standard", kind: "custom", render: (item, ctx) => standardInfoField(entryFor(item), ctx) });
+    // Next to Codelist: the standard's definition is what its amber check compares against.
+    specs.splice(specs.findIndex((x) => x.key === "origin"), 0, { key: "__standard", label: "Standard", kind: "custom", render: (item, ctx) => standardInfoField(entryFor(item), ctx) });
   }
   return specs;
 }
@@ -86,9 +90,10 @@ function standardInfoField(entry, ctx = {}) {
   const s0 = sources[0];
   box.appendChild(
     el("button", {
-      class: "origin-chip", type: "button", title: "Show standard definition",
+      class: "origin-chip", type: "button", title: `Show standard definition - ${sources.map((s) => `${s.standard}/${s.unit}`).join(", ")}`,
       onclick: () => openStandardVariableOverlay(sources),
-    }, `ⓘ ${s0.standard}/${s0.unit}${s0.template ? " (≈" + s0.name + ")" : ""}${sources.length > 1 ? "  +" + (sources.length - 1) : ""}`)
+    // In a table cell the unit is the same on every row (the dataset's), so just the standard.
+    }, `ⓘ ${s0.standard}${ctx.cell ? "" : "/" + s0.unit}${s0.template ? " (≈" + s0.name + ")" : ""}${sources.length > 1 ? "  +" + (sources.length - 1) : ""}`)
   );
   return box;
 }
@@ -265,10 +270,16 @@ const STANDARD_FIELDS = [
 // kind can have more than one list-of-objects field.
 const listViewState = {};
 
-// Whether the datasets editor's general-metadata block is collapsed to its summary row.
-// In-memory only (an ordinary view preference, like sidebar collapse) - not persisted,
-// not part of any save payload.
-let datasetMetaCollapsed = false;
+// Table column layout per list, {viewKey: {order: [key...], hidden: [key...]}} - which
+// columns show and in what order. Persisted beside list_views (editor-state.json, per
+// tree) and restored in boot(). A key missing from `order` (a field added since, or one
+// only present with standard hints) falls back to its spec position and `hidden` flag.
+const listColumnState = {};
+
+// Datasets editor: whether the metadata block is collapsed, per dataset key, for this
+// session. Absent = the default: collapsed once the dataset has variables (the list is
+// what you came for), open when it has none (a new dataset - metadata is the first job).
+const datasetMetaCollapsed = new Map();
 
 // A toggle between tableListEditor and cardListEditor over the same list/fields/opts -
 // every list-of-objects editor gets one. Table view is the default (a compact grid reads
@@ -276,6 +287,9 @@ let datasetMetaCollapsed = false;
 // narrower editor than card view, opts.extra dropping to a full-width row underneath);
 // the user can switch any single list to cards, file-by-file, and that choice persists.
 function toggleableListEditor(viewKey, list, fields, opts) {
+  // A list whose table carries a per-row details editor needs no card view - that
+  // editor is the card, for one item at a time.
+  if (opts.details) return tableListEditor(list, fields, { ...opts, columnsKey: viewKey });
   const wrap = el("div", {});
   const body = el("div", {});
   const toggle = el("button", { class: "secondary", type: "button", style: "font-size:11px;padding:3px 8px;margin-bottom:8px;" });
