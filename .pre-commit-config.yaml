@@ -2,12 +2,15 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # Vendored licence texts stay byte-for-byte as upstream ships them.
       - id: trailing-whitespace
+        exclude: ^defineyaml-ui/src/defineyaml_ui/static/fonts/
       - id: end-of-file-fixer
+        exclude: ^defineyaml-ui/src/defineyaml_ui/static/fonts/
       - id: check-yaml
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.6.0
+    rev: v0.17.6
     hooks:
       - id: ruff
         args: [--fix]

@@ -64,7 +64,7 @@ jobs:
           fetch-depth: 0        # tags -> hatch-vcs version
       - name: Install uv
         run: curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
-      - run: uv sync --all-extras --python "${PYTHON_VERSION}"
+      - run: uv sync --all-packages --python "${PYTHON_VERSION}"
       - name: Build binary
         run: |
           uv run pyinstaller packaging/define.spec
@@ -72,7 +72,7 @@ jobs:
       - name: Stage tarball
         run: |
           mkdir -p out
-          cp dist/define LICENSE README.md XMLYAML.md LOCALCT.md CLI.md SETUP.md out/
+          cp dist/define LICENSE README.md define-xml/DEFINEXML.md defineyaml/XMLYAML.md defineyaml/CLI.md defineyaml-ui/UI.md defineyaml-ui/LOCALCT.md SETUP.md out/
           tar czf "define-linux-${{ matrix.arch }}.tar.gz" -C out .
       - name: Install nfpm
         run: |
@@ -115,7 +115,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: uv sync --all-extras
+      - run: uv sync --all-packages
       - name: Build binary
         run: |
           uv run pyinstaller packaging/define.spec
@@ -143,7 +143,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: uv sync --all-extras
+      - run: uv sync --all-packages
       - name: Build binary
         run: |
           uv run pyinstaller packaging/define.spec

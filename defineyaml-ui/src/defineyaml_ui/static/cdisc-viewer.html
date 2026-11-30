@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standards</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232b5cdb'/%3E%3Cpath d='M4 4h8M4 8h8M4 12h5' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/cdisc-viewer.css">
+</head>
+<body>
+<div class="sv">
+  <header class="sv-top">
+    <h1>Standards</h1>
+    <nav class="sv-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="ct">Controlled Terminology</button>
+      <button type="button" role="tab" data-tab="folder">Local folder</button>
+    </nav>
+  </header>
+  <section id="tab-ct" class="sv-tab" hidden>
+    <div class="sv-toolbar" id="ct-toolbar"></div>
+    <div class="sv-split">
+      <div class="sv-pane sv-pane-list" id="ct-list"></div>
+      <div class="sv-pane sv-pane-main" id="ct-terms"></div>
+    </div>
+  </section>
+  <section id="tab-folder" class="sv-tab" hidden>
+    <div class="sv-toolbar" id="folder-toolbar"></div>
+    <div class="sv-split">
+      <div class="sv-pane sv-pane-list" id="folder-files"></div>
+      <div class="sv-pane sv-pane-main" id="folder-main"></div>
+    </div>
+  </section>
+</div>
+<script src="/static/cdisc-viewer.js"></script>
+</body>
+</html>

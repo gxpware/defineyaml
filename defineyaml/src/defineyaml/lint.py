@@ -1,0 +1,1050 @@
+"""`define lint` (CLAUDE.md build order step 4): everything Define-XML's XSD and this
+tool's own pydantic models don't already catch - cross-reference integrity, orphaned
+objects, and the project's own documented conventions (CLAUDE.md §3/§6/§7.5).
+
+Deliberately tolerant, the same posture as defineyaml_ui/usages.py: one file with a schema error
+is reported on its own, and every other check still runs against whatever *did* load -
+unlike `define build`'s linker pass, which hard-fails the whole run on the first problem
+(correctly so; a build should never silently emit a partial define.xml). A linter's job is
+finding as much as it can in one pass, not stopping at the first thing wrong.
+
+Severities:
+  - "error": would also fail `define build` (a duplicate slug, an unresolved reference,
+    a file that doesn't validate against its model).
+  - "warning": schema-valid but worth a human's attention - a convention drifted from,
+    an unreferenced object, a likely oversight.
+  - "info": CLAUDE.md §3's `{oid: ...}`/`oid:` escape hatches, surfaced "for visibility,
+    not restriction" - not a defect, just something worth a human confirming is
+    intentional (round-tripping a define.xml this tool didn't generate) rather than
+    something that crept in by accident.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import BaseModel, ValidationError
+
+from . import ct
+from . import oid as oidmod
+from . import tree as treemod
+from .linker import LinkError, build_symbol_table, load_tree
+from .models import EnumeratedCodeList
+from .models.common import RefByOid
+from .xml_emit import build_odm
+
+_COLLECTION_KINDS = (
+    "datasets",
+    "codelists",
+    "methods",
+    "comments",
+    "whereclauses",
+    "valuelists",
+    "analysis_results",
+)
+_ALL_KINDS = ("study", "standards", "documents", *_COLLECTION_KINDS)
+
+# kinds excluded from the duplicate-name/slug-collision scan: CLAUDE.md §3 explicitly
+# allows two def:Standard entries to share a bare Name (different CT vintages or IG
+# versions) - the real ambiguity there is caught by standard_lookup_key's qualified key
+# at xref-integrity time, not by a same-kind-same-slug scan like this one.
+_NAME_SCAN_EXCLUDED = ("study", "standards", "documents")
+
+
+@dataclass
+class LintFinding:
+    severity: str  # "error" | "warning" | "info"
+    rule: str
+    message: str
+    path: str | None = None
+
+    def __str__(self) -> str:
+        loc = f" ({self.path})" if self.path else ""
+        return f"{self.severity}: [{self.rule}] {self.message}{loc}"
+
+
+LoadedObjects = dict[tuple[str, str], tuple[BaseModel, Path]]
+
+
+def run_lint(root: Path) -> list[LintFinding]:
+    findings: list[LintFinding] = []
+    objects = _load_tolerant(root, findings)
+    _check_xref_and_orphans(root, findings)
+    _check_duplicate_names_and_slug_collisions(objects, findings)
+    _check_analysis_ct(objects, findings)
+    _check_expression_contexts(objects, findings)
+    _check_undocumented_methods(objects, findings)
+    _check_valuelist_where_shape(objects, findings)
+    _check_oid_visibility(objects, findings)
+    _check_dataset_order(objects, findings)
+    _check_collected_origin_page_ref(objects, findings)
+    _check_spec_rules(objects, findings)
+    return findings
+
+
+def _path_for(root: Path, kind: str, key: str) -> Path:
+    spec = treemod.KIND_SPECS[kind]
+    return (
+        root / spec.filename if spec.singleton else root / spec.subdir / f"{key}.yaml"
+    )
+
+
+def _load_tolerant(root: Path, findings: list[LintFinding]) -> LoadedObjects:
+    """Every object that validates against its own model, keyed by (kind, key) - one
+    validation failure is reported and skipped, not fatal to the objects around it.
+    """
+    objects: LoadedObjects = {}
+    for kind in _ALL_KINDS:
+        for item in treemod.list_items(root, kind):
+            key = item["key"]
+            path = _path_for(root, kind, key)
+            try:
+                data = treemod.read_object(root, kind, key)
+                model = treemod.validate(kind, data)
+            except ValidationError as exc:
+                findings.append(LintFinding("error", "schema", str(exc), str(path)))
+                continue
+            # Deliberately broad: lint reports any one broken file and keeps going.
+            except Exception as exc:  # noqa: BLE001
+                findings.append(
+                    LintFinding("error", "schema", f"failed to load: {exc}", str(path))
+                )
+                continue
+            objects[(kind, key)] = (model, path)
+    return objects
+
+
+def _check_xref_and_orphans(root: Path, findings: list[LintFinding]) -> None:
+    """Reuses the real build pipeline (linker + xml_emit) rather than re-implementing
+    reference resolution - lint and build can never disagree about what resolves. The
+    tradeoff: like `build` itself, this stops at the first LinkError (a duplicate name,
+    an unresolved reference, an OID collision) rather than collecting every one - a
+    genuinely different, harder problem (register()/resolve_ref() raise immediately by
+    design) left to a future pass. Everything else this module checks is independent of
+    this succeeding, so one unresolved reference doesn't blank out the rest of the report.
+    """
+    try:
+        tree = load_tree(root)
+        table = build_symbol_table(tree)
+        build_odm(tree, table)
+    except LinkError as exc:
+        findings.append(LintFinding("error", "xref", str(exc)))
+        return
+    # def:WhereClauseDef orphans this also catches ARM's use of one (an
+    # arm:AnalysisDataset's where: resolves through the same table.lookup("whereclause",
+    # ...) call as a value list entry's does, marking it referenced either way) - so
+    # "named where clauses unused across ARM + value lists" falls out of this for free,
+    # not as a separate scan.
+    for kind, key, path in table.orphans(
+        ("codelist", "method", "comment", "whereclause")
+    ):
+        findings.append(
+            LintFinding(
+                "warning", "orphan", f"{kind} {key!r} is never referenced", str(path)
+            )
+        )
+
+
+def _slug_for(kind: str, key: str, data: dict) -> str | None:
+    """Mirrors linker.py's own key derivation (name-based for most kinds, path-based for
+    the "no Name in Define-XML" kinds, dataset+variable for value lists) - the same
+    normalisation a real build would apply when registering this object in the symbol
+    table. Written independently of defineyaml_ui/usages.py's identical _identity_slug rather
+    than importing it, since that one is that module's own private helper.
+    """
+    if kind in ("methods", "comments", "whereclauses", "analysis_results"):
+        return oidmod.path_to_slug(key)
+    if kind == "valuelists":
+        dataset, variable = data.get("dataset"), data.get("variable")
+        return (
+            f"{oidmod.slugify(dataset)}.{oidmod.slugify(variable)}"
+            if dataset and variable
+            else None
+        )
+    name = data.get("name")
+    return oidmod.slugify(name) if name else None
+
+
+def _check_duplicate_names_and_slug_collisions(
+    objects: LoadedObjects, findings: list[LintFinding]
+) -> None:
+    """Two independent checks sharing one slug computation:
+    - same kind, same slug -> "error": build_symbol_table's register() would hard-fail
+      on this too (CLAUDE.md's "a collision is a naming problem the humans should fix"),
+      surfaced here before a full build is needed to discover it, and every such
+      collision is listed in one pass rather than just the first.
+    - same slug, different kinds -> "warning": not a build failure (OIDs are
+      kind-prefixed, so IG.ADSL and MT.ADSL can't collide), but a name reused across
+      kinds reads as confusing in a report or a review, worth a human's attention.
+    """
+    by_kind_slug: dict[str, dict[str, list[tuple[str, Path]]]] = {}
+    by_slug: dict[str, list[tuple[str, str, Path]]] = {}
+    for (kind, key), (model, path) in objects.items():
+        if kind in _NAME_SCAN_EXCLUDED:
+            continue
+        slug = _slug_for(kind, key, model.model_dump())
+        if slug is None:
+            continue
+        by_kind_slug.setdefault(kind, {}).setdefault(slug, []).append((key, path))
+        by_slug.setdefault(slug, []).append((kind, key, path))
+
+    for kind, slugs in by_kind_slug.items():
+        for slug, entries in slugs.items():
+            if len(entries) > 1:
+                where = ", ".join(str(p) for _, p in entries)
+                findings.append(
+                    LintFinding(
+                        "error",
+                        "slug-collision",
+                        f"{len(entries)} {kind} objects derive the same OID slug {slug!r}: {where}",
+                    )
+                )
+
+    for slug, entries in by_slug.items():
+        kinds_involved = {k for k, _, _ in entries}
+        if len(kinds_involved) > 1:
+            where = ", ".join(f"{k} {key!r} ({path})" for k, key, path in entries)
+            findings.append(
+                LintFinding(
+                    "warning",
+                    "duplicate-name",
+                    f"name {slug!r} is used by more than one object kind: {where}",
+                )
+            )
+
+
+def _check_analysis_ct(objects: LoadedObjects, findings: list[LintFinding]) -> None:
+    """arm:AnalysisResult's AnalysisReason/AnalysisPurpose are XSD-extensible unions
+    (CLAUDE.md §8, "Resolved") - a sponsor value is schema-valid, so this is a warning
+    flagging it for a second look, not a hard error.
+    """
+    for (kind, key), (model, path) in objects.items():
+        if kind != "analysis_results":
+            continue
+        for result in model.results:
+            if result.reason not in ct.ANALYSIS_REASON_CT:
+                findings.append(
+                    LintFinding(
+                        "warning",
+                        "analysis-ct",
+                        f"result {result.name!r}: reason {result.reason!r} is not in the CDISC 2.1 controlled list - confirm this sponsor extension is intentional",
+                        str(path),
+                    )
+                )
+            if result.purpose not in ct.ANALYSIS_PURPOSE_CT:
+                findings.append(
+                    LintFinding(
+                        "warning",
+                        "analysis-ct",
+                        f"result {result.name!r}: purpose {result.purpose!r} is not in the CDISC 2.1 controlled list - confirm this sponsor extension is intentional",
+                        str(path),
+                    )
+                )
+
+
+def _check_expression_contexts(
+    objects: LoadedObjects, findings: list[LintFinding]
+) -> None:
+    """CLAUDE.md §7.5: 'Declare the permitted set once in study.yaml... and lint every
+    context: against it' - applies to both MethodDef.expressions[].context and
+    arm:ProgrammingCode's context (AnalysisResult.programming_code.context), the two
+    FormalExpression-shaped fields in the model. Opt-in: a study.yaml that hasn't
+    declared expression_contexts: at all is a project that hasn't adopted the
+    convention yet, not one violating it, so this is silent rather than flagging every
+    context ever written.
+    """
+    study_entry = objects.get(("study", "study"))
+    if study_entry is None:
+        return
+    study_model, _ = study_entry
+    allowed = set(study_model.expression_contexts)
+    if not allowed:
+        return
+    for (kind, key), (model, path) in objects.items():
+        if kind == "methods":
+            for expr in model.expressions:
+                if expr.context not in allowed:
+                    findings.append(
+                        LintFinding(
+                            "warning",
+                            "expression-context",
+                            f"context {expr.context!r} is not declared in study.yaml's expression_contexts:",
+                            str(path),
+                        )
+                    )
+        if kind == "analysis_results":
+            for result in model.results:
+                pc = result.programming_code
+                if (
+                    pc is not None
+                    and pc.context is not None
+                    and pc.context not in allowed
+                ):
+                    findings.append(
+                        LintFinding(
+                            "warning",
+                            "expression-context",
+                            f"result {result.name!r}: programming_code context {pc.context!r} is not declared in study.yaml's expression_contexts:",
+                            str(path),
+                        )
+                    )
+
+
+def _check_undocumented_methods(
+    objects: LoadedObjects, findings: list[LintFinding]
+) -> None:
+    """MethodDef._check_expressions already hard-requires description: whenever
+    expressions: is present (CLAUDE.md §7.5). The gap that leaves open is a method with
+    *neither* - name/type and nothing else explaining what it does, which is schema-valid
+    (both fields are optional) but useless to a reviewer or the define.html reader.
+    """
+    for (kind, key), (model, path) in objects.items():
+        if kind != "methods":
+            continue
+        if not model.description and not model.expressions:
+            findings.append(
+                LintFinding(
+                    "warning",
+                    "undocumented-method",
+                    f"method {key!r} has neither description: nor expressions: - nothing explains what it does",
+                    str(path),
+                )
+            )
+
+
+def _check_collected_origin_page_ref(
+    objects: LoadedObjects, findings: list[LintFinding]
+) -> None:
+    """Define-XML business rule: a def:Origin's def:DocumentRef/def:PDFPageRef is
+    *required* (not merely allowed) when Type="Collected" and Source is Investigator or
+    Subject - a collected field is assumed to have an annotated CRF page. Neither the XSD
+    (def:DocumentRef and def:PDFPageRef are both optional there) nor the model enforces
+    it, so it's a warning: the origin fits the condition but points at no page.
+    """
+
+    def origins(model, kind):
+        if kind == "datasets":
+            for v in model.variables:
+                for origin in v.origins():
+                    yield v.name, origin
+        elif kind == "valuelists":
+            for e in model.entries:
+                for origin in e.item.origins():
+                    yield e.name, origin
+
+    for (kind, key), (model, path) in objects.items():
+        if kind not in ("datasets", "valuelists"):
+            continue
+        for where, origin in origins(model, kind):
+            if (
+                origin.type == "Collected"
+                and origin.data_source in ("Investigator", "Subject")
+                and origin.document is None
+                and origin.pages is None
+            ):
+                findings.append(
+                    LintFinding(
+                        "warning",
+                        "collected-origin-page-ref",
+                        f"{key}:{where} origin is Collected / {origin.data_source} but cites no "
+                        "CRF page - Define-XML requires a def:DocumentRef with def:PDFPageRef here",
+                        str(path),
+                    )
+                )
+
+
+def _where_shape(where) -> str:
+    if hasattr(where, "any"):  # where: {any: [...]} - each branch has its own shape
+        return "any"
+    return "inline" if isinstance(where, list) else "named"
+
+
+def _check_valuelist_where_shape(
+    objects: LoadedObjects, findings: list[LintFinding]
+) -> None:
+    """Not a Define-XML rule - a project-consistency smell. A value list's entries each
+    pick their where: independently (a named reference, string/{oid: ...}, or an inline
+    condition list), and either is always valid, but a value list that mixes the two
+    styles across its own entries reads as if it grew ad hoc rather than by one
+    consistent authoring convention, which is worth a second look.
+    """
+    for (kind, key), (model, path) in objects.items():
+        if kind != "valuelists":
+            continue
+        shapes = {_where_shape(entry.where) for entry in model.entries} - {"any"}
+        if len(shapes) > 1:
+            findings.append(
+                LintFinding(
+                    "warning",
+                    "valuelist-where-shape",
+                    f"value list {key!r} mixes named where: references and inline condition lists across its entries",
+                    str(path),
+                )
+            )
+
+
+def _check_oid_visibility(objects: LoadedObjects, findings: list[LintFinding]) -> None:
+    """CLAUDE.md §3: both the `oid:` override and the `{oid: ...}` reference-side escape
+    hatch exist for round-tripping a define.xml this tool didn't generate - legitimate,
+    but 'define lint reports overrides so they stay visible rather than accumulating
+    silently.' This walks every loaded object's full field tree (not just the fields
+    this module happens to know about), so a new model growing an oid: or a Ref-typed
+    field is covered automatically, without lint needing to be told about it.
+    """
+    for (kind, key), (model, path) in objects.items():
+        _walk_for_oid_visibility(model, f"{kind}/{key}", path, findings)
+
+
+def _walk_for_oid_visibility(
+    obj, location: str, path: Path, findings: list[LintFinding]
+) -> None:
+    if isinstance(obj, RefByOid):
+        findings.append(
+            LintFinding(
+                "info",
+                "literal-oid-ref",
+                f"{location} references {{oid: {obj.oid}}} directly, bypassing the symbol table - confirm this is round-tripping an OID this tool didn't derive, not something that could be a normal name reference",
+                str(path),
+            )
+        )
+        return
+    if isinstance(obj, BaseModel):
+        for field_name, field_info in obj.__class__.model_fields.items():
+            value = getattr(obj, field_name)
+            if (
+                field_name == "oid"
+                and value is not None
+                and not field_info.is_required()
+            ):
+                findings.append(
+                    LintFinding(
+                        "info",
+                        "oid-override",
+                        f"{location}.oid = {value!r} is an explicit OID override - confirm it's intentional (round-tripping an existing define.xml's OIDs), not left over from an import",
+                        str(path),
+                    )
+                )
+            _walk_for_oid_visibility(value, f"{location}.{field_name}", path, findings)
+        return
+    if isinstance(obj, list):
+        for i, item in enumerate(obj):
+            _walk_for_oid_visibility(item, f"{location}[{i}]", path, findings)
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            _walk_for_oid_visibility(v, f"{location}.{k}", path, findings)
+
+
+def _check_dataset_order(objects: LoadedObjects, findings: list[LintFinding]) -> None:
+    """study.yaml's dataset_order: names datasets by Dataset.name:, not by file key -
+    a rename that doesn't update dataset_order: (or a plain typo) leaves a stale entry
+    that _ordered_datasets() (linker.py) silently drops rather than erroring on, since
+    the loader has no reporting channel of its own. This is where that gets surfaced.
+    """
+    study_entry = objects.get(("study", "study"))
+    if study_entry is None:
+        return
+    study_model, path = study_entry
+    if not study_model.dataset_order:
+        return
+    real_names = {
+        model.name
+        for (kind, _key), (model, _path) in objects.items()
+        if kind == "datasets"
+    }
+    for name in study_model.dataset_order:
+        if name not in real_names:
+            findings.append(
+                LintFinding(
+                    "error",
+                    "dataset-order",
+                    f"dataset_order: names {name!r}, which doesn't match any dataset's name: - a stale entry from a rename, or a typo",
+                    str(path),
+                )
+            )
+
+
+# ---------------------------------------------------------------------------
+# Define-XML 2.1 business rules (spec PDF section numbers). The XSD accepts every
+# violation below. Severity: "error" where the spec says must/shall/required,
+# "warning" where it says should, or the rule applies only when
+# odm.context is Submission (§4.9).
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class _Ctx:
+    submission: bool
+    standards: list  # StandardDef
+    acrf: set[str]  # slugs/OIDs of documents.yaml annotated_crf entries
+    datasets: dict[str, object]  # dataset name (slug) -> Dataset
+    findings: list[LintFinding]
+
+    def add(self, severity: str, rule: str, message: str, path: Path) -> None:
+        self.findings.append(LintFinding(severity, rule, message, str(path)))
+
+
+def _std_family(name: str) -> str | None:
+    upper = name.upper()
+    for prefix, family in (("SDTMIG", "SDTM"), ("SENDIG", "SEND"), ("ADAMIG", "ADAM")):
+        if upper.startswith(prefix):
+            return family
+    return None
+
+
+def _resolve_standard(ctx: _Ctx, ref):
+    """The StandardDef a standard: reference names, or None (unresolvable is xref's job)."""
+    if ref is None:
+        return None
+    for std in ctx.standards:
+        derived = oidmod.standard_oid(std.name)
+        if isinstance(ref, RefByOid):
+            if ref.oid in (std.oid, derived):
+                return std
+        elif oidmod.slugify(ref) == oidmod.slugify(std.name):
+            return std
+    return None
+
+
+def _dataset_family(ctx: _Ctx, ds) -> str | None:
+    """SDTM / SEND / ADAM for a dataset: from its standard:, else from purpose: (an
+    Analysis dataset is ADaM; a Tabulation one is SEND only if the tree has SENDIG and
+    no SDTMIG), else None."""
+    std = _resolve_standard(ctx, ds.standard)
+    if std is not None and _std_family(std.name):
+        return _std_family(std.name)
+    if ds.purpose == "Analysis":
+        return "ADAM"
+    families = {_std_family(s.name) for s in ctx.standards} - {None}
+    if "SEND" in families and "SDTM" not in families:
+        return "SEND"
+    if "SDTM" in families:
+        return "SDTM"
+    return None
+
+
+def _ref_key(ref) -> str:
+    return ref.oid if isinstance(ref, RefByOid) else oidmod.slugify(ref)
+
+
+def _check_spec_rules(objects: LoadedObjects, findings: list[LintFinding]) -> None:
+    study = objects.get(("study", "study"))
+    standards = objects.get(("standards", "standards"))
+    documents = objects.get(("documents", "documents"))
+    ctx = _Ctx(
+        submission=study is None or study[0].odm.context == "Submission",
+        standards=list(standards[0].standards) if standards else [],
+        acrf=set(),
+        datasets={
+            oidmod.slugify(m.name): m
+            for (k, _), (m, _) in objects.items()
+            if k == "datasets"
+        },
+        findings=findings,
+    )
+    if documents:
+        doc_model = documents[0]
+        ctx.acrf = {_ref_key(r) for r in doc_model.annotated_crf}
+        # An {oid: LF.X} reference and a name reference to the same document both match.
+        by_name = {oidmod.slugify(d.name): d for d in doc_model.documents}
+        for key in list(ctx.acrf):
+            doc = by_name.get(key)
+            if doc is not None:
+                ctx.acrf.add(doc.oid or oidmod.leaf_document_oid(doc.name))
+    if study is not None:
+        _rules_study(ctx, *study)
+    if standards is not None:
+        _rules_standards(ctx, *standards)
+    for (kind, _key), (model, path) in objects.items():
+        if kind == "datasets":
+            _rules_dataset(ctx, model, path)
+        elif kind == "valuelists":
+            _rules_valuelist(ctx, model, path)
+        elif kind == "codelists":
+            _rules_codelist(ctx, model, path)
+        elif kind == "methods":
+            _rules_method(ctx, model, path)
+
+
+def _rules_study(ctx: _Ctx, study, path: Path) -> None:
+    if not re.fullmatch(r"2\.1\.\d+", study.metadata_version.define_version):
+        ctx.add(
+            "error",
+            "define-version",
+            f"metadata_version.define_version {study.metadata_version.define_version!r} "
+            "must be 2.1.n (§5.3.5)",
+            path,
+        )
+    if not (study.study.description or "").strip():
+        ctx.add(
+            "warning",
+            "study-description",
+            "study.description is empty - StudyDescription is required (§5.3.4.3)",
+            path,
+        )
+    if ctx.submission and not ctx.standards:
+        ctx.add(
+            "warning",
+            "submission-standards",
+            "no standards in standards.yaml - def:Standards is required when "
+            "odm.context is Submission (§5.3.6)",
+            path,
+        )
+
+
+def _rules_standards(ctx: _Ctx, model, path: Path) -> None:
+    for std in model.standards:
+        if std.type == "CT" and not std.publishing_set:
+            ctx.add(
+                "error",
+                "standard-publishing-set",
+                f"standard {std.name} {std.version}: a CT standard needs publishing_set: (§5.3.6.1)",
+                path,
+            )
+        if std.type != "CT" and std.publishing_set:
+            ctx.add(
+                "error",
+                "standard-publishing-set",
+                f"standard {std.name} {std.version}: publishing_set: applies only to "
+                "Type CT (§5.3.6.1)",
+                path,
+            )
+
+
+def _type_rules(ctx: _Ctx, var, where: str, path: Path) -> None:
+    """ItemDef DataType, Length, SignificantDigits, codelist (§4.3.1, §4.4, §5.3.12)."""
+    if var.type not in ct.DEFINE_DATA_TYPES:
+        ctx.add(
+            "warning",
+            "data-type",
+            f"{where}: type {var.type!r} is ODM-valid but not a Define-XML 2.1 data type (§4.3.1)",
+            path,
+        )
+    sized = var.type in ("text", "integer", "float")
+    if sized and var.length is None:
+        ctx.add(
+            "error",
+            "length",
+            f"{where}: type {var.type} requires length: (§5.3.12)",
+            path,
+        )
+    if not sized and var.length is not None:
+        ctx.add(
+            "warning",
+            "length",
+            f"{where}: length: should be given only for text, integer or float (§5.3.12)",
+            path,
+        )
+    if var.type == "float" and var.significant_digits is None:
+        ctx.add(
+            "error",
+            "significant-digits",
+            f"{where}: type float requires significant_digits: (§5.3.12)",
+            path,
+        )
+    if var.codelist is not None and var.type in (
+        "date",
+        "time",
+        "datetime",
+        "partialDate",
+        "partialTime",
+        "partialDatetime",
+        "incompleteDatetime",
+        "durationDatetime",
+        "intervalDatetime",
+    ):
+        ctx.add(
+            "error",
+            "date-codelist",
+            f"{where}: a {var.type} variable cannot have a codelist (§4.4)",
+            path,
+        )
+
+
+def _origin_rules(ctx: _Ctx, var, family: str | None, where: str, path: Path) -> None:
+    """def:Origin Type/Source by standard (§4.3.2.1-3), Derived needs a method
+    (§5.3.12.3), Predecessor names its source, Collected cites the aCRF (§5.3.7.1.1)."""
+    origins = var.origins()
+    if any(o.type == "Derived" for o in origins) and var.method is None:
+        ctx.add(
+            "error",
+            "derived-method",
+            f"{where}: a Derived origin requires method: (§5.3.9.2 MethodOID)",
+            path,
+        )
+    for o in origins:
+        if o.type == "Predecessor":
+            if not o.source:
+                ctx.add(
+                    "error",
+                    "predecessor-source",
+                    f"{where}: a Predecessor origin names the copied DATASET.VARIABLE in source: (§4.3.2.2)",
+                    path,
+                )
+            if o.data_source is not None:
+                ctx.add(
+                    "warning",
+                    "origin-source",
+                    f"{where}: a Predecessor origin doesn't use data_source: (§4.3.2.1-2)",
+                    path,
+                )
+        elif family in ("SDTM", "ADAM") and o.data_source is None:
+            ctx.add(
+                "error",
+                "origin-source",
+                f"{where}: {family} needs data_source: on a {o.type} origin (§4.3.2.1-2)",
+                path,
+            )
+        if family == "SEND" and o.data_source is not None:
+            ctx.add(
+                "warning",
+                "origin-source",
+                f"{where}: SEND origins don't use data_source: (§4.3.2.3)",
+                path,
+            )
+        if family in ("SDTM", "ADAM") and o.type == "Not Available":
+            ctx.add(
+                "error",
+                "origin-type",
+                f"{where}: origin type Not Available is not valid for {family} (§4.3.2.1-2)",
+                path,
+            )
+        if (
+            family == "ADAM"
+            and o.type in ("Derived", "Assigned")
+            and o.data_source not in (None, "Sponsor")
+        ):
+            ctx.add(
+                "error",
+                "origin-source",
+                f"{where}: ADaM {o.type} origins have data_source: Sponsor (§4.3.2.2)",
+                path,
+            )
+        if family == "SDTM" and o.data_source is not None:
+            allowed = {
+                "Collected": {"Subject", "Investigator", "Vendor"},
+                "Derived": {"Vendor", "Sponsor"},
+                "Assigned": {"Vendor", "Sponsor"},
+                "Protocol": {"Sponsor"},
+            }.get(o.type)
+            if allowed is not None and o.data_source not in allowed:
+                ctx.add(
+                    "error",
+                    "origin-source",
+                    f"{where}: SDTM {o.type} with data_source {o.data_source} is not a "
+                    "valid combination (§4.3.2.1)",
+                    path,
+                )
+        if o.type == "Collected" and o.data_source in ("Investigator", "Subject"):
+            refs = o.document_refs()
+            if refs and not any(r.all_page_refs() for r in refs):
+                ctx.add(
+                    "warning",
+                    "collected-origin-page-ref",
+                    f"{where}: a Collected / {o.data_source} origin's document reference "
+                    "needs pages: (def:PDFPageRef, §5.3.7.1.1)",
+                    path,
+                )
+            if ctx.acrf and refs and not any(_ref_key(r.ref) in ctx.acrf for r in refs):
+                ctx.add(
+                    "warning",
+                    "collected-origin-acrf",
+                    f"{where}: a Collected / {o.data_source} origin should point to the "
+                    "annotated CRF (documents.yaml annotated_crf:, §5.3.12.3)",
+                    path,
+                )
+        if o.document is None and (o.pages is not None or o.pages_title is not None):
+            ctx.add(
+                "warning",
+                "pages-without-document",
+                f"{where}: pages:/pages_title: without document: are not emitted",
+                path,
+            )
+
+
+def _rules_dataset(ctx: _Ctx, ds, path: Path) -> None:
+    family = _dataset_family(ctx, ds)
+    name = ds.name
+    std = _resolve_standard(ctx, ds.standard)
+    # §5.3.11 def:StandardOID / def:IsNonStandard
+    has_ig = any(s.type == "IG" for s in ctx.standards)
+    if family is not None and has_ig:  # no IG declared: submission-standards covers it
+        if ds.standard is None and not ds.is_non_standard:
+            ctx.add(
+                "error",
+                "dataset-standard",
+                f"dataset {name}: needs standard: or is_non_standard: true (§5.3.11)",
+                path,
+            )
+        if ds.standard is not None and ds.is_non_standard:
+            ctx.add(
+                "warning",
+                "dataset-standard",
+                f"dataset {name}: is_non_standard should not be set with standard: (§5.3.11)",
+                path,
+            )
+    if std is not None and std.type != "IG":
+        ctx.add(
+            "error",
+            "dataset-standard",
+            f"dataset {name}: standard: must be a Type IG standard (§5.3.11)",
+            path,
+        )
+    # §5.3.11.2 def:Class
+    if family == "ADAM" and ds.is_non_standard and ds.cls:
+        ctx.add(
+            "warning",
+            "dataset-class",
+            f"dataset {name}: a non-standard ADaM dataset should have no class: (§5.3.11.2)",
+            path,
+        )
+    if (
+        family is not None
+        and not ds.cls
+        and not (family == "ADAM" and ds.is_non_standard)
+    ):
+        ctx.add(
+            "error",
+            "dataset-class",
+            f"dataset {name}: class: is required for an {family} dataset (§5.3.11.2)",
+            path,
+        )
+    # §5.3.11 Domain, Purpose, Repeating
+    if family == "ADAM" and ds.domain is not None:
+        ctx.add(
+            "warning",
+            "dataset-domain",
+            f"dataset {name}: domain: is not applicable to ADaM (§5.3.11)",
+            path,
+        )
+    if (
+        family in ("SDTM", "SEND")
+        and ds.domain is None
+        and name.upper() not in ("RELREC", "POOLDEF")
+    ):
+        ctx.add(
+            "error",
+            "dataset-domain",
+            f"dataset {name}: domain: is required for {family} (§5.3.11)",
+            path,
+        )
+    expected_purpose = {
+        "SDTM": "Tabulation",
+        "SEND": "Tabulation",
+        "ADAM": "Analysis",
+    }.get(family)
+    if expected_purpose and ds.purpose != expected_purpose:
+        ctx.add(
+            "error",
+            "dataset-purpose",
+            f"dataset {name}: purpose: {expected_purpose} for {family} (§5.3.11)",
+            path,
+        )
+    if ds.is_reference_data and ds.repeating:
+        ctx.add(
+            "error",
+            "reference-repeating",
+            f"dataset {name}: is_reference_data needs repeating: false (§5.3.11)",
+            path,
+        )
+    if ds.has_no_data and ds.comment is None:
+        ctx.add(
+            "warning",
+            "has-no-data-comment",
+            f"dataset {name}: has_no_data should have comment: explaining why, if it was planned (§5.3.11)",
+            path,
+        )
+    variable_names = {v.name for v in ds.variables}
+    for key in ds.keys:
+        if key not in variable_names:
+            ctx.add(
+                "error",
+                "keys",
+                f"dataset {name}: keys: names {key!r}, which is not one of its variables",
+                path,
+            )
+    if ctx.submission:
+        if not ds.keys:
+            ctx.add(
+                "warning",
+                "submission-keys",
+                f"dataset {name}: no keys: - a key is required in a submission (§5.3.9.2)",
+                path,
+            )
+        if ds.leaf is None and not ds.has_no_data:
+            ctx.add(
+                "warning",
+                "submission-leaf",
+                f"dataset {name}: no leaf: - required in a submission unless has_no_data (§4.9)",
+                path,
+            )
+        if (
+            family in ("SDTM", "SEND")
+            and name.upper().startswith("SUPP")
+            and not ds.aliases
+        ):
+            ctx.add(
+                "warning",
+                "supp-alias",
+                f"dataset {name}: a supplemental qualifiers dataset needs an Alias (§5.3.11.1)",
+                path,
+            )
+    for var in ds.variables:
+        where = f"{name}.{var.name}"
+        if var.same_as is not None:
+            continue  # an alias ItemRef: its ItemDef is the target's
+        _type_rules(ctx, var, where, path)
+        _origin_rules(ctx, var, family, where, path)
+        if var.has_no_data and var.comment is None:
+            ctx.add(
+                "warning",
+                "has-no-data-comment",
+                f"{where}: has_no_data should have comment: explaining why, if it was planned (§5.3.9.2)",
+                path,
+            )
+        if family == "ADAM" and var.is_non_standard:
+            ctx.add(
+                "error",
+                "adam-variable-non-standard",
+                f"{where}: is_non_standard has no meaning for ADaM variables (§5.3.9.2)",
+                path,
+            )
+        if ctx.submission and not var.origins() and var.valuelist is None:
+            ctx.add(
+                "warning",
+                "submission-origin",
+                f"{where}: no origin: - required for every variable in a submission (§5.3.12.3)",
+                path,
+            )
+
+
+def _rules_valuelist(ctx: _Ctx, vl, path: Path) -> None:
+    ds = ctx.datasets.get(oidmod.slugify(vl.dataset))
+    family = _dataset_family(ctx, ds) if ds is not None else None
+    parent = (
+        next((v for v in ds.variables if v.name == vl.variable), None) if ds else None
+    )
+    for entry in vl.entries:
+        where = f"{vl.dataset}.{vl.variable}.{entry.name}"
+        _type_rules(ctx, entry.item, where, path)
+        _origin_rules(ctx, entry.item, family, where, path)
+        if (
+            parent is not None
+            and parent.length is not None
+            and entry.item.length is not None
+            and entry.item.length > parent.length
+        ):
+            ctx.add(
+                "error",
+                "valuelist-length",
+                f"{where}: length {entry.item.length} exceeds {vl.variable}'s {parent.length} (§5.3.12)",
+                path,
+            )
+        if entry.item.has_no_data and entry.item.comment is None:
+            ctx.add(
+                "warning",
+                "has-no-data-comment",
+                f"{where}: has_no_data should have comment: explaining why, if it was planned (§5.3.9.2)",
+                path,
+            )
+    if parent is not None and ctx.submission:
+        all_vlm = bool(vl.entries) and all(e.item.origins() for e in vl.entries)
+        if parent.origins() and all_vlm:
+            ctx.add(
+                "warning",
+                "valuelist-origin",
+                f"{vl.dataset}.{vl.variable}: every value has an origin, so the variable "
+                "should have none (§5.3.12.3)",
+                path,
+            )
+        if not parent.origins() and not all_vlm:
+            ctx.add(
+                "warning",
+                "submission-origin",
+                f"{vl.dataset}.{vl.variable}: neither the variable nor every value has an "
+                "origin - required in a submission (§5.3.12.3)",
+                path,
+            )
+
+
+def _rules_codelist(ctx: _Ctx, cl, path: Path) -> None:
+    std = _resolve_standard(ctx, cl.standard)
+    if std is not None and std.type != "CT":
+        ctx.add(
+            "error",
+            "codelist-standard",
+            f"codelist {cl.name}: standard: must be a Type CT standard (§5.3.13)",
+            path,
+        )
+    if (
+        cl.type == "text"
+        and cl.sas_format_name
+        and not cl.sas_format_name.startswith("$")
+    ):
+        ctx.add(
+            "error",
+            "sas-format-name",
+            f"codelist {cl.name}: a text codelist's sas_format_name starts with $ (§5.3.13)",
+            path,
+        )
+    if not isinstance(cl, EnumeratedCodeList):
+        return
+    if ctx.submission and cl.standard is None and not cl.is_non_standard:
+        ctx.add(
+            "warning",
+            "codelist-standard",
+            f"codelist {cl.name}: needs standard: (CDISC CT) or is_non_standard: true "
+            "(def:IsNonStandard) in a submission (§5.3.13)",
+            path,
+        )
+    if ctx.submission and cl.standard is not None:
+        if not cl.nci_code:
+            ctx.add(
+                "warning",
+                "ct-alias",
+                f"codelist {cl.name}: a CDISC CT codelist needs nci_code: (§4.9)",
+                path,
+            )
+        missing = [t.code for t in cl.terms if not t.extended and not t.nci_code]
+        if missing:
+            ctx.add(
+                "warning",
+                "ct-alias",
+                f"codelist {cl.name}: CDISC CT terms need nci_code: (or extended: true): "
+                f"{', '.join(missing[:5])}{' …' if len(missing) > 5 else ''} (§4.9)",
+                path,
+            )
+    if any(not t.code.strip() for t in cl.terms):
+        ctx.add(
+            "warning",
+            "blank-code",
+            f"codelist {cl.name}: has a blank code - use Mandatory No instead (§4.4)",
+            path,
+        )
+    if any(isinstance(t.rank, float) and not t.rank.is_integer() for t in cl.terms):
+        ctx.add(
+            "warning",
+            "rank",
+            f"codelist {cl.name}: rank: should be an integer (§5.3.13.1-2)",
+            path,
+        )
+
+
+def _rules_method(ctx: _Ctx, md, path: Path) -> None:
+    if md.type not in ct.DEFINE_METHOD_TYPES:
+        ctx.add(
+            "warning",
+            "method-type",
+            f"method {md.name!r}: type {md.type} - Define-XML 2.1 allows Computation or Imputation (§5.3.14)",
+            path,
+        )
+    contexts = [e.context for e in md.expressions]
+    if len(contexts) != len(set(contexts)):
+        ctx.add(
+            "warning",
+            "duplicate-expression-context",
+            f"method {md.name!r}: two expressions share a context: - readers can't tell them apart",
+            path,
+        )

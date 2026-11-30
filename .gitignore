@@ -4,7 +4,7 @@ __pycache__/
 *.egg-info/
 dist/
 build/
-src/defineyaml/_version.py
+defineyaml/src/defineyaml/_version.py
 .pytest_cache/
 define.xml
-tests/fixtures/**/.cache/
+**/.cache/

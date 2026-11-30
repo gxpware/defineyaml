@@ -1,0 +1,48 @@
+name: "ADAE"
+label: AE Analysis Dataset
+class: OCCURRENCE DATA STRUCTURE
+structure: One record per subject per adverse event
+standard: ADaMIG
+variables:
+- name: "STUDYID"
+  label: Study Identifier
+  type: text
+  length: 12
+  mandatory: true
+  origin:
+    type: Predecessor
+    source: ADSL.STUDYID
+- name: "USUBJID"
+  label: Unique Subject Identifier
+  type: text
+  length: 20
+  mandatory: true
+  origin:
+    type: Predecessor
+    source: ADSL.USUBJID
+  comment: adsl/usubjid
+- name: "SAFFL"
+  label: Safety Population Flag
+  type: text
+  length: 1
+  mandatory: true
+  codelist: ny
+  origin:
+    type: Predecessor
+    source: ADSL.SAFFL
+- name: "AEDECOD"
+  label: Decoded term
+  type: text
+  length: 200
+  mandatory: false
+  codelist: meddra
+  origin:
+    type: Assigned
+    data_source: Sponsor
+purpose: Analysis
+repeating: false
+keys:
+- STUDYID
+- USUBJID
+leaf:
+  href: adae.xpt

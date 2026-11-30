@@ -1,0 +1,4 @@
+name: "Analysis Visit"
+type: Computation
+description: |-
+  Visit window from ADY per SAP s4.2; AVISITN is the window's target study week.

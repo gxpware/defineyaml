@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>define edit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232b5cdb%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22monospace%22 font-size=%2216%22 font-weight=%22700%22 fill=%22white%22 text-anchor=%22middle%22%3Ed:%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="load-bar" aria-hidden="true"></div>
+<div id="status-bar" class="status-bar" role="status" aria-live="polite"></div>
+<div id="app">
+  <nav id="sidebar">
+    <div id="sidebar-header"><div class="sidebar-header-title">define edit</div></div>
+    <div id="sidebar-actions"></div>
+    <div id="sidebar-search"></div>
+    <div id="sidebar-tree"><div class="loading-block" style="padding:16px 10px;"><span class="spinner"></span>Loading…</div></div>
+  </nav>
+  <main id="editor">
+    <div class="loading-block"><span class="spinner"></span>Loading study…</div>
+  </main>
+</div>
+<!-- Classic scripts sharing one global scope, in dependency order: some run code at load (e.g. specs.js calls fields.js helpers), and boot.js starts the app. -->
+<script src="/static/app/core.js"></script>
+<script src="/static/app/fields.js"></script>
+<script src="/static/app/where-builder.js"></script>
+<script src="/static/app/refs.js"></script>
+<script src="/static/app/controls.js"></script>
+<script src="/static/app/list-editors.js"></script>
+<script src="/static/app/specs.js"></script>
+<script src="/static/app/editor-parts.js"></script>
+<script src="/static/app/codelist-links.js"></script>
+<script src="/static/app/editors.js"></script>
+<script src="/static/app/modals.js"></script>
+<script src="/static/app/copy-variables.js"></script>
+<script src="/static/app/editor-pane.js"></script>
+<script src="/static/app/sidebar.js"></script>
+<script src="/static/app/tree-ops.js"></script>
+<script src="/static/app/boot.js"></script>
+</body>
+</html>

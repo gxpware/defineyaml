@@ -1,0 +1,14 @@
+dataset: ADLB                             # -> VL.ADLB.AVAL
+variable: AVAL
+entries:
+- name: "ALT"                              # -> IT.ADLB.AVAL.ALT
+  where: alt-week4                         # -> WC.ALT.WEEK4
+  item:
+    name: "AVAL"
+    label: Analysis Value (ALT, Week 4)
+    type: float
+    length: 8
+    significant_digits: 2
+    mandatory: false
+    origin: {type: Derived, data_source: Sponsor}
+    method: labaval

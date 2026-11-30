@@ -1,0 +1,110 @@
+# defineyaml-ui - the web editor
+
+`define` / `define edit` start a local editor over a define/ tree (options:
+[CLI.md](../defineyaml/CLI.md); CT subsystem: [LOCALCT.md](LOCALCT.md); why:
+[design log](CLAUDE.md)). Localhost only, no auth.
+
+## Basics
+
+- Every object kind in the sidebar, edited as a form (or raw JSON via **Form / JSON**).
+  Save keeps comments, key order and untouched fields.
+- No tree open → launcher (Recent / Browse / Create / **Import define.xml**). **Switch…**
+  in the sidebar header opens another tree without a restart. Import writes a new folder
+  in the browsed location (an existing non-empty one is refused) exactly as
+  `define import` does, and shows the importer's report before opening the tree.
+- **Overview** (click the study name): object counts, unused counts, Check / define.html /
+  define.xml.
+- **Filter** (Ctrl/⌘+K or `/`): narrows the sidebar; Enter opens the first match.
+- The URL holds the open object (`#/datasets/dm`): reload, links and Back/Forward work.
+- **Ctrl/⌘+S** saves; optional autosave. Leaving with unsaved edits asks first.
+- Tables with 12+ rows get **Filter rows**. Name and row actions stay visible when
+  scrolling sideways. Follows the system light/dark setting.
+
+## Checking and output
+
+- **define.html ↗ / define.xml ↗** build the tree on demand. A broken reference shows
+  the same error `define build` prints. define.xml is served as `define.xml` (Save As
+  keeps the name); its `xml-stylesheet` PI resolves when it names a bundled stylesheet,
+  so the browser renders it. Extra self-contained XSLT 1.0 files in
+  `src/defineyaml/stylesheets/` add a stylesheet picker.
+- **Check define.xml** saves, then reports build errors, XSD errors (with the object's
+  OID) and lint findings, each linking to the object. XSDs are found in a checkout,
+  otherwise set `DEFINEYAML_SCHEMA_DIR`; without them it says validation didn't run.
+
+## Editing
+
+- **Every Define-XML field has a widget.** Closed schema enumerations are drop-downs, their
+  values served from core `ct.py` (tested against the XSD); an off-list value already in a
+  file shows red. Data Type and Method Type offer the Define-XML 2.1 values and flag
+  other ODM ones amber. Clearing a field removes its line; empty
+  optional lists aren't written. Every object has **Advanced - OID override**.
+- **Datasets**: metadata starts collapsed when there are variables. Variables are a
+  table; **⤢** opens one variable as a full form (Previous/Next, Alt+↑/↓); **⚙ Columns**
+  shows, hides and reorders columns (saved per tree). Rarely used columns are hidden by
+  default.
+- **Variables**: several origins allowed; the origin dialog shows Predecessor or
+  Description by type and flags a Collected Investigator/Subject origin with no CRF page.
+  **+ cite several documents / page references** switches an origin to a document list
+  (it goes back to the single form on close when one plain reference is left). Hidden
+  columns add **Aliases** (e.g. a long SAS name) and **Role Codelist**.
+- **Datasets**: Class may be blank only for a non-standard ADaM dataset (amber otherwise).
+- **Reordering** (▲/▼ or drag) changes OrderNumber / term order. Dragging datasets in the
+  sidebar sets `dataset_order:`.
+- **Codelists**: kind = with Decode / without Decode / external dictionary / linked. The
+  codelist fields (Description, NCI code, Standard, Comment, Aliases, …) apply to every kind,
+  and switching to external keeps them; external adds Href and Ref. Label is editor-only.
+  Click a column header to sort the terms (this really reorders them). **Rank = row
+  order** numbers them; **Clear ranks** removes them.
+- **Linked codelists** ([XMLYAML.md](../defineyaml/XMLYAML.md) "Linked codelists"): pick
+  *linked* or **Link to…**. Likely partners are listed first, and a preview shows each
+  value and any dropped terms. CDISC TEST/TESTCD pairs can copy values into the
+  source's Decodes. A linked list is read-only, with **Change source…** and **Unlink**
+  (which keeps the values).
+- **Where clauses**: *Applies when* = a named where clause or conditions on the entry
+  (AND), or on a value-list entry **any of several alternatives** (OR - one
+  `def:WhereClauseRef` each). Value lists have a Description.
+- **Where clause builder**: a condition's Values are chips with an input that suggests
+  the variable's codes and decodes - from its codelist in the tree (a linked one's source
+  decodes), else from the CT codelist its attached standard names for it, else free
+  text. **☰** ticks values from the whole list; a second value switches EQ/NE to
+  IN/NOTIN; a value outside the codelist is amber (codes are case-sensitive). A line
+  under the conditions reads the clause back, with decodes. Using more than one dataset turns **Join comment** red until set; the same
+  goes for named clauses and multi-dataset analysis results.
+- **Analysis results**: output documents (one or more), datasets (variables; all records /
+  named clause / conditions), join comment, documentation, programming code (inline or
+  program files). Any document reference can hold several page references (**+ several**). Reason and
+  Purpose suggest the ARM values.
+- **References**: variable fields suggest saved `DATASET.VARIABLE` names and flag unknown
+  ones amber. Comment and where-clause fields double-click to search or create. Each
+  object lists what uses it.
+- **Rename / Duplicate / Delete** (**⋯** menu): rename updates every reference across the
+  tree, and refuses names that are taken. A variable's **✎** renames it everywhere, and
+  so does **✎** on a saved Documents or Standards entry. Saving a changed Name is a
+  rename (autosave leaves it pending). Duplicate drops `oid:` overrides. Not updated:
+  `{oid:}` refs; value-list entry names.
+
+## Standards & CT
+
+The sidebar's **Standards & CT browser** opens a separate window (one per machine, not per
+tree), with two tabs; the URL hash keeps your place.
+
+- **Controlled Terminology** (NCI EVS: SDTM, ADaM, SEND): one release select, on disk
+  first. Picking a release you don't have downloads it (cached forever). A chip flags
+  newer releases; ↻ re-checks. The codelist filter puts exact matches first. **Save to
+  standards folder** writes the release as a CT CSV.
+- **Local standards folder**: your own CDISC CSV exports (read-only). The path is
+  `standards.yaml` `standards_folder:` (per tree, no default); **Create this folder** if
+  it's missing. Search as you type; files open as filterable tables.
+
+With a standards folder and a `standards_file:` on a standard:
+- **"+" → From standard** creates a dataset with all the standard variables (Char→text,
+  Num→integer), or codelists from CT (rename, keep a term subset, optionally linked), plus
+  one-click creation of every referenced but missing codelist.
+- **+ Add variable(s) from standards**: search every attached IG and add picks (SAS
+  name and Role filled in; review, then save).
+- A dataset matching a standard gets Codelist/Role suggestions and an **ⓘ Standard**
+  link per variable. ADaM templates match (`TRT01PN` ↔ `TRTxxPN`). The Codelist cell
+  turns amber when it differs from the standard; a renamed/subset list with the same
+  NCI code counts as the same.
+- **CT-aware terms**: Code/Decode autocomplete and fill the row. A non-standard code is
+  marked Extended with its NCI code cleared. Codes are case-sensitive.

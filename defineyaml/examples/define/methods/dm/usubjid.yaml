@@ -1,0 +1,3 @@
+name: "Unique Subject Identifier"
+type: Computation
+description: STUDYID, SITEID and SUBJID joined with "-".

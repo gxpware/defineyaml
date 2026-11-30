@@ -47,5 +47,5 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
-      - run: uv sync --all-extras
+      - run: uv sync --all-packages
       - run: uv run pytest -q
