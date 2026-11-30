@@ -33,16 +33,22 @@ OLD = dedent(
 
 
 def test_old_key_loads_as_is_non_standard_and_term_flag_stays():
-    cl = parse_codelist({"name": "X", "extended": True, "terms": [{"code": "A", "extended": True}]})
+    cl = parse_codelist(
+        {"name": "X", "extended": True, "terms": [{"code": "A", "extended": True}]}
+    )
     assert cl.is_non_standard is True
     assert cl.terms[0].extended is True
-    ext = parse_codelist({"name": "M", "extended": True, "external": {"dictionary": "D", "version": "1"}})
+    ext = parse_codelist(
+        {"name": "M", "extended": True, "external": {"dictionary": "D", "version": "1"}}
+    )
     assert ext.is_non_standard is True
 
 
 def test_both_spellings_is_an_error():
     with pytest.raises(ValidationError, match="old spelling of is_non_standard"):
-        parse_codelist({"name": "X", "extended": True, "is_non_standard": True, "terms": []})
+        parse_codelist(
+            {"name": "X", "extended": True, "is_non_standard": True, "terms": []}
+        )
 
 
 def test_fmt_renames_in_place_keeping_the_comment():
