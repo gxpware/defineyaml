@@ -9,9 +9,10 @@ import io
 import tempfile
 from contextlib import asynccontextmanager, redirect_stdout
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from lxml import etree
 from pydantic import ValidationError
@@ -83,6 +84,22 @@ def create_app(source: Path | None) -> FastAPI:
         if request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.middleware("http")
+    async def same_origin_writes(request, call_next):
+        # The server listens on a fixed localhost port, so any web page the user opens
+        # could fire a no-preflight POST at it (text/plain body, query-string params)
+        # and write a tree into an arbitrary folder. Browsers send Origin on every
+        # cross-origin non-GET request; refuse one that isn't this server's own.
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            cross_site = request.headers.get("sec-fetch-site") == "cross-site"
+            host = request.headers.get("host")
+            if cross_site or (origin is not None and urlsplit(origin).netloc != host):
+                return JSONResponse(
+                    {"detail": "cross-origin request refused"}, status_code=403
+                )
+        return await call_next(request)
 
     @app.get("/api/info")
     def get_info():
@@ -406,10 +423,12 @@ def create_app(source: Path | None) -> FastAPI:
         # *.xsl path whose file name is a bundled stylesheet gets that stylesheet and the
         # browser renders the XML. Any other name is a 404: it isn't ours to guess.
         name = Path(prefix).name
-        if name not in html_render.available_stylesheets():
+        # The path is built from the allow-list entry, never from the request string.
+        stem = next((s for s in html_render.available_stylesheets() if s == name), None)
+        if stem is None:
             raise HTTPException(status_code=404, detail=f"no bundled {name}.xsl")
         return FileResponse(
-            html_render.STYLESHEET_DIR / f"{name}.xsl", media_type="text/xsl"
+            html_render.STYLESHEET_DIR / f"{stem}.xsl", media_type="text/xsl"
         )
 
     @app.get("/api/schema/enums")

@@ -35,6 +35,12 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
   raw body (no multipart dependency). The importer `rmtree`s its destination, so the
   route refuses an existing non-empty folder; its printed report is captured
   (`redirect_stdout`, acceptable on a single-user server) and shown before opening.
+- **Cross-origin writes are refused** (`same_origin_writes` middleware): the port is
+  fixed and the launcher writes to any folder by design, so any open web page could
+  fire a no-preflight POST (text/plain body, query params) at `/api/setup/import`.
+  Non-GET requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` get 403.
+  CodeQL's path-injection alert on `_new_tree_dir` stays: arbitrary local paths are
+  the feature; it is dismissed as "won't fix", not sanitised away.
 - **define.xml's stylesheet PI**: its href is relative to where the file is published
   (e.g. `../../stylesheets/define2-1.xsl`), so from `/api/render/xml` it lands anywhere
   under the server. Any `*.xsl` path whose file name is a bundled stylesheet serves it;

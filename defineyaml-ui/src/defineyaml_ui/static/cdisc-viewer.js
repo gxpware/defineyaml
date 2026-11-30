@@ -25,7 +25,12 @@ function fill(node, ...children) {
 }
 
 const note = (text, cls = "sv-note") => el("div", { class: cls }, text);
-const errorNote = (err) => note(String(err?.message || err), "sv-note sv-error");
+const errorNote = (err) => {
+  const d = document.createElement("div");
+  d.className = "sv-note sv-error";
+  d.textContent = String(err?.message || err);
+  return d;
+};
 
 async function request(method, url, data) {
   const opts = { method };
