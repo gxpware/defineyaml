@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
+from shiboken6 import isValid
 
 
 class Task(QObject, QRunnable):
@@ -39,3 +40,20 @@ class Task(QObject, QRunnable):
 
     def start(self) -> None:
         QThreadPool.globalInstance().start(self)
+
+
+# a task must outlive its thread, whatever happens to the window that started it
+RUNNING: set[Task] = set()
+
+
+def background(owner: QObject, work, done, failed) -> None:
+    """Run `work` off the GUI thread; call back only while `owner` still exists."""
+
+    def finish(callback, value) -> None:
+        RUNNING.discard(task)
+        if isValid(owner):
+            callback(value)
+
+    task = Task(work, lambda v: finish(done, v), lambda e: finish(failed, e))
+    RUNNING.add(task)
+    task.start()

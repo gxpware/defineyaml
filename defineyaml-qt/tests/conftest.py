@@ -13,7 +13,7 @@ from PySide6.QtCore import QEvent, QSettings, QThreadPool
 from defineyaml.xml_import import import_define_xml
 from defineyaml_qt.app import create_application
 from defineyaml_qt.mainwindow import MainWindow
-from defineyaml_ui import config
+from defineyaml_ui import config, state
 
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO / "defineyaml" / "examples" / "define"
@@ -43,6 +43,10 @@ def _isolated_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setattr(config, "CONFIG_PATH", home / "config.json")
+    monkeypatch.setattr(state, "STATE_PATH", home / "editor-state.json")
+    (home / "gitconfig").write_text("[user]\nname=Anna\nemail=a@example.invalid\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     QSettings.setPath(
         QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(home / "settings")
@@ -92,6 +96,9 @@ class Window(MainWindow):
 
     def show_error(self, title, text):
         self._answer("error", f"{title}: {text}")
+
+    def show_note(self, title, text):
+        self.asked.append(("note", f"{title}: {text}"))
 
     def show_report(self, report):
         self.asked.append(("report", report))
