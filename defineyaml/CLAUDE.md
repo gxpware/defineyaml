@@ -258,7 +258,8 @@ Remotes and odd repositories (`test_vcs_remotes.py`; servers on 127.0.0.1):
 - svn: an add never committed whose file is gone is reverted, else `svn commit` fails
   with E200009. A folder that is here only as unversioned YAML (a refused commit leaves
   one) is set aside for the update, or it would block pulls for ever.
-- Not tried: git-lfs over a real LFS server, Windows.
+- Not tried: git-lfs over a real LFS server; on Windows, ssh remotes and signed commits
+  (their tests need a POSIX sshd and gpg home).
 
 The recorder reads a file again only if its size, inode or times moved (2000 files: two
 full reads were ~150 ms per save on tmpfs, more on a real disk or under antivirus).

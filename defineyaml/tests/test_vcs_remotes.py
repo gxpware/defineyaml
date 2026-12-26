@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import astuple
 from pathlib import Path
@@ -28,6 +29,8 @@ NEEDS = {
         "svn": ("svn", "svnadmin", "svnserve"),
     }.items()
 }
+# the throwaway sshd and gpg home below are set up with POSIX paths
+POSIX = pytest.mark.skipif(sys.platform == "win32", reason="POSIX test setup")
 FILE = "datasets/DM.yaml"
 
 
@@ -61,6 +64,7 @@ def change(root: Path, old: str, new: str):
 # -- ssh and http ------------------------------------------------------------------
 
 
+@POSIX
 @NEEDS["ssh"]
 def test_over_ssh(tmp_path, monkeypatch):
     bare = hub(tmp_path)
@@ -100,7 +104,7 @@ def test_over_http_nothing_prompts_and_no_password_shows(tmp_path, monkeypatch):
     for name in ("GIT_ASKPASS", "SSH_ASKPASS"):
         monkeypatch.setenv(name, str(askpass))
     stored = tmp_path / "credentials"
-    git(ben, "config", "credential.helper", f"store --file={stored}")
+    git(ben, "config", "credential.helper", f"store --file={stored.as_posix()}")
     change(ben, "label: one", "label: ben")
     backend = vcs.detect(ben)
     with vcs_servers.git_http(tmp_path, "anna:s3cr'et") as url:
@@ -134,6 +138,7 @@ def test_over_http_nothing_prompts_and_no_password_shows(tmp_path, monkeypatch):
 # -- kinds of repository -------------------------------------------------------------
 
 
+@POSIX
 @NEEDS["gpg"]
 def test_signed_commits(tmp_path, monkeypatch):
     home = tmp_path / "gnupg"
