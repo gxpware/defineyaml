@@ -2,7 +2,8 @@
 
 `define` / `define edit` start a local editor over a define/ tree (options:
 [CLI.md](../defineyaml/CLI.md); CT subsystem: [LOCALCT.md](LOCALCT.md); why:
-[design log](CLAUDE.md)). Localhost only, no auth.
+[design log](CLAUDE.md)). Localhost only; each run is reachable
+only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
 
 ## Basics
 

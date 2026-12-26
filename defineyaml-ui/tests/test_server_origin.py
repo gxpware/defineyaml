@@ -1,5 +1,5 @@
 """server.py's same-origin guard: a page on another origin must not be able to drive
-state-changing routes on the fixed localhost port (e.g. /api/setup/import writing a
+state-changing routes, whatever cookie the browser adds (e.g. /api/setup/import writing a
 tree into an arbitrary folder). Driven over raw ASGI - httpx isn't a dependency.
 """
 

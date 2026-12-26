@@ -27,11 +27,11 @@ def _default(ctx: typer.Context) -> None:
     """
     if ctx.invoked_subcommand is not None:
         return
-    _serve_editor(None, "127.0.0.1", 8765, open_browser=True)
+    _serve_editor(None, "127.0.0.1", None, open_browser=True)
 
 
 def _serve_editor(
-    source: Path | None, host: str, port: int, *, open_browser: bool
+    source: Path | None, host: str, port: int | None, *, open_browser: bool
 ) -> None:
     """Start the local editor server. `source` None starts it on the launcher screen -
     the frontend then opens a recent tree, browses to one, or creates one, and the
@@ -39,10 +39,8 @@ def _serve_editor(
     the launcher offers it next time.
     """
     try:
-        import uvicorn
-
         from defineyaml_ui import config as editor_config
-        from defineyaml_ui.server import create_app
+        from defineyaml_ui.serve import PortUnavailableError, serve
     except ModuleNotFoundError as exc:
         typer.echo(
             "error: the editor needs the defineyaml-ui package - install with: uv sync --all-packages"
@@ -53,17 +51,13 @@ def _serve_editor(
     if root is not None:
         editor_config.remember_tree(root)
 
-    url = f"http://{host}:{port}"
-    if open_browser:
-        import threading
-        import webbrowser
-
-        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    if root is None:
-        typer.echo(f"visit {url} to open a recent tree, browse to one, or create one")
-    else:
-        typer.echo(f"serving {root} at {url}")
-    uvicorn.run(create_app(root), host=host, port=port, log_level="warning")
+    try:
+        code = serve(root, host, port, open_browser=open_browser, echo=typer.echo)
+    except PortUnavailableError as exc:
+        typer.echo(f"error: {exc}")
+        raise typer.Exit(code=1) from exc
+    if code:
+        raise typer.Exit(code=code)
 
 
 @app.command()
@@ -179,8 +173,13 @@ def edit(
     host: str = typer.Option(
         "127.0.0.1", "--host", help="Interface to bind the local editor server to"
     ),
-    port: int = typer.Option(
-        8765, "--port", help="Port to bind the local editor server to"
+    port: int | None = typer.Option(
+        None,
+        "--port",
+        min=0,
+        max=65535,
+        help="Port to bind the local editor server to",
+        show_default="8765, or a free port if it is taken",
     ),
     open_browser: bool = typer.Option(
         True, "--open/--no-open", help="Open the editor in a browser on startup"

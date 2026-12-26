@@ -36,9 +36,24 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
   raw body (no multipart dependency). The importer `rmtree`s its destination, so the
   route refuses an existing non-empty folder; its printed report is captured
   (`redirect_stdout`, acceptable on a single-user server) and shown before opening.
-- **Cross-origin writes are refused** (`same_origin_writes` middleware): the port is
-  fixed and the launcher writes to any folder by design, so any open web page could
-  fire a no-preflight POST (text/plain body, query params) at `/api/setup/import`.
+- **A run has a secret** (`access.py`, `serve.py`, 2026-12-26). On a shared machine the
+  second user's `define` failed on the fixed port and then opened the *first* user's
+  editor, writing files as them. A free port alone would only have hidden that any local
+  user can call the server, and that DNS rebinding let web pages in.
+  - *Socket bound before the browser opens*, so the browser can't reach someone else's.
+  - *Cookie, not a header*: define.xml / define.html and the CT window are plain links.
+    Browsers share cookies between ports, so the name has the port. For the same reason
+    another program on localhost that you visit receives the cookie (Jupyter has the
+    same limit); it dies with the run.
+  - *The browser gets a private redirect file*: other users can read command lines. On
+    Linux it's in the home folder because snap browsers can't read /tmp or hidden folders.
+  - *`Host`*: loopback names, `--host`, this machine's name and any IP address; not the
+    port, which differs through an SSH tunnel.
+  - **Rejected**: Unix socket (browsers can't open one), accounts in the app (one shared
+    process would bypass file permissions; use JupyterHub or similar per user).
+- **Cross-origin writes are refused** (`same_origin_writes` middleware): the launcher
+  writes to any folder by design, and a page on another localhost port is same-site, so
+  the browser adds the cookie to its no-preflight POST (text/plain body, query params).
   Non-GET requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` get 403.
   CodeQL's path-injection alert on `_new_tree_dir` stays: arbitrary local paths are
   the feature; it is dismissed as "won't fix", not sanitised away.
