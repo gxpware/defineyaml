@@ -23,6 +23,7 @@ from .checks import CheckResult
 from .helper_strip import FACES as HELPERS
 from .helper_strip import helpers_on
 from .theme import theme
+from .widgets import enter_activates
 
 _ICONS = {
     "error": QStyle.StandardPixmap.SP_MessageBoxCritical,
@@ -81,6 +82,7 @@ class CheckPanel(QWidget):
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         header.setStretchLastSection(True)
+        enter_activates(self.list)
         self.list.itemActivated.connect(self._activated)
         box.addWidget(self.list)
 

@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import astuple
 from pathlib import Path
@@ -141,9 +142,9 @@ def test_over_http_nothing_prompts_and_no_password_shows(tmp_path, monkeypatch):
 @POSIX
 @NEEDS["gpg"]
 def test_signed_commits(tmp_path, monkeypatch):
-    home = tmp_path / "gnupg"
-    home.mkdir(mode=0o700)
-    monkeypatch.setenv("GNUPGHOME", str(home))
+    # not in tmp_path: gpg-agent's socket path has a limit (104 bytes on macOS)
+    home = tempfile.mkdtemp(prefix="gpg", dir="/tmp")
+    monkeypatch.setenv("GNUPGHOME", home)
     try:
         subprocess.run(
             ["gpg", "--batch", "--passphrase", "", "--quick-gen-key"]
@@ -174,6 +175,7 @@ def test_signed_commits(tmp_path, monkeypatch):
         assert not backend.status().pending
     finally:
         subprocess.run(["gpgconf", "--kill", "gpg-agent"], check=False)
+        shutil.rmtree(home, ignore_errors=True)
 
 
 @NEEDS["lfs"]

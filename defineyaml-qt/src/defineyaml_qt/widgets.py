@@ -6,9 +6,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QEvent, QStringListModel, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QStringListModel, Qt, Signal
 from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPalette
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -38,6 +39,25 @@ def _leave_undo_to_tab(event: QEvent) -> bool:
         event.ignore()
         return True
     return False
+
+
+class _EnterActivates(QObject):
+    def eventFilter(self, view, event) -> bool:
+        if event.type() == QEvent.Type.KeyPress and event.key() in (
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+        ):
+            index = view.currentIndex()
+            if index.isValid() and index.flags() & Qt.ItemFlag.ItemIsEnabled:
+                view.activated.emit(index)
+                return True
+        return False
+
+
+def enter_activates(view: QAbstractItemView) -> None:
+    """Return activates the current row of a read-only list on macOS too, where Qt keeps
+    the key for editing and does nothing."""
+    view.installEventFilter(_EnterActivates(view))
 
 
 class LineEdit(QLineEdit):

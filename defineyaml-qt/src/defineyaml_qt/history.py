@@ -28,6 +28,7 @@ from defineyaml import vcs
 
 from .tasks import background
 from .theme import theme
+from .widgets import enter_activates
 
 PAGE = 50
 _PROBLEMS = (vcs.VcsError, ValueError, OSError)
@@ -130,6 +131,7 @@ class HistoryDialog(QDialog):
             0, QHeaderView.ResizeMode.ResizeToContents
         )
         self.files.currentItemChanged.connect(lambda *_: self._file_chosen())
+        enter_activates(self.files)
         self.files.itemActivated.connect(lambda *_: self._activate_file())
         self.files_note = QLabel()
         self.files_note.setTextFormat(Qt.TextFormat.PlainText)

@@ -98,7 +98,8 @@ Every model field is editable through widgets (2026-12-26). Open:
 
 - [x] Standards hints and CT completion, as in the web editor.
 - [x] A "Used by" list, check badges in the sidebar, an object's own problems in its tab.
-- [ ] GUI binaries, never run: the release workflow, the macOS, Windows and aarch64
-  builds, and replacing Qt in a built folder.
+- [x] GUI downloads for Linux (x86_64, aarch64), Windows and macOS arm64 build and pass the
+  offscreen smoke test on GitHub.
+- [ ] Never tried: publishing a release, replacing Qt in a built folder.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
   Dragging datasets with a real mouse is untested.

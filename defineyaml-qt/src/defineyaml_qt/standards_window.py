@@ -33,7 +33,7 @@ from defineyaml_editor.cdisc import csv_db, local_standards, nci_evs
 from .standards_model import RowsFilter, RowsModel, fit, table
 from .tasks import background
 from .theme import theme
-from .widgets import ComboBox
+from .widgets import ComboBox, enter_activates
 
 SEARCH_LIMIT = 500
 
@@ -444,6 +444,7 @@ class FolderTab(QWidget):
         self.row_filter.textChanged.connect(lambda _: self.pause.start())
         self.view = table(self.proxy, "Rows")
         self.view.selectionModel().currentRowChanged.connect(self._row_chosen)
+        enter_activates(self.view)
         self.view.activated.connect(self._row_activated)
         self.count = quiet()
         self.detail = QPlainTextEdit()

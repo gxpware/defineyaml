@@ -28,6 +28,7 @@ from defineyaml_editor.setup_tree import tree_label
 from . import quips
 from .cards import Card, Hero
 from .theme import theme
+from .widgets import enter_activates
 
 
 class Launcher(QWidget):
@@ -68,6 +69,7 @@ class Launcher(QWidget):
         self.recent.setAccessibleName("Recent trees")
         self.recent.setSpacing(3)
         label.setBuddy(self.recent)
+        enter_activates(self.recent)
         self.recent.itemActivated.connect(
             lambda item: self.open_tree.emit(item.data(Qt.ItemDataRole.UserRole))
         )

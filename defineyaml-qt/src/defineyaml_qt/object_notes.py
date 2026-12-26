@@ -21,6 +21,7 @@ from defineyaml_editor import usages
 
 from .refs import Target
 from .tasks import background
+from .widgets import enter_activates
 
 _ROWS = 4  # seen at once; more scroll, or start collapsed
 
@@ -43,6 +44,7 @@ def _on_use(view: QListWidget, signal) -> None:
         signal.emit(item.data(Qt.ItemDataRole.UserRole))
 
     view.itemClicked.connect(use)
+    enter_activates(view)
     view.itemActivated.connect(use)
 
 

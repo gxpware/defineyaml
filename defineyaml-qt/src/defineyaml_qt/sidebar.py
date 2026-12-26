@@ -22,6 +22,7 @@ from .dataset_tree import DatasetTree
 from .helper_strip import HelperStrip
 from .home import FACES
 from .theme import theme
+from .widgets import enter_activates
 
 _ROLE = Qt.ItemDataRole.UserRole
 
@@ -53,6 +54,7 @@ class Sidebar(QWidget):
         self._findings: tuple = ((), False)  # findings, stale
         self.tree.setAccessibleName("Objects of the tree")
         self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
+        enter_activates(self.tree)
         self.tree.itemActivated.connect(self._activated)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._menu)

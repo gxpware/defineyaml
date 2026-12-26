@@ -174,6 +174,8 @@ The first version was plain Qt and was rejected as "very boring, very corporate"
   its text then.
 - An empty `any:` branch is `[]` in the data whichever form is chosen; the widget keeps
   the chosen form.
+- On macOS Return is the edit key, so `itemActivated` never fires for it and every list was
+  dead to the keyboard: `widgets.enter_activates` (found by the macOS tests, 2026-12-26).
 - Offscreen Qt runs no drag loop (`QDrag.exec` returns at once): the drag test sends the
   drag events itself. A dataset dropped by a mouse must go where the drop indicator is,
   which is not the row under it (fixed 2026-12-26).

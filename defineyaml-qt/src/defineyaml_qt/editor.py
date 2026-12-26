@@ -47,7 +47,7 @@ from .refs import RefIndex
 from .schema import MAIN_LIST, FieldSpec, describe
 from .standards_panel import FolderPanel
 from .tables import ListEditor
-from .widgets import ComboBox
+from .widgets import ComboBox, enter_activates
 
 
 class SetValue(QUndoCommand):
@@ -173,6 +173,7 @@ class ObjectEditor(QWidget):
         box.addWidget(self.banner)
         self.error_list = QListWidget()
         self.error_list.setAccessibleName("Validation errors")
+        enter_activates(self.error_list)
         self.error_list.itemActivated.connect(self._go_to_error)
         self.error_list.itemClicked.connect(self._go_to_error)
         box.addWidget(self.error_list)
