@@ -1,20 +1,26 @@
 # **DefineYAML**
 
-### The Define-XML 2.1 platform for people who have suffered enough
+### Your define.xml called. It wants out of the spreadsheet.
 
-**Metadata-as-code. Local-first. Git-native. Free forever.**
-Import your `define.xml`. Edit it like it's this century. Ship it before the spreadsheet
-finishes opening.
+**The Define-XML 2.1 platform for people who have suffered enough.**
+Metadata-as-code. Local-first. Git-native. AI-ready. Free forever.
 
 ![The DefineYAML web editor: study overview, the ADSL variable table, a derivation method
 with its SAS and R code, an analysis result, the Check dialog, and the define.html
 preview](defineyaml-ui/docs/editor.gif)
 
-**[Download it now](https://github.com/gxpware/defineyaml/releases)** · no account · no
-licence key · no "talk to sales" · no sales
+**[⬇ Get it now. It's free. What are you waiting for, a kick-off meeting?](https://github.com/gxpware/defineyaml/releases)**
 
-> *Define, but in YAML: Yet Another Metadata Liability. A modern metadata authoring platform
-> for turning one perfectly good XML file into several hundred perfectly auditable problems.*
+No account · no licence key · no "talk to sales" · no sales
+
+---
+
+*In a world where submission metadata lives in a spreadsheet...*
+*where four programmers share one file, and one of them is on holiday with it open...*
+*one badger 🦡 read the specification. All of it.*
+*And one raccoon 🦝 was already in the building.*
+
+**This submission season: every variable has an origin story.**
 
 ---
 
@@ -25,14 +31,22 @@ maintains in a spreadsheet, pastes into a vendor tool, and then argues about in 
 know the file. It's called `define_v7_FINAL_final_TD_comments(2).xlsx`. Somebody has it
 open. Nobody knows who.
 
-You are currently paying for this. In money, in weekends, or in both.
+You are already paying for this. In money, in weekends, or in both.
 
-**DefineYAML replaces the spreadsheet with a tree of small YAML files**, one per codelist,
-method, comment and value list, and a `define build` that turns them back into a faithful
-`define.xml`. `define import` goes the other way, so you can adopt it on a submission that
-already exists, today, and bail out later if you hate it.
+**Stop.** DefineYAML replaces the spreadsheet with a tree of small YAML files, one per
+codelist, method, comment and value list, and a `define build` that turns them back into a
+faithful `define.xml`.
 
-You won't. But the door is right there. Vendors, take notes: that's what a door looks like.
+- **Edit** it in a proper editor, with every field of the standard where you'd expect it.
+- **Check** it against 80+ rules before somebody with a badge does.
+- **Prove** who changed what, and when, without asking around.
+- **Ship** it, go home, and see your family. Reintroduce yourself if necessary.
+
+`define import` takes the define.xml you already have. Today. In the middle of a study. And
+you can bail out later if you hate it: your exit is one `define build` away.
+
+You won't use it. But the door is right there. Vendors, take notes: that's what a door looks
+like.
 
 ## Why you want it, by job title
 
@@ -247,7 +261,41 @@ From source, and for the desktop editor: `uv sync --all-packages`, then
   format that does all four, then come back and apologise.
 - **"It's free. What's the catch?"** You'll have to listen to the raccoons.
 
+## What the critics say
+
+> "I have read all of section 5.3. It moved me."
+> 🦡 *Badger, lead reviewer*
+
+> "Used to be, a raccoon could live for months in a hidden column. This has ruined us."
+> 🦝 *Raccoon, displaced*
+
+> "It found eleven errors before breakfast. There was no breakfast."
+> 🦡 *Badger, quality*
+
+> "Zero stars. Nothing left to rummage through."
+> 🦝 *Raccoon, procurement*
+
+<sub>All testimonials are from animals, who were paid in scraps. We'll add the humans when they
+stop crying with relief.</sub>
+
+## But wait, there's more! (There's no more to pay)
+
+| | Starter | Professional | Enterprise Platinum Raccoon |
+|---|---|---|---|
+| Everything | ✅ | ✅ | ✅ |
+| Users | Unlimited | Unlimited | Unlimited, some nocturnal |
+| Studies | Unlimited | Unlimited | Unlimited |
+| Your data stays yours | ✅ | ✅ | ✅ |
+| Support | [Issues](https://github.com/gxpware/defineyaml/issues) | [Issues](https://github.com/gxpware/defineyaml/issues) | [Issues](https://github.com/gxpware/defineyaml/issues), but you may call it a "partnership" |
+| Price per month | €0 | €0 | €0, presented on a slide |
+
+Act now, and it will cost the same tomorrow. We just think you should act now.
+
 ## Inside the box
+
+*Define, but in YAML: Yet Another Metadata Liability. A modern metadata authoring platform
+for turning one perfectly good XML file into several hundred perfectly auditable problems.*
+
 
 | Part | What | Read |
 |---|---|---|
