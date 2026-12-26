@@ -81,10 +81,12 @@ What was found and why each fix took its shape:
 
 ## Open
 
-- [ ] git / svn, not tested: ssh and https remotes and their logins, svnserve and http
-  svn, Windows and macOS, signed commits, submodules, LFS.
-- [ ] Restoring a deleted object from the tree's history.
-- [ ] History of a new or imported tree starts with the user's own first commit.
+- [x] git over ssh and http with logins, svnserve, signed commits, submodules, shallow
+  clones, git-lfs content: tested against local servers (`test_vcs_remotes.py`).
+- [x] Web editor: a deleted object is restored from the tree's history.
+- [x] A new or imported tree is committed as "Add the define tree".
+- [ ] git / svn, not tested: a real LFS server, svn over http or `svn+ssh`.
+- [ ] Desktop editor: restoring a deleted object from the tree's history.
 - [ ] Not checked: DEFINEXML.md §4.
 - [ ] The downloads carry no XSDs, so they can't validate against the schema. The schema files
   state no redistribution terms: check CDISC's before bundling them.
