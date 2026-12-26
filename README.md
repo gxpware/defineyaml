@@ -6,7 +6,8 @@
 Metadata-as-code. Local-first. Git-native. AI-ready. Free forever.
 
 ![The DefineYAML web editor: study overview, the ADSL variable table, a derivation method
-with its SAS and R code, an analysis result, the Check dialog, and the define.html
+with its SAS and R code, an analysis result, the Check dialog, who changed what in the History
+dialog, and the define.html
 preview](defineyaml-ui/docs/editor.gif)
 
 **[⬇ Get it now. It's free. What are you waiting for, a kick-off meeting?](https://github.com/gxpware/defineyaml/releases)**

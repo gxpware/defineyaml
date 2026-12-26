@@ -8,6 +8,7 @@ Writes defineyaml-ui/docs/editor.gif. Needs ffmpeg and the UAT's Chromium (READM
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,7 @@ from lib import CHROMIUM, REPO, Server
 OUTPUT = REPO / "defineyaml-ui" / "docs" / "editor.gif"
 SHOWN_PATH = "~/studies/proto-001/define"  # not the temporary folder's
 SECONDS = 2.5
+METHOD = "adsl/trtsdt"
 PAGES = ("/#/", "/#/datasets/adsl", "/#/methods/adsl/trtsdt")
 PAGES += ("/#/analysis_results/t14-2-1", "/#/datasets/adlb")
 
@@ -47,8 +49,41 @@ def capture(page, base: str, out: Path) -> None:
             page.locator("#sidebar-actions").get_by_text("Check define.xml").click()
             page.get_by_text("is valid against the Define-XML").wait_for()
         shoot(index)
-    page.goto(base + "/api/render/html")
+    page.goto("about:blank")
+    page.goto(base + f"/#/methods/{METHOD}")
+    page.click("#history-button")
+    page.locator(".vcs-changes").wait_for()
     shoot(len(PAGES))
+    page.goto(base + "/api/render/html")
+    shoot(len(PAGES) + 1)
+
+
+def commit_history(repo: Path) -> None:
+    """Three people's commits, for the History dialog."""
+
+    def git(*args: str, who: str = "", when: str = "") -> None:
+        env = {"PATH": os.environ["PATH"], "HOME": str(repo / "home")}
+        env |= {f"GIT_{x}_NAME": who for x in ("AUTHOR", "COMMITTER")}
+        env |= {f"GIT_{x}_EMAIL": "x@example.invalid" for x in ("AUTHOR", "COMMITTER")}
+        env |= {f"GIT_{x}_DATE": when for x in ("AUTHOR", "COMMITTER")}
+        subprocess.run(["git", *args], cwd=repo, env=env, check=True)
+
+    def commit(who: str, when: str, message: str) -> None:
+        git("add", "define")
+        git("commit", "-qm", message, who=who, when=when)
+
+    git("init", "-qb", "main")
+    file = repo / "define" / "methods" / f"{METHOD}.yaml"
+    final = file.read_text(encoding="utf-8")
+    name = next(x for x in final.splitlines() if x.startswith("name:"))
+    kind = next(x for x in final.splitlines() if x.startswith("type:"))
+    draft = final.replace(kind, "type: Imputation")
+    file.write_text(draft.replace(name, "name: TRTSDT"), encoding="utf-8")
+    commit("Anna Meyer", "2026-11-02T09:14:00", "Import the study define")
+    file.write_text(draft, encoding="utf-8")
+    commit("Jonas Weber", "2026-11-19T16:42:00", f"Edit method {METHOD}: name")
+    file.write_text(final, encoding="utf-8")
+    commit("Priya Nair", "2026-12-04T17:58:00", f"Edit method {METHOD}: type")
 
 
 def main() -> None:
@@ -56,6 +91,7 @@ def main() -> None:
         work = Path(tmp)
         (work / "home").mkdir()
         shutil.copytree(REPO / "defineyaml" / "examples" / "define", work / "define")
+        commit_history(work)
         browser = playwright.chromium.launch(executable_path=CHROMIUM or None)
         server = Server(work, work / "home", 8841, work / "define")
         try:
