@@ -10,6 +10,6 @@ def _close_csv_db_connections():
     to deleted tmp dirs across the run.
     """
     yield
-    from defineyaml_ui.cdisc import csv_db
+    from defineyaml_editor.cdisc import csv_db
 
     csv_db.close_all()

@@ -120,7 +120,17 @@ def dumps(data: Any, indented_sequences: bool = False) -> str:
     return buf.getvalue()
 
 
+def write_text(path: Path, text: str) -> None:
+    """Write with the line endings the file already has, LF for a new one. The platform's
+    own would turn a one-word edit into a diff of the whole file."""
+    try:
+        with path.open("rb") as f:
+            crlf = f.readline().endswith(b"\r\n")
+    except FileNotFoundError:
+        crlf = False
+    path.write_text(text, encoding="utf-8", newline="\r\n" if crlf else "\n")
+
+
 def dump(data: Any, path: Path, indented_sequences: bool = False) -> None:
     text = dumps(data, indented_sequences)
-    with path.open("w", encoding="utf-8") as f:
-        f.write(text)
+    write_text(path, text)

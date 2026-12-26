@@ -45,7 +45,8 @@ then writes XML.
 ## `define import DEFINE_XML [--destination PATH]`
 
 Explodes an existing define.xml v2.1 into a tree, writing `oid:` overrides only where the
-OID differs from the derived one. Refuses non-`en` text unless `--force-lang-en`.
+OID differs from the derived one. Other languages become `translations:`; text that would
+be lost stops the import unless `--force-lang-en` ([XMLYAML.md](XMLYAML.md) §7).
 
 ## `define fmt [--source PATH] [--check]`
 
@@ -88,6 +89,14 @@ Exits 1 only on errors.
 
 The Define-XML rules, their spec sections and rule names:
 [DEFINEXML.md](../define-xml/DEFINEXML.md) §3; the implementation guides': §3.1.
+
+## `define gui [--source PATH]`
+
+Opens the native desktop editor ([README](../defineyaml-qt/README.md)): no browser, no
+server, no port. Without `--source` it shows the start screen. Needs the `defineyaml-qt`
+package and, on Linux, a desktop session (`DISPLAY` or `WAYLAND_DISPLAY`); without one it
+says so and exits 1. The released `define` binary doesn't include it: the desktop editor is
+a separate download, `define-gui` ([SETUP.md](../SETUP.md#desktop-editor-binaries)).
 
 ## `define edit [--source PATH] [--host 127.0.0.1] [--port N] [--open/--no-open]`
 

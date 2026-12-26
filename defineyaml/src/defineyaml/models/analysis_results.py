@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import Field, model_validator
 
 from ..oid import slugify
-from .common import DefineBaseModel, Ref, RefByOid
+from .common import (
+    DefineBaseModel,
+    Ref,
+    RefByOid,
+    TranslatableModel,
+    Translations,
+)
 from .documents import DocumentRef, single_or_list
 from .whereclause import RangeCheck
 
@@ -28,10 +36,14 @@ class ProgrammingCode(DefineBaseModel):
         return self
 
 
-class Documentation(DefineBaseModel):
+class Documentation(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("description",)
+
     description: str
     document: DocumentRef | None = None
     documents: list[DocumentRef] = Field(default_factory=list)
+
+    translations: Translations = Field(default_factory=dict)
 
     def document_refs(self) -> list[DocumentRef]:
         return single_or_list(self.document, self.documents, where="documentation")
@@ -49,7 +61,9 @@ class AnalysisDataset(DefineBaseModel):
     variables: list[Ref] = Field(default_factory=list)
 
 
-class AnalysisResult(DefineBaseModel):
+class AnalysisResult(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("description",)
+
     name: str
     description: str
     parameter: Ref | None = None
@@ -59,6 +73,7 @@ class AnalysisResult(DefineBaseModel):
     join_comment: Ref | None = None
     documentation: Documentation | None = None
     programming_code: ProgrammingCode | None = None
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None
 
     @model_validator(mode="after")
@@ -74,7 +89,9 @@ class AnalysisResult(DefineBaseModel):
         return self
 
 
-class ResultDisplay(DefineBaseModel):
+class ResultDisplay(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("title",)
+
     name: str
     title: str
     # Optional: arm-ns.xsd has def:DocumentRef minOccurs="0" on ResultDisplay. (The ARM
@@ -82,6 +99,7 @@ class ResultDisplay(DefineBaseModel):
     document: DocumentRef | None = None
     documents: list[DocumentRef] = Field(default_factory=list)
     results: list[AnalysisResult]
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None
 
     def document_refs(self) -> list[DocumentRef]:

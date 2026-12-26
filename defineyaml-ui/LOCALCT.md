@@ -2,7 +2,8 @@
 
 Two read-only CT / standards sources, used by the editor only. Neither touches
 define.xml, the importer or the round-trip. Why (and why not the CDISC Library API):
-[design log](CLAUDE.md) §2. The old Library client (`cdisc/client.py`, `config.py`,
+[design log](CLAUDE.md) §2. `cdisc/` and the other modules named here are in
+[`defineyaml_editor`](../defineyaml-editor/src/defineyaml_editor/). The old Library client (`cdisc/client.py`, `config.py`,
 `cache.py`) is kept but not routed.
 
 ## 1. NCI EVS (`cdisc/nci_evs.py`)
@@ -30,11 +31,11 @@ CDISC CSV exports (IG variable tables, CT lists, CDASH, QRS), added by hand.
 - `list_files` (grouped by subfolder, version parsed from the name), `read_file` (filter
   + paging), `search` (all CSVs), `rows`, `raw_path`. Paths outside the folder are
   rejected.
-- **DuckDB cache** `<tree>/.cache/standards.duckdb` (`cdisc/csv_db.py`): one table per
+- **DuckDB cache** (browsing and search only) `<tree>/.cache/standards.duckdb` (`cdisc/csv_db.py`): one table per
   CSV plus `_search_index`, rebuilt per file on size/mtime change. Disposable,
   self-ignoring, rebuilds if deleted or corrupt. Falls back to streaming without duckdb.
 
-## 3. Scaffolding (`defineyaml_ui/standard_scaffold.py`, `cdisc/standard_csv.py`)
+## 3. Scaffolding (`defineyaml_editor/standard_scaffold.py`, `cdisc/standard_csv.py`)
 
 A standard's `standards_file:` (path in the folder) says where its content comes from.
 It's an editor pointer, never emitted. Its type is inferred: `terminology/*` → CT, else IG.
@@ -42,6 +43,7 @@ It's an editor pointer, never emitted. Its type is inferred: `terminology/*` →
 - **IG CSVs**: unit column `Dataset Name` / `Domain` / `Data Structure Name` (ADaM).
   `Char`→text, `Num`→integer, Core Req/HR → mandatory. Codelist C-codes are resolved
   against attached CT.
+- Scaffolding and hints read the CSVs directly, cached in memory until a file changes.
 - **CT CSVs**: empty `Codelist Code` = codelist header. name ← submission value,
   `nci_code` ← C-code, decode ← NCI preferred term (dropped from all terms if any
   term lacks one).

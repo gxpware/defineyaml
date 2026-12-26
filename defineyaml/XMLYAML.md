@@ -23,11 +23,11 @@ Deliberately **not** kept (anything else that differs is a bug):
   that is a legal SAS name (≤8 characters, no leading digit), else omitted.
 - `RangeCheck/@SoftHard` - always `Soft`; it has no meaning in Define-XML (spec
   §5.3.10.1). Import reports a `Hard` one.
-- A language tag such as `en-GB` - written back as `en` (reported).
-- `TranslatedText` in another language (import stops; §7).
+- The order of `TranslatedText`s: the tree's language is written first (§7).
+- `en-GB` standing in for a missing `en` - written back as `en` (reported).
 
 Reported by import as `not implemented` and dropped:
-- `xsi:schemaLocation`; `MethodDef/Alias`.
+- `MethodDef/Alias`.
 - `ItemDef`s that no `ItemRef` references; `def:WhereClauseRef` on a dataset's `ItemRef`;
   a second `ItemRef` to one `ItemDef` within a dataset or value list.
 - `def:PDFPageRef` under `def:AnnotatedCRF` / `def:SupplementalDoc`; one with neither
@@ -36,6 +36,8 @@ Reported by import as `not implemented` and dropped:
 - A dataset `def:ArchiveLocationID` that isn't its own `def:leaf`'s ID.
 - Every term `Description` after the first.
 
+`defineyaml/tests/test_complete.py` round-trips a document using every element and
+attribute the Define-XML 2.1 and ARM 1.0 specs list;
 `defineyaml/tests/test_spec_conformance.py` injects each Define-XML 2.1 feature the CDISC
 examples lack and checks it survives import → build.
 
@@ -70,6 +72,7 @@ define/
   analysis-results/t14-2-1.yaml # one ARM display, its results inside
 ```
 
+- Files are UTF-8. A save keeps the line endings the file has; a new file gets LF.
 - One file per thing people edit or share independently. Variables stay inline: a
   dataset is one person's work, and git merges edits to different variables.
 - Subdirectories are fine; the path under the kind's folder is the object's key.
@@ -192,10 +195,35 @@ themselves use `keys:`).
 
 ## 7. Text
 
-Text fields are plain strings, written as `<TranslatedText xml:lang="en">`; there is no
-language field. Import takes `en-*` as English; it stops on other languages or repeated
-English TranslatedText (decodes included) and lists each one;
-`--force-lang-en` imports anyway and drops them.
+Text fields are plain strings, all in one language: `odm.language` in `study.yaml`
+(default `en`), written as the `xml:lang` of each `TranslatedText`. Other languages go in
+the object's `translations:`, field name -> language tag -> text:
+
+```yaml
+- name: AGE
+  label: Age
+  translations:
+    label: {lt: "Amžius", en-GB: Age}
+```
+
+| Object | Translatable fields |
+|---|---|
+| dataset, variable, value-level item | `label` |
+| origin | `description`, `source` (Predecessor) |
+| codelist, method, comment, value list, ARM result and its `documentation:` | `description` |
+| term | `decode`, `description` |
+| ARM display | `title` |
+
+- The XML has the plain text first, then the translations in file order.
+- Errors: a key that isn't one of the fields above or whose field is empty; a tag that
+  isn't a language tag; the same tag twice; a tag equal to `odm.language` (build and lint).
+- Lint warns when `odm.context` is Submission and `odm.language` isn't English.
+- Derived terms of a linked codelist have no translations.
+- Import: the tree's language is `en` if every text has it (or is untagged), else a tag
+  every text has (`en-*` first), so a file wholly in `en-GB` or `de` keeps it. A text
+  without `en` takes its `en-*` one instead (reported). One with neither, or a language
+  twice in one parent, stops the import and each is listed; `--force-lang-en` imports
+  anyway, taking the first text.
 
 ## 8. Methods and code
 
@@ -271,7 +299,7 @@ linked_to: LBTESTCD    # values = LBTESTCD's decodes, in order
 ```
 
 - Each source term becomes one value: its `decode:` as the code, plus its `nci_code`,
-  `rank` and `extended`. Not `description` or `aliases`.
+  `rank` and `extended`. Not `description`, `aliases` or `translations`.
 - The XML is an ordinary values-only codelist. Import never creates links.
 - The source must have decodes on every term and must not be linked itself (one hop).
 - Errors: `linked_to:` together with `terms:`; linking to itself; two source terms with
@@ -310,6 +338,8 @@ Fields that aren't obvious from the shapes above:
 | value-list `ItemRef/@KeySequence` | entry `item.key_sequence` |
 | `<?xml-stylesheet?>` | `odm.stylesheet` |
 | `ODM/@def:Context` | `odm.context` (`Submission` default, or `Other`) |
+| `ODM/@xsi:schemaLocation` | `odm.schema_location` |
+| `TranslatedText/@xml:lang` | `odm.language`, `translations:` (§7) |
 
 ## 11. Page references
 

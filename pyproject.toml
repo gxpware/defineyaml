@@ -1,13 +1,17 @@
-# uv workspace root (virtual - not itself a package). The three parts of the repo:
+# uv workspace root (virtual - not itself a package). The parts of the repo:
 #   define-xml/     the Define-XML v2.1 standard: schema, CDISC examples, requirements
 #   defineyaml/     core package - YAML model, import/build/lint/fmt, `define` CLI
+#   defineyaml-editor/  what both editors share, no UI
 #   defineyaml-ui/  web editor + local CT/standards browser (`define edit`)
+#   defineyaml-qt/  native desktop editor, Qt widgets (`define gui`)
 [tool.uv.workspace]
-members = ["defineyaml", "defineyaml-ui"]
+members = ["defineyaml", "defineyaml-editor", "defineyaml-ui", "defineyaml-qt"]
 
 [tool.uv.sources]
 defineyaml = { workspace = true }
+defineyaml-editor = { workspace = true }
 defineyaml-ui = { workspace = true }
+defineyaml-qt = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -18,11 +22,16 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["defineyaml/tests", "defineyaml-ui/tests"]
+testpaths = [
+    "defineyaml/tests",
+    "defineyaml-editor/tests",
+    "defineyaml-ui/tests",
+    "defineyaml-qt/tests",
+]
 
 [tool.ruff.lint.flake8-bugbear]
 # typer declares CLI options as call defaults by design (B008).
 extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["defineyaml", "defineyaml_ui"]
+known-first-party = ["defineyaml", "defineyaml_editor", "defineyaml_qt", "defineyaml_ui"]

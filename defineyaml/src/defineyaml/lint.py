@@ -2,7 +2,7 @@
 tool's own pydantic models don't already catch - cross-reference integrity, orphaned
 objects, and the project's own documented conventions (CLAUDE.md §3/§6/§7.5).
 
-Deliberately tolerant, the same posture as defineyaml_ui/usages.py: one file with a schema error
+Deliberately tolerant, the same posture as defineyaml_editor/usages.py: one file with a schema error
 is reported on its own, and every other check still runs against whatever *did* load -
 unlike `define build`'s linker pass, which hard-fails the whole run on the first problem
 (correctly so; a build should never silently emit a partial define.xml). A linter's job is
@@ -180,7 +180,7 @@ def _slug_for(kind: str, key: str, data: dict) -> str | None:
     """Mirrors linker.py's own key derivation (name-based for most kinds, path-based for
     the "no Name in Define-XML" kinds, dataset+variable for value lists) - the same
     normalisation a real build would apply when registering this object in the symbol
-    table. Written independently of defineyaml_ui/usages.py's identical _identity_slug rather
+    table. Written independently of defineyaml_editor/usages.py's identical _identity_slug rather
     than importing it, since that one is that module's own private helper.
     """
     if kind in ("methods", "comments", "whereclauses", "analysis_results"):
@@ -681,6 +681,15 @@ def _rules_study(ctx: _Ctx, study, path: Path) -> None:
             "define-version",
             f"metadata_version.define_version {study.metadata_version.define_version!r} "
             "must be 2.1.n (§5.3.5)",
+            path,
+        )
+    language = study.odm.language
+    if ctx.submission and language.lower().split("-")[0] != "en":
+        ctx.add(
+            "warning",
+            "submission-language",
+            f"odm.language is {language!r} - FDA submissions must be in English "
+            "(§5.3.9.1.1)",
             path,
         )
     if not (study.study.description or "").strip():
@@ -1284,11 +1293,15 @@ def _shared_with(ctx: _Ctx, dataset: str, ref: str) -> bool:
     )
 
 
+_SUBJECT_KEYS = {"STUDYID", "SITEID", "SUBJID", "USUBJID"}
+
+
 def _check_where_join(
-    ctx: _Ctx, ref, current: str, comment, where: str, path: Path
+    ctx: _Ctx, ref, current: str, comment, where: str, path: Path, *, value_level: bool
 ) -> None:
     """A where clause on another dataset only needs the join documented (§4.5.1). One
-    spanning several datasets without comment: already fails the build."""
+    spanning several datasets without comment: already fails the build. For value-level
+    metadata the other dataset must be subject-level: its keys: end at the subject."""
     if isinstance(ref, list):
         conditions = ref
     else:
@@ -1302,6 +1315,18 @@ def _check_where_join(
         for c in conditions
         if isinstance(c.variable, str) and not _shared_with(ctx, current, c.variable)
     }
+    for name in sorted(datasets - {current}) if value_level else ():
+        ds = ctx.datasets.get(name)
+        deeper = [k for k in ds.keys if _slug(k) not in _SUBJECT_KEYS] if ds else []
+        if deeper:
+            ctx.add(
+                "warning",
+                "where-subject-level",
+                f"{where}: the where clause tests {ds.name}, which has several records "
+                f"per subject (key {deeper[0]}) - only this dataset or a subject-level "
+                "one can be tested (§4.5.1)",
+                path,
+            )
     if comment is None and len(datasets) == 1 and current not in datasets:
         ctx.add(
             "warning",
@@ -1375,7 +1400,13 @@ def _rules_valuelist(ctx: _Ctx, vl, path: Path) -> None:
                     continue
                 _check_conditions(ctx, branch, where, path)
             _check_where_join(
-                ctx, branch, _slug(vl.dataset), entry.comment, where, path
+                ctx,
+                branch,
+                _slug(vl.dataset),
+                entry.comment,
+                where,
+                path,
+                value_level=True,
             )
         if (
             parent is not None
@@ -1563,8 +1594,57 @@ def _rules_comment(ctx: _Ctx, comment, path: Path) -> None:
         )
 
 
+def _conditions_of(ctx: _Ctx, where) -> list | None:
+    """An analysis dataset's conditions; None when its named clause isn't found."""
+    if where is None or isinstance(where, list):
+        return where or []
+    key = where.oid if isinstance(where, RefByOid) else oidmod.path_to_slug(where)
+    named = ctx.whereclauses.get(key)
+    return None if named is None else named.conditions
+
+
+def _check_parameter(ctx: _Ctx, result, path: Path) -> None:
+    """ARM §4.3.1, §5.3.5: ParameterOID is PARAMCD, and the selection criteria pick its
+    values. Silent where an {oid:} reference hides which variable is meant."""
+    parameter = result.parameter
+    if isinstance(parameter, str) and _slug(parameter.split(".")[-1]) != "PARAMCD":
+        ctx.add(
+            "error",
+            "analysis-parameter",
+            f"result {result.name!r}: parameter: {parameter} must be the dataset's "
+            "PARAMCD variable (ARM §5.3.5)",
+            path,
+        )
+        return
+    selected = []
+    for ad in result.datasets:
+        conditions = _conditions_of(ctx, ad.where)
+        if conditions is None:
+            return
+        selected += [c.variable for c in conditions]
+    if not all(isinstance(v, str) for v in selected):
+        return
+    by_code = any(_slug(v.split(".")[-1]) == "PARAMCD" for v in selected)
+    if parameter is not None and not by_code:
+        ctx.add(
+            "error",
+            "analysis-parameter",
+            f"result {result.name!r}: has a parameter: but no where clause of its "
+            "datasets selects a PARAMCD value (ARM §4.3.1)",
+            path,
+        )
+    elif parameter is None and by_code:
+        ctx.add(
+            "warning",
+            "analysis-parameter",
+            f"result {result.name!r}: its where clause selects PARAMCD values, so "
+            "parameter: should name that variable (ARM §5.3.5)",
+            path,
+        )
+
+
 def _rules_analysis(ctx: _Ctx, display, path: Path) -> None:
-    """ARM 1.0 §5.3.7: analysis variables and where clauses of a result's datasets."""
+    """ARM 1.0 §4.3.1, §5.3.7: a result's parameter, variables and where clauses."""
     for result in display.results:
         if not any(d.variables for d in result.datasets):
             ctx.add(
@@ -1574,6 +1654,7 @@ def _rules_analysis(ctx: _Ctx, display, path: Path) -> None:
                 "(ARM §5.3.7.2)",
                 path,
             )
+        _check_parameter(ctx, result, path)
         for ad in result.datasets:
             if ad.where is None:
                 continue
@@ -1584,4 +1665,7 @@ def _rules_analysis(ctx: _Ctx, display, path: Path) -> None:
                     continue
             # join_comment: already documents how the datasets fit together
             if isinstance(ad.dataset, str) and result.join_comment is None:
-                _check_where_join(ctx, ad.where, _slug(ad.dataset), None, where, path)
+                dataset = _slug(ad.dataset)
+                _check_where_join(
+                    ctx, ad.where, dataset, None, where, path, value_level=False
+                )

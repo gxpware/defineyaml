@@ -14,7 +14,9 @@ a = Analysis(
     # _ruamel_yaml: libyaml parser (ruamel.yaml.clib), a top-level C module imported in
     # a try block - without it the binary silently falls back to the slow pure loader.
     hiddenimports=collect_submodules("uvicorn") + ["_ruamel_yaml"],
-    excludes=["pytest", "PyInstaller"],
+    # The desktop editor (`define gui`) is left out: Qt would multiply the binary's size,
+    # and PySide6 is LGPL (defineyaml-qt/CLAUDE.md). The command says so when run.
+    excludes=["pytest", "PyInstaller", "defineyaml_qt", "PySide6", "shiboken6"],
 )
 
 pyz = PYZ(a.pure)

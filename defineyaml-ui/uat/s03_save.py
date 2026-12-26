@@ -156,3 +156,81 @@ def run(s):
         ev.append(f"variable name 'studyid_toolong': {s.row_state(v)}")
         expect(s.row_state(v) == "warn", "amber variable name")
         s.discard()
+
+    @s.case("S-08", "Two tabs: the second save is refused, not silently won", "save")
+    def _(ev):
+        s.open("codelists", "sex")
+        other = pg.context.new_page()
+        other.goto(pg.url)
+        other.wait_for_selector(".field-row")
+        s.field("Label").fill("from the first tab")
+        s.save()
+        label = other.locator(".field-row:has(> label:text-is('Label')) input").first
+        label.fill("from the second tab")
+        other.keyboard.press("Control+s")
+        other.wait_for_selector(".disk-bar")
+        ev.append(other.locator(".disk-bar").inner_text())
+        expect("from the first tab" in s.file("codelists/sex.yaml"), "first kept")
+        expect(label.input_value() == "from the second tab", "typing kept")
+        other.click(".disk-bar button:has-text('Keep mine')")
+        other.wait_for_timeout(500)
+        other.keyboard.press("Control+s")
+        other.wait_for_timeout(1200)
+        expect("from the second tab" in s.file("codelists/sex.yaml"), "after a choice")
+        other.close()
+
+    @s.case("S-09", "Typing during a slow save stays unsaved, then saves", "save")
+    def _(ev):
+        s.open("codelists", "sex")
+        url = "**/api/kinds/codelists/items/sex**"
+        held = []
+        pg.route(
+            url,
+            lambda r: held.append(r) if r.request.method == "PUT" else r.continue_(),
+        )
+        s.field("Label").fill("before")
+        s.save(300)
+        expect(len(held) == 1, "save under way")
+        s.field("Label").fill("while saving")
+        s.save(300)
+        expect(len(held) == 1, "the second save waits for the first")
+        held[0].continue_()
+        pg.wait_for_timeout(800)
+        expect(len(held) == 2, "then goes out")
+        held[1].continue_()
+        pg.wait_for_timeout(800)
+        pg.unroute(url)
+        expect("while saving" in s.file("codelists/sex.yaml"), "saved")
+        expect(pg.locator(".disk-bar").count() == 0, "own saves don't clash")
+        expect(not s.dirty(), "clean")
+
+        pg.route(
+            url,
+            lambda r: held.append(r) if r.request.method == "PUT" else r.continue_(),
+        )
+        s.field("Label").fill("again")
+        s.save(300)
+        s.field("Label").fill("typed later")
+        held[2].continue_()
+        pg.wait_for_timeout(800)
+        pg.unroute(url)
+        expect(s.dirty(), "what was typed later is shown as unsaved")
+        expect(s.field("Label").input_value() == "typed later", "and kept")
+        s.save()
+        expect("typed later" in s.file("codelists/sex.yaml"), "saved")
+
+    @s.case("S-10", "Reordering datasets with an edited study open", "save")
+    def _(ev):
+        s.open("study", "study")
+        s.field("OID").fill("Reordered")
+        pg.evaluate(
+            """() => {
+              const all = state.itemsByKind.datasets.map((i) => i.name).reverse();
+              return API.putDatasetOrder(all).then(datasetOrderSaved);
+            }"""
+        )
+        s.save()
+        text = s.file("study.yaml")
+        ev.append(text[:600])
+        expect("Reordered" in text, "the edit is saved")
+        expect(text.index("- DM") < text.index("- ADSL"), "the new order survived")

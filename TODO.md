@@ -67,11 +67,41 @@ What was found and why each fix took its shape:
 - [x] A secret per run, a `Host` check, and a free port when 8765 is taken (`access.py`,
   `serve.py`, `test_access.py`). Before, a second user got the first user's editor.
 
+## Done (2026-12-26): editor helpers
+
+- [x] Badger / raccoon tips in the web editor and Check dialog, texts in
+  `defineyaml_editor/helpers.py` (design log §1 "Helpers").
+
+## Done (2026-12-26): git / svn built in
+
+- [x] Both editors: commit per action with an automatic message, pull, push, conflicts,
+  history and restore. Core design log §9, UI.md "Version control".
+- [x] Web editor: a save is refused if the object changed since it was opened; ✎ renames a
+  value of a value list everywhere (so does the desktop editor).
+
 ## Open
 
-- [ ] Two people editing one tree: the last save silently wins. Refuse a save if the file
-  changed since it was opened.
-- [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
-  (§4.5.1). Needs a reliable "subject-level" test.
-- [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).
-- [ ] Not checked: DEFINEXML.md §4.
+- [x] git over ssh and http with logins, svnserve, `svn+ssh`, signed commits, submodules,
+  shallow clones, git-lfs content: tested against local servers (`test_vcs_remotes.py`).
+- [x] Both editors: a deleted object is restored from the tree's history.
+- [x] A new or imported tree is committed as "Add the define tree".
+- [ ] git / svn, not tested: a real LFS server, svn over http; on Windows, ssh
+  remotes and signed commits.
+- [ ] Not checked: DEFINEXML.md §4 (Pinnacle 21, rules that need data).
+- [ ] The downloads carry no XSDs, so they can't validate against the schema. The schema files
+  state no redistribution terms. The ARM 1.0 PDF p.41 "grants open public use" under CDISC's
+  copyright and points to its IP policy: read that before bundling them.
+
+# Desktop editor (defineyaml-qt)
+
+Every model field is editable through widgets (2026-12-26). Open:
+
+- [x] Standards hints and CT completion, as in the web editor.
+- [x] A "Used by" list, check badges in the sidebar, an object's own problems in its tab.
+- [x] GUI downloads for Linux (x86_64, aarch64), Windows and macOS arm64 build and pass the
+  offscreen smoke test on GitHub.
+- [x] Qt replaced in a built folder (Linux): works with PySide6 and Shiboken of the same
+  release, and the notices now say that.
+- [ ] Never tried: publishing a release; replacing Qt in the Windows and macOS builds.
+- [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
+  Dragging datasets with a real mouse is untested.

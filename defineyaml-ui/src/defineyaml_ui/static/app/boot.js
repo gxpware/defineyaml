@@ -154,11 +154,12 @@ async function boot() {
 
   // Restore autosave preference and the last-opened object, per source tree
   // (server.py's /api/state, persisted to ~/.config/defineyaml/editor-state.json -
-  // see webui/state.py). Best-effort: a missing/unreadable object just leaves the
+  // see defineyaml_editor/state.py). Best-effort: a missing/unreadable object just leaves the
   // editor on the empty state, same as a fresh install.
   try {
     const saved = await API.getEditorState();
     state.autosave = !!saved.autosave;
+    helpersOn = saved.helpers !== false;
     Object.assign(listViewState, saved.list_views || {});
     Object.assign(listColumnState, saved.list_columns || {});
     // The URL wins (a reload, a bookmark, Back into this page); otherwise reopen the
@@ -170,6 +171,9 @@ async function boot() {
   } catch {
     // no saved state yet - nothing to restore
   }
+  if (helpersOn === null) helpersOn = true;
+  scheduleHelpers();
+  vcsStart(); // not awaited: it runs git, and opening must not wait
   if (state.selection) return;
   // A link or reload naming an object the tree doesn't have keeps its URL (a reload
   // says so again) and says what's missing.

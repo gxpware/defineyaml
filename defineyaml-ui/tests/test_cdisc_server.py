@@ -3,7 +3,7 @@ directly via their endpoint functions (this repo doesn't otherwise test server.p
 real HTTP; httpx isn't a dependency), mocked at urllib.request.urlopen for NCI EVS.
 
 The CDISC Library API routes (config/status/query/cache) were retired - those modules
-(defineyaml/cdisc/client.py etc.) are still in the tree and still unit-tested directly,
+(defineyaml_editor/cdisc/client.py etc.) are still in the tree and still unit-tested directly,
 but nothing routes to them any more.
 """
 
@@ -18,7 +18,7 @@ import pytest
 from fastapi import HTTPException
 
 from defineyaml import tree as tree_module
-from defineyaml_ui.cdisc import csv_db, nci_evs
+from defineyaml_editor.cdisc import csv_db, nci_evs
 from defineyaml_ui.server import create_app
 
 
@@ -364,7 +364,9 @@ def test_cdisc_viewer_page_route_exists(app):
 
 # --- scaffold-from-standard routes ---------------------------------------------
 
-_FIXTURES = Path(__file__).parent / "fixtures"
+_FIXTURES = (
+    Path(__file__).resolve().parents[2] / "defineyaml-editor" / "tests" / "fixtures"
+)
 _DEFINE_TREE = (
     Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"
 )
@@ -373,7 +375,7 @@ _CL_DSB = _FIXTURES / "cl-dsb"
 # Retained so a stray fixture deletion degrades to a skip rather than a hard error;
 # with the fixtures committed it never actually skips.
 scaffold_skip = pytest.mark.skipif(
-    not _CL_DSB.is_dir(), reason="defineyaml-ui/tests/fixtures/cl-dsb not present"
+    not _CL_DSB.is_dir(), reason="defineyaml-editor/tests/fixtures/cl-dsb not present"
 )
 
 

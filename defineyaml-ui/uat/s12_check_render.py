@@ -199,3 +199,37 @@ def run(s):
             filtering(ev)
         finally:
             p.write_text(good)
+
+    @s.case(
+        "K-08",
+        "Check dialog's helper line: raccoon when clean or warnings only, badger on errors",
+        "check",
+    )
+    def _(ev):
+        line = pg.locator(".modal .helper-line")
+
+        def said():
+            check()
+            line.wait_for(state="visible", timeout=10000)
+            return line.inner_text()
+
+        s.go("")
+        quiet = said()
+        ev.append(f"warnings only: {quiet!r}")
+        expect("Raccoon:" in quiet, "raccoon")
+        p = s.tree / "datasets/adsl.yaml"
+        good = p.read_text()
+        p.write_text(
+            re.sub(r"codelist: studyid", "codelist: no_such_list", good, count=1)
+        )
+        try:
+            s.go("")
+            loud = said()
+            ev.append(f"build error: {loud!r}")
+            expect("Badger:" in loud and "build error" in loud, "badger")
+            expect(
+                "can't be built" in s.modal().locator(".check-verdict").inner_text(),
+                "the real verdict is untouched",
+            )
+        finally:
+            p.write_text(good)

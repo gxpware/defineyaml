@@ -73,7 +73,7 @@ function renderSidebarSearch() {
       }
     });
     clear(box);
-    box.appendChild(el("div", { class: "sidebar-filter" }, [input, el("kbd", { title: "Ctrl+K or / focuses the filter" }, "Ctrl K")]));
+    box.appendChild(el("div", { class: "sidebar-filter" }, [input, el("kbd", { title: `${CTRL}+K or / focuses the filter` }, `${CTRL} K`)]));
     box.appendChild(el("span", { id: "sidebar-collapse-slot" }));
   }
   if (input.value !== sidebarFilter) input.value = sidebarFilter;
@@ -220,7 +220,7 @@ function renderSidebar() {
       if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= all.length || toIdx < 0 || toIdx >= all.length) return;
       const [moved] = all.splice(fromIdx, 1);
       all.splice(toIdx, 0, moved);
-      API.putDatasetOrder(all.map((i) => i.name).filter(Boolean)).catch((err) => showStatus(false, `Dataset order not saved: ${describeError(err)}`));
+      API.putDatasetOrder(all.map((i) => i.name).filter(Boolean)).then(datasetOrderSaved).catch((err) => showStatus(false, `Dataset order not saved: ${describeError(err)}`));
       renderSidebar();
     }
     let dragFromIdx = null;
@@ -260,6 +260,7 @@ function renderSidebar() {
   }
   if (q && !shown) tree.appendChild(el("div", { class: "sidebar-no-match" }, `Nothing matches “${sidebarFilter.trim()}”.`));
   tree.scrollTop = scroll;
+  scheduleHelpers();
 }
 
 function itemBadges(badges) {
@@ -302,6 +303,7 @@ function resetEditingState() {
   clearTimeout(autosaveTimer);
   state.dirty = false;
   state.pendingRename = false;
+  vcsRelease();
   updateDirtyIndicator();
 }
 
@@ -311,6 +313,16 @@ function resetEditingState() {
 // Back/Forward walk the objects you've visited. Every user-initiated navigation goes
 // through navigateTo(), which asks before discarding unsaved edits.
 // ---------------------------------------------------------------------------
+
+// The order lives in study.yaml: an open study must not save the old one back.
+async function datasetOrderSaved() {
+  if (!isSelected("study", "study")) return;
+  if (!state.dirty) return selectItem("study", "study", { replace: true });
+  const { data, seen } = await API.get("study", "study");
+  state.working.dataset_order = data.dataset_order;
+  state.loaded.dataset_order = data.dataset_order;
+  state.seen = seen;
+}
 
 function hashFor(kind, key) {
   return kind ? `#/${kind}/${encodeKey(key)}` : "#/";
@@ -389,13 +401,14 @@ async function selectItem(kind, key, { fromHistory = false, replace = false } = 
   clear(editorEl);
   editorEl.appendChild(loadingBlock(`Loading ${key}…`));
   try {
-    const { data, usages } = await API.get(kind, key);
+    const { data, usages, seen } = await API.get(kind, key);
     resetEditingState();
     state.selection = { kind, key };
     state.working = data;
     state.loaded = JSON.parse(JSON.stringify(data)); // pruneNulls' baseline (refs.js)
     state.savedName = data && typeof data.name === "string" ? data.name : null;
     state.usages = usages || null;
+    state.seen = seen;
     state.isNew = false;
     state.raw = false;
     if (!fromHistory) setHash(kind, key, { replace });
@@ -469,6 +482,7 @@ async function newBlankItem(kind, presetKey, presetPatch) {
   state.savedName = null;
   state.usages = null; // nothing can reference an object that doesn't exist on disk yet
   state.isNew = true;
+  state.seen = "";
   state.raw = false;
   // An unsaved object has no URL of its own yet; leave the hash on the overview so a
   // reload doesn't try to open a file that doesn't exist.

@@ -36,6 +36,7 @@ function renderOverview(notice) {
     el("button", { class: "primary", type: "button", onclick: openCheckPanel }, "✓ Check define.xml"),
     el("button", { class: "secondary", type: "button", onclick: () => window.open(currentHtmlHref(), "_blank") }, "View define.html ↗"),
     el("button", { class: "secondary", type: "button", onclick: () => window.open("/api/render/xml", "_blank") }, "View define.xml ↗"),
+    el("button", { class: "secondary", type: "button", onclick: openVcsSettings }, "Version control…"),
   ]);
   wrap.appendChild(actionRow);
   const summary = el("div", { id: "check-summary" });
@@ -81,8 +82,11 @@ function renderOverview(notice) {
     [["Alt", "←"], "Back to the previous object"],
     [["Esc"], "Close a dialog / clear the filter"],
   ].map(([keys, what]) => el("div", { class: "shortcut" }, [el("span", {}, keys.map((k) => el("kbd", {}, k))), el("span", {}, what)]))));
+  wrap.appendChild(el("div", { id: "helpers-restore" }));
   editorEl.appendChild(wrap);
   renderCheckSummary();
+  renderHelpersRestore();
+  scheduleHelpers();
 }
 
 function revealGroup(kind) {
@@ -310,7 +314,7 @@ async function renderSetup() {
     el("div", { class: "setup-create" }, [
       fieldRow("define.xml", iFile),
       fieldRow("New folder name", iFolder),
-      el("label", { class: "toggle", title: "Otherwise a non-English or duplicate TranslatedText stops the import" }, [iLang, "Drop non-English TranslatedText"]),
+      el("label", { class: "toggle", title: "Otherwise a text missing from the file's language, or a repeated language, stops the import" }, [iLang, "Drop TranslatedText that stops the import"]),
       iHint,
       iBtn,
       iReport,
@@ -423,7 +427,7 @@ function renderEditor() {
       const warn = n ? ` ${n} reference(s) to it will break.` : "";
       if (!(await uiConfirm(`Delete ${fileName}?${warn}`, { title: "Delete", okLabel: "Delete", danger: true }))) return;
       try {
-        await API.remove(kind, key);
+        await API.remove(kind, key, { seen: state.seen });
         resetEditingState();
         state.selection = null;
         await loadKindItems(kind);
@@ -445,11 +449,14 @@ function renderEditor() {
     });
     actions.appendChild(menu);
   }
-  const saveBtn = el("button", { class: "primary", type: "button", title: "Save (Ctrl+S)", onclick: () => doSave() }, "Save");
+  if (!isNew) actions.appendChild(vcsHistoryButton(kind, key));
+  const saveBtn = el("button", { class: "primary", type: "button", title: `Save (${CTRL}+S)`, onclick: () => doSave() }, "Save");
   actions.appendChild(saveBtn);
   header.appendChild(actions);
   editorEl.appendChild(header);
 
+  editorEl.appendChild(el("div", { id: "disk-bar-host" }));
+  vcsRenderHeld();
   editorEl.appendChild(el("div", { id: "problems-host" }));
   renderProblemsPanel();
   if (!isNew && !SINGLETON_KINDS[kind]) {
@@ -478,6 +485,13 @@ function renderEditor() {
     }
   }
 
+  // One at a time, or the second would seem to save over the first.
+  function doSave(options) {
+    const run = savesRunning.then(() => saveNow(options));
+    savesRunning = run.catch(() => {});
+    return run;
+  }
+
   // A changed Name on a saved dataset/codelist is a rename: references resolve by name,
   // so writing name: alone would break every one of them. The rest of the object saves
   // under the old name, then rename.py renames it and rewrites the references (and
@@ -485,7 +499,13 @@ function renderEditor() {
   // pre-save of a tree operation) saves everything but the name - renaming mid-typing
   // would rewrite the whole tree on every pause. Returns true when the disk is current
   // (a kept name change aside).
-  async function doSave({ keepName = false } = {}) {
+  async function saveNow({ keepName = false, autosave = false } = {}) {
+    const open = state.selection;
+    if (!open || open.kind !== kind || open.key !== key) return true; // left while an earlier save ran: discarding was confirmed
+    if (vcsHeld()) {
+      showStatus(false, "Not saved: the file changed on disk. Choose Reload or Keep mine first.");
+      return false;
+    }
     let payload = pruneNulls(state.working, state.loaded);
     if (state.raw) {
       try {
@@ -508,9 +528,13 @@ function renderEditor() {
     }
     saveBtn.disabled = true;
     clear(errorBox);
+    const { edits, working } = state;
     try {
-      await API.save(kind, key, payload);
-      if (renaming && !keepName) {
+      const saved = await API.save(kind, key, payload, { seen: state.seen, autosave: autosave ? 1 : null });
+      if (state.working !== working) return true; // left, or reloaded, meanwhile
+      state.seen = saved.seen;
+      const more = state.edits !== edits; // typed while it was saving: still unsaved
+      if (renaming && !keepName && !more) {
         const body = { new_name: newName };
         const newKey = followingKey(key, oldName, newName);
         if (newKey && newKey !== key) body.new_key = newKey;
@@ -539,12 +563,17 @@ function renderEditor() {
       if (kind === "documents") refreshDocumentsCache();
       if (kind === "datasets" || kind === "valuelists" || kind === "codelists") refreshRefsCache();
       state.isNew = false;
-      state.dirty = renaming;
+      state.dirty = renaming || more;
       updateDirtyIndicator();
       await loadKindItems(kind);
       renderSidebar();
       return true;
     } catch (err) {
+      if (err.body && err.body.changed_on_disk) {
+        vcsHold(kind, key);
+        showStatus(false, "Not saved: the file changed on disk. Choose Reload or Keep mine first.");
+        return false;
+      }
       renderErrors(errorBox, err);
       showStatus(false, "Not saved - see errors above.");
       return false;
@@ -554,6 +583,7 @@ function renderEditor() {
   }
 
   currentSave = doSave;
+  scheduleHelpers();
 }
 
 function renderErrors(box, err) {
@@ -593,6 +623,12 @@ function takeStatusPrefix() {
 }
 
 function showStatus(ok, text) {
+  // What the write just made came to under version control goes with its "Saved.".
+  const note = ok ? vcsTakeNote() : null;
+  if (note) {
+    ok = note.ok;
+    text = `${text} ${note.text}`;
+  }
   let bar = document.getElementById("status-bar");
   if (!bar) {
     bar = el("div", { id: "status-bar", class: "status-bar" });

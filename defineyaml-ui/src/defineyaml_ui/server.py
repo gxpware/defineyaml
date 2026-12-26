@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import tempfile
 from contextlib import asynccontextmanager, redirect_stdout
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -18,78 +19,31 @@ from lxml import etree
 from pydantic import ValidationError
 
 from defineyaml import ct, html_render, tree, xsd
-from defineyaml import oid as oidmod
 from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.linker import LinkError
 from defineyaml.lint import run_lint
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 from defineyaml.xml_import import ImportError_, import_define_xml
+from defineyaml_editor import codelist_links, helpers, standard_scaffold, where_values
+from defineyaml_editor import config as editor_config
+from defineyaml_editor import copy_variables as copy_variables_module
+from defineyaml_editor import rename as rename_module
+from defineyaml_editor import state as state_module
+from defineyaml_editor import usages as usages_module
+from defineyaml_editor.cdisc import csv_db, local_standards, nci_evs, standard_csv
+from defineyaml_editor.findings import finding_dict
+from defineyaml_editor.setup_tree import new_tree_dir, study_fields, tree_label
 
-from . import codelist_links, standard_scaffold, where_values
-from . import config as editor_config
-from . import copy_variables as copy_variables_module
-from . import rename as rename_module
-from . import state as state_module
-from . import usages as usages_module
-from .cdisc import csv_db, local_standards, nci_evs, standard_csv
+from .vcs_web import TreeVcs, add_vcs_routes, data_version, recording_route
 
 STATIC_DIR = Path(__file__).parent / "static"
-
-
-def _object_for_path(root: Path, path: str | None) -> dict:
-    """{kind, key} of the tree object a lint finding's file path names, so the
-    editor can link the finding to it; {} when it names no single object."""
-    if not path:
-        return {}
-    try:
-        rel = Path(path).resolve().relative_to(root.resolve())
-    except ValueError:
-        return {}
-    for spec in tree.KIND_SPECS.values():
-        if spec.singleton and rel.as_posix() == spec.filename:
-            return {"kind": spec.kind, "key": spec.kind}
-        if not spec.singleton and rel.parts[:1] == (spec.subdir,):
-            key = Path(*rel.parts[1:]).with_suffix("").as_posix()
-            return {"kind": spec.kind, "key": key}
-    return {}
-
-
-def _variable_for_finding(data: dict, key: str, message: str) -> str | None:
-    """The variable of one dataset a lint finding is about. Core's per-variable rules
-    open their message with `DATASET.VARIABLE:` (or `file:VARIABLE `); only an exact
-    match against the dataset's own variable names counts."""
-    for var in data.get("variables") or []:
-        name = var.get("name") if isinstance(var, dict) else None
-        if name and message.startswith(
-            (f"{data.get('name')}.{name}:", f"{key}:{name} ")
-        ):
-            return name
-    return None
-
-
-def _finding(root: Path, f, datasets: dict[str, object]) -> dict:
-    """One lint finding as JSON. `datasets` caches the datasets read across findings."""
-    out = {"severity": f.severity, "rule": f.rule, "message": f.message}
-    out.update(_object_for_path(root, f.path))
-    if out.get("kind") == "datasets":
-        key = out["key"]
-        if key not in datasets:
-            try:
-                datasets[key] = tree.read_object(root, "datasets", key)
-            except (*LOAD_ERRORS, tree.NotFoundError):
-                datasets[key] = None
-        data = datasets[key]
-        if isinstance(data, dict):
-            variable = _variable_for_finding(data, key, f.message)
-            if variable:
-                out["variable"] = variable
-    return out
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     yield
+    app.state.vcs.close()  # commits the autosaves still waiting
     csv_db.close_all()  # release the per-tree standards.duckdb connections on shutdown
 
 
@@ -101,6 +55,9 @@ def create_app(source: Path | None) -> FastAPI:
     """
     app = FastAPI(title="define edit", lifespan=_lifespan)
     app.state.root = source
+    app.state.vcs = TreeVcs(app)
+    # Before any route is declared: every one that writes the tree is then recorded.
+    app.router.route_class = recording_route(app.state.vcs)
 
     @app.middleware("http")
     async def no_cache_static(request, call_next):
@@ -175,7 +132,7 @@ def create_app(source: Path | None) -> FastAPI:
         # carries a best-effort study/protocol label read straight from study.yaml.
         return {
             "recent": [
-                {"path": str(p), **_tree_label(p)}
+                {"path": str(p), **tree_label(p)}
                 for p in editor_config.get_recent_trees()
             ]
         }
@@ -222,10 +179,10 @@ def create_app(source: Path | None) -> FastAPI:
 
     @app.post("/api/setup/init")
     def setup_init(body: dict):
-        target = _new_tree_dir(body.get("parent"), body.get("name"))
+        target = _tree_dir(body.get("parent"), body.get("name"))
         if not (body.get("study_name") or "").strip():
             raise HTTPException(status_code=400, detail="a study name is required")
-        fields = _study_fields(body)
+        fields = study_fields(body)
         try:
             scaffold_tree(target, **fields)
         except ScaffoldError as exc:
@@ -244,7 +201,7 @@ def create_app(source: Path | None) -> FastAPI:
         # written to parent/name exactly as `define import` would, and the import's
         # report lines (unmodelled content, dropped TranslatedText) come back so the
         # user sees them before opening the tree.
-        target = _new_tree_dir(parent, name)
+        target = _tree_dir(parent, name)
         if not data:
             raise HTTPException(status_code=400, detail="no file")
         with tempfile.TemporaryDirectory() as tmp:
@@ -320,12 +277,19 @@ def create_app(source: Path | None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {
             "data": data,
+            "seen": data_version(data),  # a PUT or DELETE sends it back
             "schema": tree.schema_for(kind),
             "usages": usages_module.usages_for(app.state.root, kind, key),
         }
 
     @app.put("/api/kinds/{kind}/items/{key:path}")
-    def put_item(kind: str, key: str, data: dict):
+    def put_item(
+        kind: str,
+        key: str,
+        data: dict,
+        autosave: bool = False,  # its commit waits (vcs_web)
+        seen: str | None = None,  # refused if the object changed since (vcs_web)
+    ):
         _require_kind(kind)
         try:
             tree.save_object(app.state.root, kind, key, data)
@@ -333,10 +297,11 @@ def create_app(source: Path | None) -> FastAPI:
             raise HTTPException(
                 status_code=422, detail=_validation_errors(exc)
             ) from exc
-        return {"ok": True}
+        saved = tree.read_object(app.state.root, kind, key)
+        return {"ok": True, "seen": data_version(saved)}
 
     @app.delete("/api/kinds/{kind}/items/{key:path}")
-    def delete_item(kind: str, key: str):
+    def delete_item(kind: str, key: str, seen: str | None = None):
         _require_kind(kind)
         try:
             tree.delete_object(app.state.root, kind, key)
@@ -395,6 +360,17 @@ def create_app(source: Path | None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/kinds/valuelists/items/{key:path}/rename-value")
+    def rename_value(key: str, body: dict):
+        try:
+            return rename_module.rename_value(
+                app.state.root, key, body.get("old", ""), body.get("new", "")
+            )
+        except tree.NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.post("/api/kinds/{kind}/rename-entry")
     def rename_entry(kind: str, body: dict):
         # A documents.yaml / standards.yaml entry, named by its `name:` (rename.py).
@@ -430,6 +406,12 @@ def create_app(source: Path | None) -> FastAPI:
     @app.put("/api/state")
     def put_editor_state(data: dict):
         return state_module.update_state(app.state.root, data)
+
+    @app.post("/api/helpers")
+    def get_helper_tips(context: dict):
+        # POST only because the context carries the whole open object; reads nothing
+        # from the tree and writes nothing (helpers.py).
+        return {"tips": [asdict(t) for t in helpers.tips_for(context)]}
 
     @app.get("/api/render/xml")
     def render_xml():
@@ -492,7 +474,7 @@ def create_app(source: Path | None) -> FastAPI:
         # frontend must say validation didn't run, never imply it passed.
         root = app.state.root
         datasets: dict[str, object] = {}
-        findings = [_finding(root, f, datasets) for f in run_lint(root)]
+        findings = [finding_dict(root, f, datasets) for f in run_lint(root)]
         build_error = None
         xsd_errors = None
         try:
@@ -541,7 +523,7 @@ def create_app(source: Path | None) -> FastAPI:
 
     # Controlled Terminology + standards lookup (CLAUDE.md §9). Entirely independent of
     # app.state.root - external/local reference data, not something that reads or writes
-    # the define/ file tree. The CDISC Library API integration (defineyaml/cdisc/client.py
+    # the define/ file tree. The CDISC Library API integration (defineyaml_editor/cdisc/client.py
     # etc.) is dormant: those modules are still in the tree but nothing routes to them.
 
     # NCI EVS (nci_evs.py) - the primary CT source. One .odm.xml file per (standard,
@@ -803,6 +785,8 @@ def create_app(source: Path | None) -> FastAPI:
     def codelist_unlink(body: dict):
         return _scaffold_call(codelist_links.unlink, body.get("key"))
 
+    add_vcs_routes(app, app.state.vcs)
+
     @app.get("/")
     def index():
         return FileResponse(STATIC_DIR / "index.html")
@@ -881,72 +865,24 @@ def _is_writable(directory: Path) -> bool:
     return os.access(directory, os.W_OK)
 
 
-def _tree_label(root: Path) -> dict:
-    """A friendly name for a recent tree - study name / protocol from its study.yaml
-    if that reads, else just the folder name. Best-effort: a missing or malformed
-    study.yaml just yields {"name": <folder>, "protocol": None}.
-    """
-    name, protocol = root.name, None
-    try:
-        study = (tree.read_object(root, "study", "study") or {}).get("study") or {}
-        name = str(study.get("name") or "") or root.name
-        protocol = str(study["protocol_name"]) if study.get("protocol_name") else None
-    except (*LOAD_ERRORS, tree.NotFoundError, AttributeError):
-        pass  # best-effort label; fall back to the directory name
-    return {"name": name, "protocol": protocol}
-
-
-def _new_tree_dir(parent: str | None, name: str | None) -> Path:
-    """parent/name for a tree the launcher is about to write (create or import):
-    parent must exist, name must be one plain folder name. An existing non-empty
-    folder is refused - import would otherwise clear it.
-    """
-    base = Path(parent or "").expanduser()
-    name = (name or "").strip()
-    if not base.is_dir():
-        raise HTTPException(status_code=400, detail=f"{base} is not a directory")
-    if not name or "/" in name or name in (".", ".."):
-        raise HTTPException(status_code=400, detail="give a folder name")
-    target = base / name
-    if target.exists() and (not target.is_dir() or any(target.iterdir())):
-        raise HTTPException(status_code=400, detail=f"{target} already exists")
-    return target
-
-
 def _adopt_tree(app: FastAPI, target: Path) -> dict:
     """Point a running server at `target` (from the launcher flow) and move it to the
     front of the recent list a bare `define` offers.
     """
     resolved = target.resolve()
     csv_db.close_all()  # the old tree's standards.duckdb handle is no longer needed
+    with app.state.vcs.lock:
+        app.state.vcs.close()
     app.state.root = resolved
     editor_config.remember_tree(resolved)
     return {"source": str(resolved)}
 
 
-def _study_fields(body: dict) -> dict:
-    """The six fields scaffold_tree needs, from whatever the setup form sent - the
-    frontend only asks for a study name and protocol name; the OIDs default off a slug
-    of the study name (all overridable if the form sends them explicitly).
-    """
-    study_name = (body.get("study_name") or "").strip()
-    protocol_name = (body.get("protocol_name") or study_name).strip()
+def _tree_dir(parent: str | None, name: str | None) -> Path:
     try:
-        slug = oidmod.slugify(study_name)
-    except ValueError:
-        slug = "STUDY"
-    return {
-        "study_name": study_name,
-        "protocol_name": protocol_name,
-        "file_oid": (body.get("file_oid") or f"ODM.{slug}").strip(),
-        "study_oid": (body.get("study_oid") or f"SDY.{slug}").strip(),
-        "metadata_version_oid": (
-            body.get("metadata_version_oid") or f"MDV.{slug}"
-        ).strip(),
-        "metadata_version_name": (
-            body.get("metadata_version_name") or study_name or "MDV"
-        ).strip(),
-    }
+        return new_tree_dir(parent, name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _require_nci_standard(standard: str) -> None:

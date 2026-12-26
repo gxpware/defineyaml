@@ -4,10 +4,10 @@
 
 // ✎ on a documents/standards row whose name is saved (references are on disk): rename
 // it and every reference (tree-ops.js). Editing Name in the row changes only the entry.
-function entryRenameAction(kind) {
-  const saved = (item) => ((state.loaded || {})[kind] || []).some((e) => e && e.name === item.name);
+function entryRenameAction(field, rename) {
+  const saved = (item) => ((state.loaded || {})[field] || []).some((e) => e && e.name === item.name);
   return (item) => (saved(item)
-    ? [el("button", { class: "row-duplicate", type: "button", title: "Rename this entry and every reference to it", onclick: () => renameEntryEverywhere(kind, item) }, "✎")]
+    ? [el("button", { class: "row-duplicate", type: "button", title: "Rename this entry and every reference to it", onclick: () => rename(item) }, "✎")]
     : []);
 }
 
@@ -36,6 +36,10 @@ const EDITORS = {
       textField("Originator", working.odm.originator, (v) => (working.odm.originator = v)),
       textField("Source System", working.odm.source_system, (v) => (working.odm.source_system = v)),
       textField("Source System Version", working.odm.source_system_version, (v) => (working.odm.source_system_version = v)),
+      textField("Schema Location", working.odm.schema_location, (v) => (working.odm.schema_location = v), { hint: "xsi:schemaLocation, e.g. http://www.cdisc.org/ns/def/v2.1 define2-1-0.xsd. Leave blank to omit." }),
+      textField("Language", working.odm.language, (v) => {
+        if (v) working.odm.language = v; else delete working.odm.language;
+      }, { placeholder: "en", hint: "The language of every plain text here (xml:lang). Other languages go in Translations. FDA submissions are English." }),
       textField("Stylesheet href", working.odm.stylesheet, (v) => (working.odm.stylesheet = v), { hint: "Path to define2-1.xsl, e.g. ../stylesheets/define2-1.xsl. Leave blank to omit." }),
       selectField("Context", working.odm.context || "Submission", ["Submission", "Other"], (v) => {
         if (v === "Submission") delete working.odm.context; else working.odm.context = v;
@@ -77,7 +81,7 @@ const EDITORS = {
     wrap.appendChild(createSlot);
     const importSlot = el("div", { style: "margin-bottom:8px;" });
     wrap.appendChild(importSlot);
-    const opts = { newItem: () => ({ name: "", type: "IG", version: "", status: "Final" }), addLabel: "+ Add standard", rowActions: entryRenameAction("standards") };
+    const opts = { newItem: () => ({ name: "", type: "IG", version: "", status: "Final" }), addLabel: "+ Add standard", rowActions: entryRenameAction("standards", (item) => renameEntryEverywhere("standards", item)) };
     wrap.appendChild(toggleableListEditor("standards", working.standards, STANDARD_FIELDS, opts));
     // Live status reflects the *saved* standards.yaml (the server resolves it), so it
     // catches up after Save rather than while typing.
@@ -132,7 +136,7 @@ const EDITORS = {
       { key: "href", label: "Href", kind: "text" },
       { key: "title", label: "Title", kind: "text" },
       { key: "oid", label: "OID override", kind: "text" },
-    ], { newItem: () => ({ name: "", href: "", title: "" }), addLabel: "+ Add document", rowActions: entryRenameAction("documents") }));
+    ], { newItem: () => ({ name: "", href: "", title: "" }), addLabel: "+ Add document", rowActions: entryRenameAction("documents", (item) => renameEntryEverywhere("documents", item)) }));
     const docNames = () => new Set(working.documents.map((d) => d.name).filter(Boolean));
     const docListCheck = (v) => {
       const missing = splitList(v).filter((n) => !docNames().has(n));
@@ -163,6 +167,7 @@ const EDITORS = {
         hint: "Dataset labels are capped at 40 characters in xpt v5.",
       }),
     ]));
+    meta.appendChild(translationsField(working, [["label", "Label"]]));
     meta.appendChild(el("div", { class: "two-col" }, [
       selectField("Class", working.class, enumOptions(ENUMS.item_group_classes, working.class), (v) => (working.class = v), {
         hint: "def:Class. Leave blank only for a non-standard ADaM dataset (Define-XML 2.1 §5.3.11.2).",
@@ -274,7 +279,7 @@ const EDITORS = {
         ),
       }, "+ Add variable(s) from standards")
     );
-    // Copying writes straight to disk server-side (webui/copy_variables.py), so the
+    // Copying writes straight to disk server-side (defineyaml_editor/copy_variables.py), so the
     // in-memory `working` here would go stale the instant it succeeds - re-fetching via
     // selectItem() rather than patching `working` locally is what picks up the result.
     actionRow.appendChild(
@@ -296,6 +301,7 @@ const EDITORS = {
     ]));
     wrap.appendChild(selectField("Data Type", working.type, ["text", "integer", "float"], (v) => (working.type = v)));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "CodeList/Description (optional)." }));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
 
     // Define-XML's three CodeList shapes. The model discriminates the first two purely on
     // whether the terms carry Decode (EnumeratedCodeList._check_decode_uniform); "external"
@@ -348,7 +354,10 @@ const EDITORS = {
         working.terms = working.terms || [];
         for (const t of working.terms) {
           if (next === "decoded" && t.decode == null) t.decode = "";
-          if (next === "enumerated") delete t.decode;
+          if (next === "enumerated") {
+            delete t.decode;
+            if (t.translations) delete t.translations.decode;
+          }
         }
       }
       notifyDirty();
@@ -436,6 +445,7 @@ const EDITORS = {
       }),
     ]));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "Required whenever expressions: are present." }));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
     const expressions = optionalList(working, "expressions");
     commitOnEdit(wrap, expressions.commit);
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Formal Expressions"));
@@ -461,6 +471,7 @@ const EDITORS = {
   comments(working) {
     const wrap = el("div", {});
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v)));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
     const cdocs = optionalList(working, "documents");
     commitOnEdit(wrap, cdocs.commit);
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Documents"));
@@ -492,6 +503,7 @@ const EDITORS = {
       }),
     ]));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "def:ValueListDef/Description (optional)." }));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
     if (!working.entries) working.entries = [];
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Entries"));
     wrap.appendChild(
@@ -502,6 +514,7 @@ const EDITORS = {
         {
           newItem: () => ({ name: "", where: "", item: { name: "", label: "", type: "text", mandatory: false } }),
           addLabel: "+ Add entry",
+          rowActions: entryRenameAction("entries", renameValueEverywhere),
           extra: (item) => {
             const box = el("div", {});
             box.appendChild(whereEditor(item, { viewKey: "valuelists.entries.where", commentKey: "comment", allowAny: true }));
@@ -520,6 +533,7 @@ const EDITORS = {
       textField("Name", working.name, (v) => (working.name = v)),
       textField("Title", working.title, (v) => (working.title = v)),
     ]));
+    wrap.appendChild(translationsField(working, [["title", "Title"]]));
     wrap.appendChild(el("h4", { class: "sub-heading" }, "Output documents"));
     wrap.appendChild(documentRefsField(working, "analysis_results.documents", { hint: "The submitted output (table, figure or listing), from documents.yaml, by name - one or more." }));
     if (!working.results) working.results = [];

@@ -11,16 +11,22 @@ the XSD gets a chance to produce an opaque one" boundary (§7.2).
 from __future__ import annotations
 
 import copy
+import os
 import re
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.scalarstring import (
+    DoubleQuotedScalarString,
+    SingleQuotedScalarString,
+)
 
 from .io import yaml_io
-from .io.yaml_io import LOAD_ERRORS, dump, load, uses_indented_sequences
+from .io.yaml_io import LOAD_ERRORS, dumps, load, uses_indented_sequences
 from .models import (
     CommentDef,
     Dataset,
@@ -96,7 +102,10 @@ def _path_for(root: Path, spec: KindSpec, key: str) -> Path:
     # or an absolute or drive path, in either OS's spelling) names no object.
     if not key or Path(key).anchor or ".." in re.split(r"[\\/]", key):
         raise NotFoundError(f"{spec.kind}/{key} not found")
-    return root / spec.subdir / f"{key}.yaml"
+    relative = os.path.normpath(os.path.join(spec.subdir, f"{key}.yaml"))
+    if not relative.startswith(spec.subdir + os.sep):
+        raise NotFoundError(f"{spec.kind}/{key} not found")
+    return root / relative
 
 
 def _to_plain(obj: Any) -> Any:
@@ -367,39 +376,79 @@ def _merge(existing: Any, new: Any) -> Any:
     (whichever the item has) so reordering, editing, adding and removing rows each
     only disturb the rows actually affected - not every comment in the list. A field
     whose value changed *type* (e.g. a scalar replaced by a mapping) can't merge
-    structurally; it's just replaced, same as a brand new key or item.
+    structurally; it's just replaced, same as a brand new key or item. An unchanged
+    string keeps its node (and so its quoting), a changed one keeps the quoting style. In
+    a list whose length didn't change, a row nothing else matches (renamed, or without an
+    identity) is merged into the row at its position, keeping flow style and comments.
     """
     if isinstance(existing, CommentedMap) and isinstance(new, dict):
         for key in list(existing.keys()):
             if key not in new:
                 del existing[key]
         for key, value in new.items():
+            old = existing.get(key)
+            if isinstance(old, (CommentedMap, CommentedSeq)) and value in ({}, []):
+                # An emptied block collection under a commented key would be written as
+                # `[]` on a line of its own, which doesn't parse. A plain one goes on the
+                # key's line; the parent holds the key's comment too.
+                existing[key] = value
+                if key in existing.ca.items:
+                    comment = existing.ca.items[key][2]
+                    existing.ca.items[key] = [None, None, comment, None]
+                continue
             existing[key] = _merge(existing[key], value) if key in existing else value
         return existing
     if isinstance(existing, CommentedSeq) and isinstance(new, list):
         # Each node on disk is used once: names repeat (two CDISC/NCI standards), and
         # merging both rows into one node would save the same row twice.
-        pool: dict[Any, list] = {}
-        for node in existing:
-            pool.setdefault(_identity(node), []).append(node)
-        merged_items: list = [None] * len(new)
+        pool: dict[Any, list[int]] = {}
+        for at, node in enumerate(existing):
+            pool.setdefault(_identity(node), []).append(at)
+        source: list[int | None] = [None] * len(new)  # the disk row each one came from
         changed = []
         # Unchanged rows first: they keep their node - comments, flow style, quoting. It's
         # also the only match for a row with no identity (a where-clause condition, an ARM
         # analysis dataset, a DocumentRef).
         for i, item in enumerate(new):
-            nodes = pool.get(_identity(item), [])
-            at = next((n for n, old in enumerate(nodes) if _plain(old) == item), None)
-            if at is None:
+            rows = pool.get(_identity(item), [])
+            n = next(
+                (n for n, at in enumerate(rows) if _plain(existing[at]) == item), None
+            )
+            if n is None:
                 changed.append(i)
             else:
-                merged_items[i] = nodes.pop(at)
+                source[i] = rows.pop(n)
+        leftover = []
         for i in changed:
             ident = _identity(new[i])
-            nodes = pool.get(ident) if ident is not None else None
-            merged_items[i] = _merge(nodes.pop(0), new[i]) if nodes else new[i]
+            rows = pool.get(ident) if ident is not None else None
+            if rows:
+                source[i] = rows.pop(0)
+            else:
+                leftover.append(i)
+        unused = {at for rows in pool.values() for at in rows}
+        for i in leftover:
+            if len(existing) == len(new) and i in unused:
+                unused.discard(i)
+                source[i] = i
+        merged_items = [
+            item if at is None else _merge(existing[at], item)
+            for item, at in zip(new, source)
+        ]
+        # A comment trailing a row is kept by the sequence, under the row's position, and
+        # slice assignment drops it: move each one with its row.
+        comments = dict(existing.ca.items)
         existing[:] = merged_items
+        existing.ca.items.clear()
+        existing.ca.items.update(
+            {i: comments[at] for i, at in enumerate(source) if at in comments}
+        )
         return existing
+    if isinstance(existing, str) and isinstance(new, str):
+        if existing == new:
+            return existing
+        if isinstance(existing, (DoubleQuotedScalarString, SingleQuotedScalarString)):
+            return type(existing)(new)
     return new
 
 
@@ -423,7 +472,19 @@ def save_object(root: Path, kind: str, key: str, new_data: dict) -> BaseModel:
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
         merged = new_data
-    dump(merged, path, indented_sequences=indented)
+    text = dumps(merged, indented_sequences=indented)
+    # The file may be someone's only copy: never replace it with one that reads
+    # differently, or not at all.
+    try:
+        intact = _plain(load(StringIO(text))) == _plain(merged)
+    except LOAD_ERRORS:
+        intact = False
+    if not intact:
+        raise ValueError(
+            f"{kind}/{key} was not saved: its comments or layout can't be combined with "
+            "this change. Remove the comments near the change in the file and save again."
+        )
+    yaml_io.write_text(path, text)
     return validated
 
 

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from ..ct import STANDARD_STATUSES, STANDARD_TYPES
-from .common import DefineBaseModel, Ref
+from .common import DefineBaseModel, Ref, check_language_tag
 from .documents import Document
 
 
@@ -24,6 +24,13 @@ class OdmHeader(DefineBaseModel):
     # -> ODM/@def:Context (ODMContext, closed): what the document is for. Required in the
     # XSD; almost always "Submission".
     context: Literal["Submission", "Other"] = "Submission"
+    # -> ODM/@xsi:schemaLocation: "namespace location" pairs (§5.3.3, optional).
+    schema_location: str | None = None
+    # The language of every plain text in the tree, written as its TranslatedText's
+    # xml:lang; other languages go in an object's translations:.
+    language: str = "en"
+
+    _language_tag = field_validator("language")(check_language_tag)
 
 
 class Study(DefineBaseModel):

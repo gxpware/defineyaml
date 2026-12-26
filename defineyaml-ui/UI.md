@@ -26,6 +26,11 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
 - Tables with 12+ rows get **Filter rows**. Name and row actions stay visible when
   scrolling sideways. Follows the system light/dark setting.
 
+- **Helpers**: at the foot of the sidebar a 🦡 badger (rules) or 🦝 raccoon (mess, next
+  steps) gives a tip about what's open; **Next tip** cycles. The Check dialog adds one
+  line above its results. **Hide** turns both off (remembered per tree); **Show
+  helpers** on the overview brings them back. They never change or replace a message.
+
 ## Checking and output
 
 - **define.html ↗ / define.xml ↗** build the tree on demand. A broken reference shows
@@ -59,6 +64,10 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
   (it goes back to the single form on close when one plain reference is left). Hidden
   columns add **Aliases** (e.g. a long SAS name) and **Role Codelist**.
 - **Datasets**: Class may be blank only for a non-standard ADaM dataset (amber otherwise).
+- **Translations** ([XMLYAML.md](../defineyaml/XMLYAML.md) §7): under each text (in the
+  variable's **⤢** form, the origin dialog, a term's card) a **Translations** list of
+  field, language and text; closed while empty. A row missing a language or text isn't
+  saved, and says so. Study has **Language** (of the plain texts) and **Schema Location**.
 - **Reordering** (▲/▼ or drag) changes OrderNumber / term order. Dragging datasets in the
   sidebar sets `dataset_order:`.
 - **Codelists**: kind = with Decode / without Decode / external dictionary / linked. The
@@ -97,6 +106,47 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
   so does **✎** on a saved Documents or Standards entry. Saving a changed Name is a
   rename (autosave leaves it pending). Duplicate drops `oid:` overrides. Not updated:
   `{oid:}` refs; value-list entry names.
+
+## Version control
+
+For a tree inside a git or Subversion working copy, using the installed `git` / `svn`.
+Nothing is shown otherwise; **Version control…** on the overview says why. Everything
+automatic is **off** until switched on, per user and tree:
+
+| Setting | On |
+|---|---|
+| Commit automatically | every change (save, delete, rename, copy, link, reorder, scaffold) is one commit with a message saying what changed. With svn a commit goes to the server. |
+| Pull / Update automatically | when the tree is opened and after each save |
+| Push automatically (git) | after each save |
+| When both sides have commits (git) | Fast-forward only (default) or Merge |
+| When the same lines changed | Ask me (default), Keep mine or Take theirs |
+
+- **Autosaves** are committed as one: at the next Save or change elsewhere, after a minute
+  without edits, or on leaving the tree or quitting.
+- The **status line** in the sidebar shows the branch, commits to push (↑) and pull (↓),
+  uncommitted files, and a word when something needs attention. Its menu: **Sync now**,
+  **Commit now**, **History of the tree…**, **Settings…**, **Resolve conflicts…**.
+- A save is reported as saved even if the commit fails (a hook, say); git's own words
+  are shown beside it. Automatic syncs never open a dialog; they mark the status line.
+- **After a pull** the sidebar and the open object are reloaded. An object with unsaved
+  edits is left alone: **Reload** drops them, **Keep mine** lets the next Save replace the
+  new version. The server refuses a save made without that choice.
+  The same happens, with or without version control, if someone else saved the object
+  after you opened it.
+- **History** (on an object): who, when, the message, and each change as where / before /
+  after; the full YAML of a version; uncommitted changes first. Follows renames.
+  **Restore this version** brings the file back, comments included; refused while the
+  object has unsaved edits.
+- **History of the tree**: each commit's message and the objects it added, changed,
+  renamed or deleted. An object still there opens its own history; a deleted one has
+  **Restore**, which asks first and brings the file back as it was before that commit.
+- A new or imported tree is not committed by itself. With automatic commits on, a save
+  still commits only what it changed; **Commit now** commits the rest as "Add the define
+  tree".
+- **Passwords** are never asked for, in a window or otherwise, and never shown: use a git
+  credential helper, an ssh agent, or svn's stored login.
+- **Conflicts**: one entry per file with who changed it on each side, when, and what.
+  Nothing is applied until every file has a side and **Apply** is pressed.
 
 ## Standards & CT
 

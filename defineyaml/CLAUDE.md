@@ -17,6 +17,8 @@ rejected alternatives and traps. Code cites these section numbers - keep them.
 - **Quote more than YAML needs** so other readers (yq, YAML 1.1 parsers) can't misread
   a file.
 - **`fmt`** exists so every git conflict is about content.
+- **Line endings are the file's own**, not the platform's: Windows saves turned LF files into
+  CRLF, so a one-word edit was a diff of the whole file (`yaml_io.write_text`).
 
 ## 2. Why this file layout
 
@@ -118,11 +120,14 @@ A derived href breaks on non-standard file names, and a wrong href gives a defin
 that looks fine and links nowhere. The title defaults to the file name: stating it twice
 on 40 datasets is noise.
 
-### 7.4 Only `en` text
+### 7.4 Plain strings plus `translations:`
 
-Multi-language text isn't used in submissions, and modelling it would add a key to every
-description. Import fails loudly instead of silently dropping text. Hard to reverse;
-revisit only for a real non-US need.
+Was "only `en` text": FDA submissions are English, so import failed on anything else. But
+the spec allows one `TranslatedText` per language (§5.3.9.1.1), and a full editor has to
+hold them. A text field stays a plain string in the tree's language (`odm.language`);
+other languages sit in a sibling `translations:` map. Rejected: `str | {lang: str}` fields
+- every consumer of a label or description (lint, emitter, editor, scaffolding) would have
+had to handle both shapes. Import still fails rather than drop text.
 
 ### 7.5 Code in methods
 
@@ -204,3 +209,60 @@ without `def:Class`, a ResultDisplay without a DocumentRef). All are modelled no
   plenty of names end in N by chance.
 - **An equal CORE report proves nothing about define.xml**: a damaged file gave the same
   one. So `tools/core_check.py` compares what the engine's reader extracts, not reports.
+
+## 9. Version control (`defineyaml.vcs`)
+
+Shared by both editors, so no UI code. It runs the `git` / `svn` executables: no new
+dependency, and the user's configuration, hooks, keys and credential helpers just work
+(GitPython and pysvn were rejected for that). `test_vcs_*.py`.
+
+**The rule: when unsure, change nothing.** The files are regulatory metadata.
+
+- Commits name their paths (`git commit --only`): what someone else staged or edited
+  stays theirs. No force, reset, stash or config writes; the push refspec is spelled out,
+  so no configuration can turn it into a forced or a wider push.
+- A merge is made with `--no-commit`, checked, and aborted unless everything is right.
+  Hence it needs a clean repository: `merge --abort` can't restore uncommitted work.
+- **A clean text merge can still be broken** (duplicate key, duplicate term). Refused only
+  when the result is neither side's file: what a fast-forward would bring anyway must not
+  block pulling for ever. Cross-file breakage (a removed codelist) is left to lint.
+- **git overwrites ignored files silently** during a merge, so incoming paths are checked.
+- A conflict's three sides are the merge's own index stages, not the path read in each
+  revision: after a rename that read "deleted here" and "mine" then kept our content.
+- The `Recorder` holds the repository lock while a save runs, so a pull can't land between
+  its two snapshots or abort over a half-written save.
+
+Subversion traps:
+
+- An update has no undo. Files changed on both sides are merged in a throwaway checkout
+  first, set aside, and written back after the update, pinned to the revision looked at.
+  The real working copy therefore never gets conflict markers.
+- `svn update -q --accept ...` leaves the conflict unresolved (1.14.5): no `-q`.
+- A rename is re-done as `svn move` before committing, or history stops at the rename.
+- "@" in a source path needs a trailing "@"; in a `move` destination that "@" would
+  become part of the name.
+- Folders are never deleted from the repository; an emptied one comes back on update.
+- After a commit the folders stay at the old revision, so `status -u` calls them out of
+  date; only files count as incoming.
+
+Remotes and odd repositories (`test_vcs_remotes.py`; servers on 127.0.0.1):
+
+- **Never a prompt** (2026-12-26): `GIT_TERMINAL_PROMPT=0` alone still runs
+  `GIT_ASKPASS`, `core.askPass` or `SSH_ASKPASS`, and a sync sat on the window until the
+  timeout. All are switched off; credential helpers and ssh-agent are the way in. gpg's
+  pinentry for signed commits is left to the user's setup.
+- Contents of old versions are read with `cat-file --filters`: else git-lfs YAML comes
+  back as its pointer.
+- In a shallow clone the oldest commit has no parent here; asking what it changed is an
+  error, not "everything was added".
+- svn: an add never committed whose file is gone is reverted, else `svn commit` fails
+  with E200009. A folder that is here only as unversioned YAML (a refused commit leaves
+  one) is set aside for the update, or it would block pulls for ever.
+- svn runs ssh for `svn+ssh`, so the ssh window is switched off for both tools
+  (`base_env`).
+- Not tried: git-lfs over a real LFS server, svn over http; on Windows, ssh remotes and signed
+  commits (their tests need a POSIX sshd and gpg home).
+
+The recorder reads a file again only if its size, inode or times moved (2000 files: two
+full reads were ~150 ms per save on tmpfs, more on a real disk or under antivirus).
+Files younger than 2 s are always read.

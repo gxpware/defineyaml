@@ -6,7 +6,7 @@ its source (XSD, test, or prose spec) so it can be re-checked. The schema, examp
 stylesheet here match the CDISC **Define-XML v2.1.11** package (2026-03-27) apart from
 line endings. The specification PDFs are not vendored; they are in the ResearchVault
 project `cdisc`. *Define-XML v2.1* (2019-05-15, paper `b936fa3bcae47e52`) was read for §3
-(cited as "spec §N p.N"). ARM 1.0 (paper `e2e042cd5dea39aa`) pp.21-32 has been checked
+(cited as "spec §N p.N"). ARM 1.0 (paper `e2e042cd5dea39aa`) has been checked
 against the model and the XSD (cited as "ARM §N p.N"; that copy's sentence "define.xml
 v2.1 allows zero or more, follow the same" on p.27 is a later addition, not CDISC text).
 The ODM 1.3.2 prose (paper `3ab799814103dfb5`) was read for the parts Define-XML uses:
@@ -69,8 +69,11 @@ where it says should, or where the rule applies only in a submission
 |---|---|---|
 | A `def:WhereClauseDef` testing variables of more than one dataset must carry `def:CommentOID` describing the join | spec §5.3.10 p.74 | build: error, unless one dataset holds every variable - split datasets share ItemDefs (`xml_emit._where_clause_def`; `test_whereclause_join.py`) |
 | A where clause testing only another (subject-level) dataset's variable should have that join documented in a comment | spec §4.5.1 p.46 | lint warning [where-join] |
+| A value-level where clause may test only its own dataset and *subject-level* ones | spec §4.5.1 p.46 | lint warning [where-subject-level], when the other dataset's `keys:` go beyond the subject. No keys: not checked |
 | `arm:AnalysisDatasets` spanning more than one dataset must carry `def:CommentOID` explaining the join | ARM §5.3.6 p.26 | model: error (`AnalysisResult`) |
 | An analysis result has at least one analysis variable in one of its datasets | ARM §5.3.7.2 p.27 | lint error [analysis-variable] |
+| `ParameterOID` is the OID of the dataset's PARAMCD, and the selection criteria must pick its value(s) | ARM §4.3.1 p.12, §5.3.5 p.25 | lint error [analysis-parameter] |
+| `ParameterOID` is required when the result is based on specific parameters | ARM §5.3.5 p.25 | lint warning [analysis-parameter], when a where clause selects PARAMCD |
 | `Comparator="EQ"` takes exactly one `CheckValue`; several values need `IN` / `NOTIN` | ODM §3.1.1.3.6.4 | model: error |
 | Several `def:WhereClauseRef` on one value-list `ItemRef` are a logical OR; several RangeChecks in one clause are AND | spec §4.5.1 p.46, §5.3.9.2.1 p.74 | model (`where: {any: [...]}`) |
 | Every value-list `ItemRef` has a `def:WhereClauseRef`; a where clause has at least one RangeCheck, a RangeCheck a `CheckValue` | spec §5.3.9.2.1-§5.3.10.2 pp.74-75 | lint error [valuelist-where], [where-clause-empty] |
@@ -113,7 +116,8 @@ where it says should, or where the rule applies only in a submission
 | `MethodDef/@Type` is Computation or Imputation | spec §5.3.14 p.88 | lint warning [method-type] |
 | An `ItemDef/@DataType` outside the spec's list | spec §4.3.1 pp.29-30 | lint warning [data-type] |
 | The `<?xml-stylesheet type="text/xsl" href="..."?>` processing instruction precedes `<ODM>` | spec §5.3.2 p.61 | emitter |
-| `TranslatedText/@xml:lang` is optional when there is only one `TranslatedText` (default "en"); FDA submissions are English | spec §5.3.9.1.1 p.71 | importer takes `en-*` as English (p.71 samples `en-GB`), refuses other languages (`--force-lang-en`) |
+| `TranslatedText/@xml:lang` is optional when there is only one `TranslatedText` (default "en") and unique within the parent: one per language | spec §5.3.9.1.1 p.71 | model (`translations:`, one tag once); build: error (a tag equal to `odm.language`); importer |
+| FDA submissions are English | spec §5.3.9.1.1 p.71 | lint warning [submission-language] |
 | Every reference matches an OID (or leaf ID) defined in the document - also a literal `{oid: ...}` one | spec §3.5 | lint error [unresolved-oid-ref] (when the tree builds) |
 | `keys:` names variables of the dataset | DefineYAML (KeySequence is per ItemRef) | build: error; lint error [keys] |
 
@@ -165,7 +169,7 @@ Not checked by anything here:
   Most validators assume the `Comparator` + `CheckValue` form of a where-clause
   `RangeCheck`, so the XSD-valid `FormalExpression` form (§2) isn't modelled.
 - **ADaM rules that need data, SDTM, or a subclass's own variables** (adverse events,
-  NCA); variable order; ARM 1.0 outside pp.21-32.
+  NCA); variable order.
 
 Round-trip findings: [`../defineyaml/CLAUDE.md`](../defineyaml/CLAUDE.md) §8 and
 [`XMLYAML.md`](../defineyaml/XMLYAML.md) "Element mapping".

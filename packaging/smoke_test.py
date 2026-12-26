@@ -7,6 +7,7 @@ bundled static assets, the XSLT and uvicorn's backends. Standard library only.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -59,9 +60,12 @@ def main() -> None:
             sys.exit("the built define.xml has no datasets")
 
         log = Path(tmp) / "server.log"
+        # the build carries no XSDs; the user can point it at a copy
+        schemas = str(REPO / "define-xml" / "schema")
+        env = os.environ | {"DEFINEYAML_SCHEMA_DIR": schemas}
         args = ["edit", "--source", str(tree), "--port", "0", "--no-open"]
         with log.open("w", encoding="utf-8") as out:
-            server = subprocess.Popen([binary, *args], stdout=out, stderr=out)
+            server = subprocess.Popen([binary, *args], stdout=out, stderr=out, env=env)
         try:
             link = printed_link(log, server)
             base = link.partition("/?")[0]
@@ -78,6 +82,7 @@ def main() -> None:
                 "/static/app/boot.js": b"function",
                 "/api/render/html": b"<html",
                 "/api/render/xml": b"<ItemGroupDef",
+                "/api/check": b'"xsd":[]',
             }.items():
                 if expected not in fetch(base + path):
                     sys.exit(f"{path}: {expected!r} not in the response")

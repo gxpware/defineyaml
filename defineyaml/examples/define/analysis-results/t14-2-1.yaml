@@ -40,5 +40,6 @@ results:
   purpose: EXPLORATORY OUTCOME MEASURE
   datasets:
   - dataset: ADLB
+    where: alt-week24
     variables: [AVAL]
-  parameter: ADLB.PARAM
+  parameter: ADLB.PARAMCD

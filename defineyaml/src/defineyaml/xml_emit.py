@@ -45,6 +45,8 @@ DEF_NS = "http://www.cdisc.org/ns/def/v2.1"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 ARM_NS = "http://www.cdisc.org/ns/arm/v1.0"
 XML_NS = "http://www.w3.org/XML/1998/namespace"
+XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
+XML_LANG = f"{{{XML_NS}}}lang"
 
 NSMAP = {None: ODM_NS, "def": DEF_NS, "xlink": XLINK_NS, "arm": ARM_NS}
 
@@ -69,12 +71,29 @@ def _yn(value: bool) -> str:
     return "Yes" if value else "No"
 
 
-def _text_el(parent: etree._Element, tag: str, text: str) -> etree._Element:
+def _text_el(parent: etree._Element, tag: str, obj, name: str) -> etree._Element:
+    """obj's text field `name` with its translations. The plain text gets its xml:lang
+    (odm.language) from _set_language, at the end of the build."""
     el = etree.SubElement(parent, _o(tag))
-    tt = etree.SubElement(el, _o("TranslatedText"))
-    tt.set(f"{{{XML_NS}}}lang", "en")
-    tt.text = text
+    etree.SubElement(el, _o("TranslatedText")).text = getattr(obj, name) or ""
+    for lang, text in obj.translations.get(name, {}).items():
+        tt = etree.SubElement(el, _o("TranslatedText"))
+        tt.set(XML_LANG, lang)
+        tt.text = text
     return el
+
+
+def _set_language(root: etree._Element, language: str) -> None:
+    for tt in root.iter(_o("TranslatedText")):
+        lang = tt.get(XML_LANG)
+        if lang is None:
+            tt.set(XML_LANG, language)
+        elif lang.lower() == language.lower():
+            owner = next(a for a in tt.iterancestors() if a.get("OID"))
+            raise LinkError(
+                f"translations: {lang!r} is odm.language, the language of the plain "
+                f"text already - remove it ({owner.get('OID')})"
+            )
 
 
 def _sas_name_attr(
@@ -166,9 +185,9 @@ def _origin(
     el.set("Type", origin.type)
     if origin.data_source is not None:
         el.set("Source", origin.data_source)
-    desc_text = origin.source if origin.type == "Predecessor" else origin.description
-    if desc_text:
-        _text_el(el, "Description", desc_text)
+    text_field = "source" if origin.type == "Predecessor" else "description"
+    if getattr(origin, text_field):
+        _text_el(el, "Description", origin, text_field)
     for doc_ref in origin.document_refs():
         _document_ref(el, doc_ref, table, context=context)
 
@@ -198,7 +217,7 @@ def _item_def(
             resolve_ref(table, "comment", var.comment, context=context),
         )
     if var.label:  # optional: no empty TranslatedText
-        _text_el(el, "Description", var.label)
+        _text_el(el, "Description", var, "label")
     if var.codelist is not None:
         cl_ref = etree.SubElement(el, _o("CodeListRef"))
         cl_ref.set(
@@ -295,7 +314,7 @@ def _codelist(
     if cl.is_non_standard:
         el.set(_d("IsNonStandard"), "Yes")
     if cl.description:  # first child, before the items (§3.3)
-        _text_el(el, "Description", cl.description)
+        _text_el(el, "Description", cl, "description")
     if isinstance(cl, EnumeratedCodeList):
         # A term with no decode: emits as EnumeratedItem, not CodeListItem - the two element
         # kinds are a schema-level choice per CodeList, never mixed (EnumeratedCodeList's
@@ -316,10 +335,10 @@ def _codelist(
             if term.extended:
                 item_el.set(_d("ExtendedValue"), "Yes")
             if has_decode:
-                _text_el(item_el, "Decode", term.decode)
+                _text_el(item_el, "Decode", term, "decode")
             _aliases(item_el, term.aliases, term.nci_code)
             if term.description:  # after Alias*, per CodeListItemElementExtension
-                _text_el(item_el, "Description", term.description)
+                _text_el(item_el, "Description", term, "description")
     else:
         ext = etree.SubElement(el, _o("ExternalCodeList"))
         ext.set("Dictionary", cl.external.dictionary)
@@ -339,7 +358,7 @@ def _method_def(parent: etree._Element, relpath: str, md, table: SymbolTable) ->
     el.set("OID", oid_value)
     el.set("Name", md.name)
     el.set("Type", md.type)
-    _text_el(el, "Description", md.description or "")
+    _text_el(el, "Description", md, "description")
     for expr in md.expressions:
         fe = etree.SubElement(el, _o("FormalExpression"))
         fe.set("Context", expr.context)
@@ -355,7 +374,7 @@ def _comment_def(parent: etree._Element, relpath: str, com, table: SymbolTable) 
     ) or oidmod.comment_oid(relpath)
     el = etree.SubElement(parent, _d("CommentDef"))
     el.set("OID", oid_value)
-    _text_el(el, "Description", com.description)
+    _text_el(el, "Description", com, "description")
     for doc_ref in com.documents:
         _document_ref(el, doc_ref, table, context=relpath)
 
@@ -381,8 +400,12 @@ def _resolve_where(
 
 
 def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
-    root = etree.Element(_o("ODM"), nsmap=NSMAP)
     odm_header = tree.study.odm
+    # xmlns:xsi only where it is used
+    xsi = {"xsi": XSI_NS} if odm_header.schema_location else {}
+    root = etree.Element(_o("ODM"), nsmap={**NSMAP, **xsi})
+    if odm_header.schema_location:
+        root.set(f"{{{XSI_NS}}}schemaLocation", odm_header.schema_location)
     root.set("FileOID", odm_header.file_oid)
     root.set("ODMVersion", "1.3.2")
     root.set("FileType", "Snapshot")
@@ -475,7 +498,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
         el = etree.SubElement(mdv, _d("ValueListDef"))
         el.set("OID", vl_oid)
         if vl.description:
-            _text_el(el, "Description", vl.description)
+            _text_el(el, "Description", vl, "description")
         for i, entry in enumerate(vl.entries, start=1):
             context = f"{vl.dataset}.{vl.variable}.{entry.name}"
             if entry.item.same_as is not None:  # no ItemDef of its own
@@ -585,7 +608,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
         if ds.leaf is not None:
             el.set(_d("ArchiveLocationID"), leaf_id)
         if ds.label:
-            _text_el(el, "Description", ds.label)
+            _text_el(el, "Description", ds, "label")
         unknown_keys = [k for k in ds.keys if k not in {v.name for v in ds.variables}]
         if unknown_keys:
             raise LinkError(
@@ -693,7 +716,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
             rd_el = etree.SubElement(displays_el, _a("ResultDisplay"))
             rd_el.set("OID", rd_oid)
             rd_el.set("Name", rd.name)
-            _text_el(rd_el, "Description", rd.title)
+            _text_el(rd_el, "Description", rd, "title")
             for doc_ref in rd.document_refs():
                 _document_ref(rd_el, doc_ref, table, context=relpath)
             for result in rd.results:
@@ -711,7 +734,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                     )
                 ar_el.set("AnalysisReason", result.reason)
                 ar_el.set("AnalysisPurpose", result.purpose)
-                _text_el(ar_el, "Description", result.description)
+                _text_el(ar_el, "Description", result, "description")
                 datasets_el = etree.SubElement(ar_el, _a("AnalysisDatasets"))
                 if result.join_comment:
                     datasets_el.set(
@@ -732,7 +755,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                     )
                 if result.documentation is not None:
                     doc_el = etree.SubElement(ar_el, _a("Documentation"))
-                    _text_el(doc_el, "Description", result.documentation.description)
+                    _text_el(doc_el, "Description", result.documentation, "description")
                     for doc_ref in result.documentation.document_refs():
                         _document_ref(doc_el, doc_ref, table, context=context)
                 if result.programming_code is not None:
@@ -747,6 +770,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                         _document_ref(pc_el, doc_ref, table, context=context)
 
     mdv[wheres_at:wheres_at] = list(wheres)
+    _set_language(root, odm_header.language)
     return root
 
 

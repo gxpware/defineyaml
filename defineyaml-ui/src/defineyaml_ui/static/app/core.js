@@ -35,24 +35,31 @@ const state = {
   raw: false,
   autosave: false,
   dirty: false,
+  edits: 0, // counts them, so a save knows whether more came while it ran
+  seen: "", // the version of the object on disk that `working` started from ("" = none)
 };
 
 // Set by renderEditor() to its doSave() closure, so field widgets (which don't have
 // access to that closure) can trigger a save via notifyDirty() when autosave is on.
 let currentSave = null;
 let autosaveTimer = null;
+let savesRunning = Promise.resolve(); // the last save asked for
 const AUTOSAVE_DEBOUNCE_MS = 900;
+// What the page calls the modifier key; the shortcuts themselves take either.
+const CTRL = /Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd" : "Ctrl";
 
 function notifyDirty() {
   state.dirty = true;
+  state.edits++;
   updateDirtyIndicator();
   if (!state.autosave || !currentSave) return;
   clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => currentSave({ keepName: true }), AUTOSAVE_DEBOUNCE_MS);
+  autosaveTimer = setTimeout(() => currentSave({ keepName: true, autosave: true }), AUTOSAVE_DEBOUNCE_MS);
 }
 
 function updateDirtyIndicator() {
   const el = document.getElementById("dirty-indicator");
+  if (state.dirty !== helperDirty) scheduleHelpers();
   if (!el) return;
   if (state.pendingRename) el.textContent = "Name change - press Save to rename everywhere";
   else el.textContent = state.dirty ? (state.autosave ? "saving…" : "unsaved changes") : "";
@@ -110,6 +117,10 @@ async function apiGet(url) {
 }
 
 async function apiSend(method, url, data) {
+  // These rewrite files and then reload the open object: nothing typed meanwhile (a
+  // commit to a server takes seconds) could survive that.
+  const pane = method === "POST" && /^\/api\/(kinds|codelist-links)\//.test(url) ? document.getElementById("editor") : null;
+  if (pane) pane.inert = true;
   requestStarted();
   try {
     const r = await fetch(url, {
@@ -120,9 +131,14 @@ async function apiSend(method, url, data) {
     const body = await r.json();
     if (!r.ok) throw { status: r.status, body };
     // Everything sent this way except editor preferences and opening a tree writes files.
-    if (url !== "/api/state" && !url.startsWith("/api/setup/")) markCheckStale();
+    // /api/vcs/ reports its own writes (versioning.js).
+    if (url !== "/api/state" && !url.startsWith("/api/setup/") && !url.startsWith("/api/vcs/")) {
+      markCheckStale();
+      vcsAfterWrite(url, r.headers.get("X-Vcs"));
+    }
     return body;
   } finally {
+    if (pane) pane.inert = false;
     requestFinished();
   }
 }
@@ -132,15 +148,22 @@ function loadingBlock(text) {
   return el("div", { class: "loading-block" }, [el("span", { class: "spinner" }), text || "Loading…"]);
 }
 
+// "?a=1" from the defined entries of `params`.
+function query(params) {
+  const given = Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== false);
+  return given.length ? `?${new URLSearchParams(given)}` : "";
+}
+
 const API = {
   info: () => apiGet("/api/info"),
   kinds: () => apiGet("/api/kinds"),
   items: (kind) => apiGet(`/api/kinds/${kind}/items`),
   get: (kind, key) => apiGet(`/api/kinds/${kind}/items/${encodeKey(key)}`),
-  save: (kind, key, data) => apiSend("PUT", `/api/kinds/${kind}/items/${encodeKey(key)}`, data),
-  remove: (kind, key) => apiSend("DELETE", `/api/kinds/${kind}/items/${encodeKey(key)}`),
+  save: (kind, key, data, params) => apiSend("PUT", `/api/kinds/${kind}/items/${encodeKey(key)}${query(params)}`, data),
+  remove: (kind, key, params) => apiSend("DELETE", `/api/kinds/${kind}/items/${encodeKey(key)}${query(params)}`),
   rename: (kind, key, body) => apiSend("POST", `/api/kinds/${kind}/items/${encodeKey(key)}/rename`, body),
   renameVariable: (key, oldName, newName) => apiSend("POST", `/api/kinds/datasets/items/${encodeKey(key)}/rename-variable`, { old: oldName, new: newName }),
+  renameValue: (key, oldName, newName) => apiSend("POST", `/api/kinds/valuelists/items/${encodeKey(key)}/rename-value`, { old: oldName, new: newName }),
   renameEntry: (kind, oldName, newName) => apiSend("POST", `/api/kinds/${kind}/rename-entry`, { old: oldName, new: newName }),
   refs: () => apiGet("/api/refs"),
   getEditorState: () => apiGet("/api/state"),

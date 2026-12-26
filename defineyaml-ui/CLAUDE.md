@@ -1,7 +1,9 @@
 # defineyaml-ui - design log
 
 Why the editor and the CT browser work the way they do. What they do: [UI.md](UI.md),
-[LOCALCT.md](LOCALCT.md). "Core §N" = [core design log](../defineyaml/CLAUDE.md).
+[LOCALCT.md](LOCALCT.md). "Core §N" = [core design log](../defineyaml/CLAUDE.md). The modules named here other than
+`server`, `serve`, `access` and `vcs_web` are in
+[`defineyaml_editor`](../defineyaml-editor/CLAUDE.md), shared with the desktop editor.
 
 ## 1. Editor
 
@@ -10,7 +12,10 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **A save sends the whole object; `tree._merge` folds it into the file's ruamel node.**
   Untouched keys and items keep their comments and style. Items are matched by
   `name`/`code`/`context`, or by content when they have no identity (conditions,
-  document refs). Each saved node is used once: rows may share a name (two `CDISC/NCI`
+  document refs). A row nothing matches (renamed) is merged into the row at its position
+  when the list length is unchanged, and unchanged strings keep their quotes (2026-12-26:
+  editing one value rewrote its row in block style and unquoted its neighbours). Each saved
+  node is used once: rows may share a name (two `CDISC/NCI`
   standards), and merging both into one node saved one row twice. Fields with no widget survive because nothing removes them.
 - **Blank keys on disk stay** (`state.loaded` baseline). Pruning every null deleted
   `standard:  # explanatory comment` lines on unrelated saves.
@@ -69,6 +74,26 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **In-page dialogs** instead of `alert`/`confirm`/`prompt`: native ones block, and can't
   validate inline.
 
+### Helpers
+
+- **One UI-independent module** (`helpers.py`: `tips_for(context)`, no web imports): a
+  second front end shows the same advice instead of growing its own copy. The caller
+  sends what it already knows (object, unsaved, unused, check counts), so the function is
+  pure and `POST /api/helpers` reads and writes nothing (POST only for the body size).
+- **Rules**: every tip names the repo document its claim rests on (`source`); at most
+  160 characters; emoji and text only. Tips never replace or
+  reword a real message, never appear in confirm or delete dialogs, never block, and
+  never reach YAML, define.xml or define.html.
+- **Voice**: sarcastic, ironic, darkly humorous, with film quotes, because this should not
+  be another boring corporate app. The fact comes first and must stay true without the
+  joke. Never joke about trial subjects, adverse events or self-harm, never blame the user, never
+  suggest hiding anything from a reviewer.
+- **Random start** among the general tips, so a page doesn't repeat its joke on every
+  visit; a tip about the object's current state always goes first.
+- **Not per keystroke**: asked after navigation, save and check, and once when the object
+  turns unsaved; an unchanged context isn't sent again. No `aria-live`, so navigation
+  isn't narrated.
+
 ### References and renames
 
 - **"Used by" scans raw YAML, not the linker** (`usages.py`): the linker needs the whole
@@ -118,9 +143,33 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **A missing object keeps its URL**, so a reload says again what's missing.
 - **Narrow windows overlay the sidebar**; squeezing left the variables table unusable.
 
+### Version control
+
+Engine: core §9; `versioning.py` is shared by the editors; `vcs_web.py` is the web side.
+
+- **Recorded by default** (`recording_route`): every non-read route is wrapped unless
+  listed in `NOT_RECORDED`, so a forgotten route still gets committed; a test makes each
+  one appear in `RECORDED` or `NOT_RECORDED`. Writing routes must be plain `def` (the
+  recording holds a thread lock).
+- **The outcome travels in the `X-Vcs` header**: response bodies, and so clients and
+  tests, are unchanged.
+- **Nobody's change can be saved over** (2026-12-26): a pull's, or another tab's or
+  person's. GET returns `seen`, PUT and DELETE send it back, and the server answers 409 if
+  the object on disk is another one by then. `seen` hashes the data, not the bytes, so
+  `define fmt` in a commit hook is no change. One lock covers recorded writes and syncs; it
+  is taken before the engine's locks.
+- **Saves run one at a time**, and an edit made while one runs stays unsaved: a commit to a
+  server takes seconds.
+- **Save commits waiting autosaves** even with nothing new to write (the recorder alone
+  returns early then).
+- **No automatic sync after an autosave**: a sync first commits what is waiting, which
+  would make every autosave a commit.
+- **Cost accepted**: a save waits while a sync talks to a slow remote (the engine holds
+  the repository lock over the fetch).
+
 ### Testing
 
-`uat/` - 120 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 135 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser

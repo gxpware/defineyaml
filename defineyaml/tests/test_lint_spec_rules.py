@@ -512,8 +512,28 @@ ARM_Y = "analysis-results/t1.yaml"
 NAMED_WC = "conditions:\n- {variable: DM.USUBJID, comparator: EQ, values: [x]}\n"
 
 
+PARAMCD = """\
+- name: "PARAMCD"
+  label: Parameter Code
+  type: text
+  length: 8
+  origin: {type: Assigned, data_source: Sponsor}
+"""
+
+
 def _arm(extra: str = "", variables: str = "[AGE]"):
     return _add(ARM_Y, ARM.replace("[AGE]", variables) + extra)
+
+
+def _parameter(name: str, where: str = ""):
+    """A result on a dataset with PARAMCD; `name` is its parameter:, "" for none."""
+    extra = where and (
+        f"    where: [{{variable: ADSL.{where}, comparator: EQ, values: [x]}}]\n"
+    )
+    return _chain(
+        _replace(ADSL_Y, "variables:\n", "variables:\n" + PARAMCD),
+        _arm(extra + (f"  parameter: {name}\n" if name else "")),
+    )
 
 
 JOIN_WHERE = _replace(VL_Y, "{variable: SUPPDM.QNAM", "{variable: DM.USUBJID")
@@ -691,6 +711,14 @@ MORE_CASES = [
     ),
     ("where-join", _chain(SUPP, JOIN_WHERE), "where-join", "warning"),
     (
+        "where-not-subject-level",
+        _chain(
+            SUPP, JOIN_WHERE, _replace(DM_Y, "keys: [USUBJID]", "keys: [USUBJID, SEX]")
+        ),
+        "where-subject-level",
+        "warning",
+    ),
+    (
         "where-join-named",
         _chain(_add("whereclauses/w.yaml", NAMED_WC), _arm("    where: w\n")),
         "where-join",
@@ -788,6 +816,19 @@ MORE_CASES = [
         _add("codelists/empty.yaml", "name: EMPTY\nis_non_standard: true\nterms: []\n"),
         "empty-codelist",
         "error",
+    ),
+    ("arm-parameter-name", _parameter("ADSL.AGE"), "analysis-parameter", "error"),
+    (
+        "arm-parameter-unselected",
+        _parameter("ADSL.PARAMCD", "AGE"),
+        "analysis-parameter",
+        "error",
+    ),
+    (
+        "arm-parameter-absent",
+        _parameter("", "PARAMCD"),
+        "analysis-parameter",
+        "warning",
     ),
     ("arm-no-variable", _arm(variables="[]"), "analysis-variable", "error"),
 ]
@@ -918,6 +959,12 @@ NEGATIVES = [
         ),
         "where-join",
     ),
+    ("where-subject-level", _chain(SUPP, JOIN_WHERE), "where-subject-level"),
+    (
+        "where-level-unknown",
+        _chain(SUPP, JOIN_WHERE, _replace(DM_Y, "keys: [USUBJID]\n", "")),
+        "where-subject-level",
+    ),
     ("labels-present", SUPP, "label"),
     ("structure-present", SUPP, "structure"),
     (
@@ -945,6 +992,8 @@ NEGATIVES = [
         ),
         "empty-codelist",
     ),
+    ("arm-parameter", _parameter("ADSL.PARAMCD", "PARAMCD"), "analysis-parameter"),
+    ("arm-no-parameter", _parameter("", "AGE"), "analysis-parameter"),
     ("arm-with-variable", _arm(), "analysis-variable"),
 ]
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from defineyaml_ui import config as editor_config
+from defineyaml_editor import config as editor_config
 from defineyaml_ui.server import create_app
 
 ADAM = Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "adam.xml"
