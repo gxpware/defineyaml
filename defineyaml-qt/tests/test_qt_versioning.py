@@ -204,6 +204,14 @@ def test_every_action_is_one_commit_and_leaves_nothing_behind(versioned, qapp, r
         lambda: window.rename_row(editor, 2),
     )
 
+    values = window.open_object("valuelists", "adlb__aval")
+    name = values.document.data["entries"][0]["name"]
+    window.answers["text"] = ["ALANINE"]
+    one(
+        f"Rename value {name} to ALANINE in adlb__aval",
+        lambda: window.rename_row(values, 0),
+    )
+
     documents = window.open_object("documents", "documents")
     old = documents.document.data["documents"][0]["name"]
     window.answers["text"] = ["Another"]

@@ -27,6 +27,7 @@ from defineyaml.models import (
     ExternalCodeListDef,
     RangeCheck,
     StandardsFile,
+    ValueListEntry,
     Variable,
     derive_linked_terms,
     parse_codelist,
@@ -391,6 +392,8 @@ class ObjectEditor(QWidget):
     def row_rename_label(self, model) -> str:
         if self.document.kind == "datasets" and model is Variable:
             return "Rename variable..."
+        if self.document.kind == "valuelists" and model is ValueListEntry:
+            return "Rename value..."
         if self.model_class in (StandardsFile, DocumentsFile):
             return "Rename entry..."
         return ""

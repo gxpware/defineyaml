@@ -94,6 +94,10 @@ def rename_variable(root: Path, key: str, old: str, new: str) -> dict:
     return renaming.rename_variable(root, key, old, new)
 
 
+def rename_value(root: Path, key: str, old: str, new: str) -> dict:
+    return renaming.rename_value(root, key, old, new)
+
+
 def rename_entry(root: Path, kind: str, old: str, new: str) -> dict:
     return renaming.rename_entry(root, kind, old, new)
 

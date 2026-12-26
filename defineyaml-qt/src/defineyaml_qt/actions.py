@@ -266,9 +266,12 @@ class TreeActions:
         self._after_rewrite(result["updated"])
 
     def rename_row(self, editor, row: int) -> None:
-        """A variable, or a documents / standards entry, updating references."""
+        """A variable, a value, or a documents / standards entry, with every reference."""
         document = editor.document
-        field = "variables" if document.kind == "datasets" else document.kind
+        field, what = {
+            "datasets": ("variables", "variable"),
+            "valuelists": ("entries", "value"),
+        }.get(document.kind, (document.kind, document.kind[:-1]))
         if self.vcs_busy() or not self._all_saved("Rename"):
             return
         rows = document.data.get(field) or []
@@ -278,14 +281,15 @@ class TreeActions:
             return
         if self.vcs_busy():
             return
-        what = "variable" if document.kind == "datasets" else document.kind[:-1]
-        where = f" in {document.key}" if what == "variable" else ""
+        where = f" in {document.key}" if what in ("variable", "value") else ""
         try:
             with self.recorded(f"Rename {what} {old} to {new}{where}"):
                 if document.kind == "datasets":
                     result = operations.rename_variable(
                         self.root, document.key, old, new
                     )
+                elif document.kind == "valuelists":
+                    result = operations.rename_value(self.root, document.key, old, new)
                 else:
                     result = operations.rename_entry(self.root, document.kind, old, new)
         except (*_FAILURES, OSError) as exc:
