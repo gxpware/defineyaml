@@ -155,6 +155,14 @@ class ListEditor(QWidget):
                     context.copy_variables,
                 )
             )
+            actions.append(
+                (
+                    "from_standards",
+                    "From standards...",
+                    "Add variables from the attached standards",
+                    context.add_from_standards,
+                )
+            )
         if not main:  # the details pane is narrow; Ctrl+V still pastes
             actions = [a for a in actions if a[0] not in ("duplicate", "paste")]
         for name, text, tip, slot in actions:

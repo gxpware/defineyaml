@@ -60,14 +60,32 @@ It needs a desktop session. It is not part of the `define` binaries.
     Nothing changes until every file has a choice;
   - a pull rereads open objects without unsaved edits; the others get the "changed on
     disk" banner and are never replaced.
+- **Standards & CT browser** (menu *Standards*, Ctrl+Shift+B): a window beside the editor.
+  - *Controlled Terminology*: NCI EVS releases of SDTM, ADaM and SEND. The ones on disk
+    open without the network; **List releases** and **Download** are the only things that
+    use it. Filter codelists (an exact value or C-code comes first), then their terms.
+    **Save to standards folder** writes the release as a CT CSV.
+  - *Local folder*: the CSV exports in `standards_folder`: filter the files, open one and
+    filter its rows, or search them all; Enter on a hit opens its file. **Change
+    folder...** and **Create this folder** are here too.
+- **From a standard** (menu *Standards*; needs a `standards_file:` on a standard):
+  - *New dataset*: all the standard's variables of a domain or ADaM structure;
+  - *New codelists* from CT: rename, keep some terms, link a pair, or add every
+    referenced but missing codelist at once;
+  - *Add variables* (also **From standards...** above the variables): picks from every
+    attached IG, as an edit of the tab to review and save.
+- The **standards** tab shows what the folder holds, creates it, and adds one of its files
+  as a standard.
 - **Check** (F5): lint, build and XSD; double-click a finding to open it.
 - **Export define.xml** (Ctrl+E) and **Preview define.html** (opened in your browser from
   a temporary file).
 
-Link, unlink, copy and dataset order write files at once, as rename does: they ask you to
-save first and are not on the tab's undo stack.
+Link, unlink, copy, dataset order and the new datasets and codelists from a standard write
+files at once, as rename does: they ask you to save first and are not on the tab's undo
+stack.
 
 ## Not in the desktop editor
 
-Use `define edit` for the standards / CT browser and scaffolding from standards. There is
-no autosave. Restoring a deleted object is done with git or svn.
+Use `define edit` for the web editor's standard hints: Codelist and Role suggestions, the
+ⓘ Standard details, the codelist-vs-IG warning, CT autocomplete on terms and the menu of
+external dictionary names. There is no autosave. Restoring a deleted object is done with git or svn.

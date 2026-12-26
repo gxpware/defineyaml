@@ -44,11 +44,14 @@ from .launcher import Launcher
 from .palette import Entry, Palette
 from .refs import RefIndex, Target
 from .sidebar import Sidebar
+from .standards_actions import StandardsActions
 from .theme import TITLES, theme
 from .version_actions import VersionActions
 
 
-class MainWindow(VersionActions, TreeActions, EditActions, QMainWindow):
+class MainWindow(
+    VersionActions, TreeActions, EditActions, StandardsActions, QMainWindow
+):
     def __init__(self) -> None:
         super().__init__()
         self.root: Path | None = None
@@ -104,6 +107,7 @@ class MainWindow(VersionActions, TreeActions, EditActions, QMainWindow):
         theme.changed.connect(self._theme_changed)
         self._theme_changed()
         self.init_editing()
+        self.init_standards()
         self.init_versioning()
         self.statusBar().showMessage("")
 
@@ -355,6 +359,7 @@ class MainWindow(VersionActions, TreeActions, EditActions, QMainWindow):
 
     # -- trees --------------------------------------------------------------------
     def show_launcher(self) -> None:
+        self.close_standards()
         self.close_versioning()
         self.root = self.refs = None
         self.launcher.refresh()
@@ -382,6 +387,7 @@ class MainWindow(VersionActions, TreeActions, EditActions, QMainWindow):
             return False
         if not self.close_all():
             return False
+        self.close_standards()
         self.close_versioning()
         self.root = path.resolve()
         self.refs = RefIndex(self.root)

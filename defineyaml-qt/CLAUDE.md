@@ -12,7 +12,8 @@ and add a browser engine. Widgets read and write the files in the user's own pro
   So `packaging/define.spec` excludes Qt; settle the licence question before shipping GUI
   binaries. Not reviewed by a lawyer.
 - `defineyaml_ui` is used for logic only (`rename`, `usages`, `config`, `findings`,
-  `setup_tree`, `codelist_links`, `copy_variables`, `where_values`), never `server` / `serve` / `access`; `test_qt_app.py` checks that no
+  `setup_tree`, `codelist_links`, `copy_variables`, `where_values`, `standard_scaffold`,
+  `cdisc`), never `server` / `serve` / `access`; `test_qt_app.py` checks that no
   server module is loaded and nothing binds or listens. The dependency still installs
   fastapi and uvicorn: splitting the logic out of `defineyaml-ui` would remove that.
 
@@ -21,7 +22,9 @@ and add a browser engine. Widgets read and write the files in the user's own pro
 `document.py`, `schema.py`, `values.py`, `refs.py`, `checks.py`, `operations.py` have no
 widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / `listmodel.py`,
 `tables.py` -> `editor.py` -> `mainwindow.py` + `actions.py`, `edit_actions.py`, `watch.py`,
-`version_actions.py` (+ `history.py`, `conflicts.py`, `version_settings.py`).
+`version_actions.py` (+ `history.py`, `conflicts.py`, `version_settings.py`),
+`standards_actions.py` (+ `standards_window.py`, `standards_dialogs.py`,
+`standards_model.py`, `standards_panel.py`).
 
 - **Forms are generated from the pydantic models**; `schema.py` holds the only overrides.
   A new model field appears without code here. A value whose shape the widget can't hold
@@ -38,6 +41,27 @@ widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / 
   is never converted, so it can't be altered.
 - **Unchanged objects are never written.** `test_qt_fidelity.py` also forces the write
   and requires identical bytes, over the example tree and both CDISC imports.
+
+## Standards
+
+The behaviour is the web editor's (defineyaml-ui/LOCALCT.md and CLAUDE.md §2); what that
+does in JavaScript (cleaning a picked variable, the standards.yaml entry for a file, the
+linkable pair) is in `operations.py`.
+
+- **Long lists are models** (`standards_model.py`): item widgets can't hold a CT file.
+- **Network only on a button**, unlike the web window, which lists releases on opening and
+  downloads on picking one.
+- **Reads that take seconds run off the GUI thread** (CT files, the codelist and variable
+  dialogs). Writes don't, as commits don't; "Save to standards folder" takes about 2 s for
+  SDTM.
+- **The folder tab reads CSVs without `csv_db`**: filling its DuckDB cache took 1.6 s for
+  a 47,000 row file, `local_standards.rows` 0.3 s. Search still uses it.
+- Measured on SDTM CT 2026-09-25, offscreen (2026-12-26): codelist filter up to 0.13 s,
+  row filter of the 47,000 rows up to 0.19 s, codelist dialog shown at once and filled in
+  1.4 s, variables dialog in 3 s (with the small test IG files). The time goes into
+  `standard_scaffold` reading the whole CT file several times; the web editor pays it too.
+- Not here: variable hints, ⓘ Standard, the codelist-vs-IG warning, CT autocomplete and
+  external dictionary names.
 
 ## Version control
 

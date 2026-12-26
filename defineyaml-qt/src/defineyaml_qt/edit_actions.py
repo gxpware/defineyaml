@@ -39,6 +39,7 @@ class EditActions(WatchActions):
         editor.link_requested.connect(self.link_codelist)
         editor.unlink_requested.connect(self.unlink_codelist)
         editor.copy_requested.connect(self.copy_variables_into)
+        editor.standards_requested.connect(self.standards_request)
         self.watch_files()
 
     # -- codelists ------------------------------------------------------------------
