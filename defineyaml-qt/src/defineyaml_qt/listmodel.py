@@ -81,12 +81,15 @@ class ListModel(QAbstractTableModel):
             if role == Qt.ItemDataRole.DisplayRole:
                 return " ".join(text.split("\n"))
             return text
+        if role not in (Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.ToolTipRole):
+            return None
         error = self.context.error_text(path, exact=False)
-        if role == Qt.ItemDataRole.BackgroundRole and error:
-            return QColor(220, 50, 47, 80)
-        if role == Qt.ItemDataRole.ToolTipRole:
-            return error or display(spec, value) or None
-        return None
+        caution = "" if error else self.context.caution_text(path)
+        if role == Qt.ItemDataRole.BackgroundRole:
+            if error:
+                return QColor(220, 50, 47, 80)
+            return QColor(230, 160, 0, 70) if caution else None
+        return error or caution or display(spec, value) or None
 
     def flags(self, index):
         flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
@@ -97,7 +100,9 @@ class ListModel(QAbstractTableModel):
             return flags
         if spec.kind == "bool":
             return flags | Qt.ItemFlag.ItemIsUserCheckable
-        if text_editable(spec, value):
+        if text_editable(spec, value) and not self.context.locked(
+            (*self.path, index.row(), spec.name)
+        ):
             return flags | Qt.ItemFlag.ItemIsEditable
         return flags
 
@@ -108,7 +113,8 @@ class ListModel(QAbstractTableModel):
             self.context.edit(path, checked, spec, merge=False)
             return True
         if role == Qt.ItemDataRole.EditRole and isinstance(value, str):
-            self.context.edit(path, parse(spec, value), spec, merge=False)
+            if self.context.edit(path, parse(spec, value), spec, merge=False):
+                self.context.commit(path)
             return True
         return False
 
@@ -128,10 +134,8 @@ class CellDelegate(QStyledItemDelegate):
             return combo
         edit = LineEdit(parent)
         edit.setAccessibleName(spec.label)
-        if spec.target:
-            names = self.view.context.refs.names(
-                spec.target, dataset=self.view.context.dataset_of(path)
-            )
+        names = self.view.context.suggestions(path, spec)
+        if names:
             edit.setCompleter(completer(names, edit))
         return edit
 

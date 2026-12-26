@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QHeaderView,
+    QLabel,
     QLineEdit,
     QMenu,
     QPushButton,
@@ -33,11 +34,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from defineyaml.models import AnalysisResult, Term, ValueListEntry
+from defineyaml.models import AnalysisResult, Term, ValueListEntry, Variable
 from defineyaml.models.method import Expression
 
 from .document import MISSING, FieldPath
-from .forms import Form
+from .forms import Form, Section
 from .listmodel import CellDelegate, ListModel
 from .values import display, parse, text_editable
 
@@ -66,6 +67,24 @@ _WIDE_COLUMNS = {
 
 # table / details widths where the details hold a table of their own
 _SPLIT = {ValueListEntry: [560, 560], AnalysisResult: [560, 560]}
+
+
+def _standard_entry(source: dict) -> str:
+    name = source["name"]
+    if source["template"]:
+        name += "  (templated: matched by the digit pattern)"
+    rows = [
+        ("Standard", f"{source['standard']} / {source['unit']}"),
+        ("Variable", name),
+        ("Label", source["label"]),
+        ("Type", source["type"]),
+        ("Core", "Required / Expected" if source["mandatory"] else "Permissible"),
+        ("Role", source["role"] or "- (not in this standard)"),
+        ("Codelist", source["codelist"]),
+    ]
+    text = "\n".join(f"{label}: {value or '-'}" for label, value in rows)
+    note = (source["description"] or "").replace("\\n", "\n")
+    return f"{text}\n\n{note}" if note else text
 
 
 class TableView(QTableView):
@@ -171,6 +190,8 @@ class ListEditor(QWidget):
             button.clicked.connect(lambda _=False, s=slot: s())
             bar.addWidget(button)
             self.buttons[name] = button
+        if main and model is Term:
+            bar.addWidget(self._rank_button())
         rename = context.row_rename_label(model) if main else ""
         if rename:
             button = QPushButton(rename)
@@ -196,6 +217,23 @@ class ListEditor(QWidget):
         menu = QMenu(columns)
         columns.setMenu(menu)
         bar.addWidget(columns)
+
+        self.note: QWidget | None = None
+        self.note_action = None
+        self.standard: Section | None = None
+        if main and model in (Term, Variable):
+            self.note = QWidget()
+            row = QHBoxLayout(self.note)
+            row.setContentsMargins(0, 0, 0, 0)
+            self.note_text = QLabel()
+            self.note_text.setWordWrap(True)
+            self.note_text.setProperty("quiet", True)
+            row.addWidget(self.note_text, 1)
+            self.note_button = QPushButton()
+            self.note_button.clicked.connect(lambda _=False: self.note_action())
+            row.addWidget(self.note_button)
+            self.note.hide()
+            box.addWidget(self.note)
 
         self.view = TableView(self)
         self.view.setModel(self.model)
@@ -239,6 +277,17 @@ class ListEditor(QWidget):
         self.details = Form(context, model, columns=1)
         holder = QWidget()
         inner = QVBoxLayout(holder)
+        if main and model is Variable and context.document.kind == "datasets":
+            self.standard = Section("Standard details")
+            self.standard_text = QLabel()
+            self.standard_text.setWordWrap(True)
+            self.standard_text.setTextFormat(Qt.TextFormat.PlainText)
+            self.standard_text.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            self.standard.inner.addWidget(self.standard_text)
+            self.standard.hide()
+            inner.addWidget(self.standard)
         inner.addWidget(self.details)
         inner.addStretch()
         if main:
@@ -262,6 +311,17 @@ class ListEditor(QWidget):
         else:
             box.addWidget(self.view)
             box.addWidget(holder)
+
+    def _rank_button(self) -> QPushButton:
+        """One button: the toolbar of a codelist is full."""
+        button = QPushButton("Rank")
+        button.setToolTip("The terms' significance; not their display order")
+        menu = QMenu(button)
+        menu.addAction("Rank = row order", self.rank_by_row)
+        menu.addAction("Clear ranks", self.clear_ranks)
+        button.setMenu(menu)
+        self.buttons["rank"] = button
+        return button
 
     # -- columns -----------------------------------------------------------------
     def _columns(self, menu: QMenu) -> None:
@@ -323,12 +383,41 @@ class ListEditor(QWidget):
             "bottom",
             "sort_code",
             "sort_decode",
+            "rank",
         ):
             if name in self.buttons:
                 self.buttons[name].setEnabled(count > 0)
         self._show_row()
+        self.show_hints()
+
+    def show_hints(self) -> None:
+        """The standard's notes, ambers and suggestions; no value changes."""
+        if self.note:
+            text, action, self.note_action = self.context.list_note(self.item_model)
+            self.note_text.setText(text)
+            self.note_button.setText(action)
+            self.note_button.setVisible(bool(action))
+            self.note.setVisible(bool(text))
+        self._show_standard()
+        self.view.viewport().update()
+
+    def _show_standard(self) -> None:
+        if self.standard is None:
+            return
+        sources = self.context.standard_sources(self.current_row())
+        self.standard.setVisible(bool(sources))
+        if not sources:
+            return
+        first = sources[0]
+        more = f"  +{len(sources) - 1}" if len(sources) > 1 else ""
+        like = f" (≈{first['name']})" if first["template"] else ""
+        self.standard.header.setText(
+            f"Standard details: {first['standard']} / {first['unit']}{like}{more}"
+        )
+        self.standard_text.setText("\n\n".join(map(_standard_entry, sources)))
 
     def _show_row(self) -> None:
+        self._show_standard()
         if self.details is None:
             return
         row = self.current_row()
@@ -475,6 +564,7 @@ class ListEditor(QWidget):
                 items.append({})
             if not isinstance(items[r], dict):
                 continue
+            entered = []
             for column, cell in zip(columns, cells):
                 spec = self.model.specs[column]
                 old = items[r].get(spec.name, MISSING)
@@ -492,7 +582,39 @@ class ListEditor(QWidget):
                     items[r].pop(spec.name, None)
                 else:
                     items[r][spec.name] = value
+                entered.append(spec.name)
+            self._fill_pasted(items, r, entered)
         self._replace(items, first_row)
+
+    def _fill_pasted(self, items: list, row: int, entered: list[str]) -> None:
+        """A pasted term code or decode, as if typed; what else was pasted stays."""
+        if self.item_model is not Term or not self.main:
+            return
+        ref = self.context.codelist_ct()
+        key = next((k for k in ("code", "decode") if k in entered), None)
+        if not ref or not key:
+            return
+        pasted = {k: items[row].get(k) for k in entered}
+        items[row] = self.context.fill_term(items, row, ref, key)
+        for name, value in pasted.items():
+            if value is not None:
+                items[row][name] = value
+
+    def rank_by_row(self) -> None:
+        self.view.commit()
+        items = copy.deepcopy(self.model.items())
+        for number, item in enumerate(items, start=1):
+            if isinstance(item, dict):
+                item["rank"] = number
+        self._replace(items, self.current_row())
+
+    def clear_ranks(self) -> None:
+        self.view.commit()
+        items = copy.deepcopy(self.model.items())
+        for item in items:
+            if isinstance(item, dict):
+                item.pop("rank", None)
+        self._replace(items, self.current_row())
 
     def copy(self) -> None:
         indexes = self.view.selectionModel().selectedIndexes()

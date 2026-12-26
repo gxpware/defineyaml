@@ -7,8 +7,9 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QEvent, QStringListModel, Qt, Signal
-from PySide6.QtGui import QFontDatabase, QKeySequence, QPalette
+from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPalette
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QCompleter,
@@ -110,6 +111,34 @@ def error_label() -> QLabel:
     return label
 
 
+class _CautionLabel(QLabel):
+    """Amber: worth a look, saves all the same."""
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:
+            self._colour()
+
+    def _colour(self) -> None:
+        # the themes colour it in their stylesheet; this is for the plain one
+        palette = QApplication.palette()
+        dark = palette.color(QPalette.ColorRole.Window).lightness() < 128
+        amber = QColor("#e0a800" if dark else "#8a5a00")
+        if self.palette().color(QPalette.ColorRole.WindowText) != amber:
+            palette.setColor(QPalette.ColorRole.WindowText, amber)
+            self.setPalette(palette)
+
+
+def caution_label() -> QLabel:
+    label = _CautionLabel()
+    label.setWordWrap(True)
+    label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    label.setProperty("caution", True)
+    label._colour()
+    label.hide()
+    return label
+
+
 def completer(names: list[str], parent: QWidget) -> QCompleter:
     out = QCompleter(QStringListModel(names, parent), parent)
     out.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -137,10 +166,12 @@ class FieldEditor(QWidget):
         self.value = value
 
     def set_names(self, names: list[str]) -> None:
-        pass
+        """Suggestions; never changes the value shown."""
 
 
 class LineEditor(FieldEditor):
+    finished = Signal()  # done typing, or picked a completion
+
     def __init__(self, spec: FieldSpec, parent: QWidget | None = None):
         super().__init__(spec, parent)
         self.edit = LineEdit()
@@ -149,10 +180,25 @@ class LineEditor(FieldEditor):
         if isinstance(spec.default, str):
             self.edit.setPlaceholderText(spec.default)
         self.edit.textEdited.connect(self._typed)
+        self.edit.editingFinished.connect(self.finished)
 
     def _typed(self, text: str) -> None:
         self.value = parse(self.spec, text)
         self.edited.emit(self.value)
+
+    def _picked(self, text: str) -> None:
+        self._typed(text)
+        self.finished.emit()
+
+    def set_names(self, names: list[str]) -> None:
+        current = self.edit.completer()
+        if current is None:
+            if names:
+                self.edit.setCompleter(completer(names, self.edit))
+                # picking a completion sets the text without `textEdited`
+                self.edit.completer().activated.connect(self._picked)
+        elif current.model().stringList() != names:
+            current.model().setStringList(names)
 
     def show_value(self, value: Any) -> None:
         super().show_value(value)
@@ -185,13 +231,6 @@ class RefEditor(LineEditor):
     def _go(self) -> None:
         if self.edit.text():
             self.go_to.emit(self.edit.text().strip())
-
-    def set_names(self, names: list[str]) -> None:
-        current = self.edit.completer()
-        if current is None:
-            self.edit.setCompleter(completer(names, self.edit))
-        elif current.model().stringList() != names:
-            current.model().setStringList(names)
 
 
 class MultilineEditor(FieldEditor):
@@ -274,6 +313,19 @@ class ChoiceEditor(FieldEditor):
             self.combo.activated.connect(
                 lambda _: self._chosen(self.combo.currentText())
             )
+
+    def set_names(self, names: list[str]) -> None:
+        if not self.combo.isEditable():
+            return
+        items = ["", *(names or self.spec.choices)]
+        if [self.combo.itemText(i) for i in range(self.combo.count())] == items:
+            return
+        text = self.combo.currentText()
+        self.combo.blockSignals(True)
+        self.combo.clear()
+        self.combo.addItems(items)
+        self.combo.setEditText(text)
+        self.combo.blockSignals(False)
 
     def _chosen(self, text: str) -> None:
         self.value = text or None

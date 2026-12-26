@@ -19,6 +19,7 @@ from defineyaml import tree
 from defineyaml_editor.cdisc import csv_db, nci_evs
 from defineyaml_editor.versioning import save_settings
 from defineyaml_qt import operations
+from defineyaml_qt.forms import Field
 from defineyaml_qt.standards_dialogs import (
     AddVariablesDialog,
     NewCodelistDialog,
@@ -460,3 +461,193 @@ def test_small_equivalents_of_the_web_javascript():
     assert "sas_field_name" not in operations.variable_from_standard(row)
     assert operations.paired_source("lbtest", ["X", "LBTESTCD"]) == "LBTESTCD"
     assert operations.paired_source("", ["CD"]) == ""
+
+
+# -- what the standards say while editing -----------------------------------------
+
+
+def _codelist(root: Path, *terms: dict, name: str = "SEX", **more) -> None:
+    data = {"name": name, "type": "text", "terms": list(terms), **more}
+    tree.save_object(root, "codelists", name.lower(), data)
+
+
+def hinted(window, qapp, kind: str, key: str):
+    """The object's tab once the standards have been read."""
+    window.tree_changed()
+    editor = window.open_object(kind, key)
+    settle(qapp)
+    return editor
+
+
+def set_cell(editor, row: int, name: str, text: str) -> None:
+    model = editor.listing.model
+    column = [s.name for s in model.specs].index(name)
+    assert model.setData(model.index(row, column), text, Qt.ItemDataRole.EditRole)
+
+
+def names_of(editor, *path) -> list[str]:
+    field = next(f for f in editor.findChildren(Field) if f.path == path)
+    return field.current.edit.completer().model().stringList()
+
+
+def test_variable_suggestions_details_and_codelist_warning(std, qapp):
+    _codelist(std.root, {"code": "F"}, name="OTHER")
+    _codelist(std.root, {"code": "F"}, name="SEX_DM", nci_code="C66731")
+    _dataset(std.root, {"name": "SEX", "codelist": "OTHER"}, {"name": "NOTINIG"})
+    editor = hinted(std, qapp, "datasets", "dm")
+    editor.listing.select(0)
+
+    assert names_of(editor, "variables", 0, "codelist")[0] == "sex"
+    assert "SEX_DM" in names_of(editor, "variables", 0, "codelist")
+    assert "Record Qualifier" in names_of(editor, "variables", 0, "role")
+    assert "SDTMIG / DM" in editor.listing.note_text.text()
+    section = editor.listing.standard
+    assert not section.isHidden() and "SDTMIG / DM" in section.header.text()
+    assert "Sex of the subject." in editor.listing.standard_text.text()
+
+    path = ("variables", 0, "codelist")
+    message = editor.caution_text(path)
+    assert "Standard expects codelist sex (C66731)" in message
+    assert "has no NCI Code" in message and "This tree has SEX_DM" in message
+    model = editor.listing.model
+    column = [s.name for s in model.specs].index("codelist")
+    assert model.index(0, column).data(Qt.ItemDataRole.ToolTipRole) == message
+    field = next(f for f in editor.findChildren(Field) if f.path == path)
+    assert field.caution.text() == message and not field.caution.isHidden()
+
+    set_cell(editor, 0, "codelist", "SEX_DM")  # renamed, but the same C-code
+    assert editor.caution_text(path) == ""
+
+    editor.undo_stack.undo()
+    editor.listing.select(1)
+    assert editor.listing.standard.isHidden()
+
+
+def test_hints_never_mark_an_object_as_edited(std, qapp):
+    # disagrees with the CT: F has no NCI code, X is not marked Extended
+    _codelist(std.root, {"code": "F"}, {"code": "X"})
+    _dataset(std.root, {"name": "SEX"})
+    std.set_autosave(True)
+    before = (std.root / "codelists/sex.yaml").read_bytes()
+    editor = hinted(std, qapp, "codelists", "sex")
+    dataset = hinted(std, qapp, "datasets", "dm")
+    for each in (editor, dataset):
+        assert not each.document.dirty and each.undo_stack.count() == 0
+    assert (std.root / "codelists/sex.yaml").read_bytes() == before
+
+    listing = editor.listing
+    assert "Standard CT: SDTMCT / SEX" in listing.note_text.text()
+    assert listing.note_button.text() == "Align 2 value(s) with the CT"
+    listing.note_button.click()
+    terms = editor.document.data["terms"]
+    assert terms == [
+        {"code": "F", "nci_code": "C16576"},
+        {"code": "X", "extended": True},
+    ]
+    assert editor.undo_stack.count() == 1 and listing.note_button.isHidden()
+    editor.undo_stack.undo()
+    assert not editor.document.dirty
+
+
+def test_a_term_is_filled_from_the_ct_in_one_undo_step(std, qapp):
+    _codelist(std.root, {"code": "F", "decode": "Female", "nci_code": "C16576"})
+    editor = hinted(std, qapp, "codelists", "sex")
+    editor.listing.add_row()
+    steps = editor.undo_stack.index()
+    terms = lambda: editor.document.data["terms"]
+
+    set_cell(editor, 1, "code", "M")
+    assert terms()[1] == {"code": "M", "decode": "Male", "nci_code": "C20197"}
+    assert editor.undo_stack.index() == steps + 1
+    editor.undo_stack.undo()
+    assert terms()[1] == {}
+    editor.undo_stack.redo()
+    assert terms()[1]["decode"] == "Male"
+
+    set_cell(editor, 1, "code", "ZZ")  # not CT: Extended, no NCI code
+    assert terms()[1] == {"code": "ZZ", "decode": "Male", "extended": True}
+    model = editor.listing.model
+    nci = [s.name for s in model.specs].index("nci_code")
+    assert not model.flags(model.index(1, nci)) & Qt.ItemFlag.ItemIsEditable
+    assert model.flags(model.index(0, nci)) & Qt.ItemFlag.ItemIsEditable
+
+    set_cell(editor, 1, "decode", "unknown")  # decodes match loosely
+    assert terms()[1] == {"code": "U", "decode": "unknown", "nci_code": "C17998"}
+
+    set_cell(editor, 1, "code", "F")  # a duplicate: left as typed, and an error
+    assert terms()[1]["code"] == "F" and terms()[1]["decode"] == "unknown"
+    assert editor.document.errors()
+    set_cell(editor, 1, "decode", "Female")  # nor does a decode make one
+    assert terms()[0]["code"] == "F"
+
+
+def test_typing_and_completing_in_the_details_form_fills_once_done(std, qapp):
+    _codelist(std.root, {"code": "F", "decode": "Female"})
+    editor = hinted(std, qapp, "codelists", "sex")
+    editor.listing.add_row()
+    field = next(
+        f for f in editor.findChildren(Field) if f.path == ("terms", 1, "code")
+    )
+    edit = field.current.edit
+    assert names_of(editor, "terms", 1, "code") == ["F", "INTERSEX", "M", "U"]
+    edit.setFocus()
+    QTest.keyClicks(edit, "I")  # the popup offers INTERSEX
+    assert editor.document.data["terms"][1] == {"code": "I"}
+    popup = edit.completer().popup()
+    assert popup.isVisible()
+    QTest.keyClick(popup, Qt.Key.Key_Down)
+    QTest.keyClick(popup, Qt.Key.Key_Return)
+    qapp.processEvents()
+    term = editor.document.data["terms"][1]
+    assert term["code"] == "INTERSEX" and term["nci_code"] == "C45908"
+
+
+def test_a_coded_list_gets_no_decode_and_paste_fills(std, qapp):
+    _codelist(std.root, {"code": "F"})
+    editor = hinted(std, qapp, "codelists", "sex")
+    editor.listing.add_row()
+    set_cell(editor, 1, "code", "M")
+    assert editor.document.data["terms"][1] == {"code": "M", "nci_code": "C20197"}
+    editor.listing.select(1, 0)
+    steps = editor.undo_stack.index()
+    editor.listing.paste("U\nZZ")
+    assert editor.document.data["terms"][1:] == [
+        {"code": "U", "nci_code": "C17998"},
+        {"code": "ZZ", "extended": True},
+    ]
+    assert editor.undo_stack.index() == steps + 1
+
+    by_row, clear = editor.listing.buttons["rank"].menu().actions()
+    by_row.trigger()
+    assert [t["rank"] for t in editor.document.data["terms"]] == [1, 2, 3]
+    clear.trigger()
+    assert not any("rank" in t for t in editor.document.data["terms"])
+
+
+def test_the_dictionary_menu_comes_from_the_ct(std, qapp):
+    data = {"name": "AEDICT", "external": {"dictionary": "Mine", "version": "1"}}
+    tree.save_object(std.root, "codelists", "aedict", data)
+    editor = hinted(std, qapp, "codelists", "aedict")
+    field = next(
+        f for f in editor.findChildren(Field) if f.path == ("external", "dictionary")
+    )
+    combo = field.current.combo
+    items = [combo.itemText(i) for i in range(combo.count())]
+    assert "CTCAE" in items and combo.currentText() == "Mine"
+    assert not editor.document.dirty
+
+
+def test_hints_are_read_again_when_the_files_change(std, qapp):
+    _dataset(std.root, {"name": "SEX"})
+    editor = hinted(std, qapp, "datasets", "dm")
+    assert editor.standard_sources(0)
+    path = std.std_folder / "data_tabulation/SDTMIG_v3.4.csv"
+    path.write_text(path.read_text().replace("Sex of the subject.", "Rewritten."))
+    editor.refresh()
+    settle(qapp)
+    assert editor.standard_sources(0)[0]["description"] == "Rewritten."
+    (std.root / "standards.yaml").write_text("standards: []\n")
+    editor.refresh()
+    settle(qapp)
+    assert not editor.standard_sources(0)
+    assert not editor.document.dirty

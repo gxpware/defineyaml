@@ -23,12 +23,13 @@ turns those into validated tree objects.
 from __future__ import annotations
 
 import csv
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from defineyaml.ct import ITEM_GROUP_CLASSES
 
-from . import csv_db, local_standards
+from . import local_standards
 
 # (variable-name col, label col, type col, codelist-submission-value col, core col,
 # role col-or-None) keyed by the unit column that identifies the file family. First
@@ -86,20 +87,24 @@ class StandardCsvError(Exception):
     pass
 
 
-def _rows(
-    folder: Path, relpath: str, *, cache_root: str | Path | None = None
-) -> tuple[list[str], list[dict[str, str]]]:
-    """(columns, rows) for one CSV. When `cache_root` is given the read goes through the
-    DuckDB cache (`cdisc.csv_db`), which reloads the table only when the file changed;
-    otherwise the file is streamed directly.
-    """
+def _rows(folder: Path, relpath: str) -> tuple[list[str], list[dict[str, str]]]:
+    """(columns, rows) for one CSV. The result is shared between calls: don't change it."""
     try:
-        if cache_root is not None:
-            return csv_db.rows(cache_root, folder, relpath)
-        local_standards._safe_csv(folder, relpath)  # path guard
-        return local_standards.rows(folder, relpath)
+        target = local_standards._safe_csv(folder, relpath)  # path guard
+        stat = target.stat()
+        return _read_rows(folder, relpath, stat.st_size, stat.st_mtime_ns)
     except local_standards.LocalStandardsError as exc:
         raise StandardCsvError(str(exc)) from exc
+
+
+# Building the 47,000 row dicts of a CT takes 0.3 s, and one dialog asks several times.
+# `size` and `mtime_ns` are in the key so that a changed file is read again. Not through
+# cdisc.csv_db: filling its search index took 1.4 s on first use.
+@lru_cache(maxsize=8)
+def _read_rows(
+    folder: Path, relpath: str, size: int, mtime_ns: int
+) -> tuple[list[str], list[dict[str, str]]]:
+    return local_standards.rows(folder, relpath)
 
 
 def _ig_layout(columns: list[str]) -> dict[str, Any] | None:
@@ -161,10 +166,8 @@ def _map_type(raw: str) -> str:
     return "text"
 
 
-def list_units(
-    folder: Path, relpath: str, *, cache_root: str | Path | None = None
-) -> list[dict[str, Any]]:
-    columns, rows = _rows(folder, relpath, cache_root=cache_root)
+def list_units(folder: Path, relpath: str) -> list[dict[str, Any]]:
+    columns, rows = _rows(folder, relpath)
     layout = _ig_layout(columns)
     if not layout:
         raise StandardCsvError(
@@ -197,10 +200,8 @@ def xsd_class(value: str) -> str:
     return norm if norm in ITEM_GROUP_CLASSES else value
 
 
-def unit_class(
-    folder: Path, relpath: str, unit: str, *, cache_root: str | Path | None = None
-) -> str | None:
-    columns, rows = _rows(folder, relpath, cache_root=cache_root)
+def unit_class(folder: Path, relpath: str, unit: str) -> str | None:
+    columns, rows = _rows(folder, relpath)
     layout = _ig_layout(columns)
     if not layout:
         return None
@@ -215,10 +216,8 @@ def unit_class(
     return None
 
 
-def unit_variables(
-    folder: Path, relpath: str, unit: str, *, cache_root: str | Path | None = None
-) -> list[dict[str, Any]]:
-    columns, rows = _rows(folder, relpath, cache_root=cache_root)
+def unit_variables(folder: Path, relpath: str, unit: str) -> list[dict[str, Any]]:
+    columns, rows = _rows(folder, relpath)
     layout = _ig_layout(columns)
     if not layout:
         raise StandardCsvError(
@@ -270,9 +269,9 @@ def unit_variables(
 
 
 def _require_ct(
-    folder: Path, relpath: str, *, cache_root: str | Path | None = None
+    folder: Path, relpath: str
 ) -> tuple[list[dict[str, str]], dict[str, dict[str, str]]]:
-    columns, rows = _rows(folder, relpath, cache_root=cache_root)
+    columns, rows = _rows(folder, relpath)
     if not is_ct_file(columns):
         raise StandardCsvError(f"{relpath} is not a Controlled Terminology export")
     headers_by_ccode: dict[str, dict[str, str]] = {
@@ -287,9 +286,8 @@ def list_codelists(
     q: str | None = None,
     *,
     limit: int = 500,
-    cache_root: str | Path | None = None,
 ) -> list[dict[str, Any]]:
-    rows, headers = _require_ct(folder, relpath, cache_root=cache_root)
+    rows, headers = _require_ct(folder, relpath)
     term_counts: dict[str, int] = {}
     for row in rows:
         ccode = _clean(row.get("Codelist Code"))
@@ -320,13 +318,11 @@ def list_codelists(
     return out
 
 
-def ct_ccode_index(
-    folder: Path, relpath: str, *, cache_root: str | Path | None = None
-) -> dict[str, str]:
+def ct_ccode_index(folder: Path, relpath: str) -> dict[str, str]:
     """{codelist C-code -> submission value} for a CT file - lets the scaffold layer
     turn an SDTMIG variable's bare C-code into the codelist name to reference.
     """
-    _, headers = _require_ct(folder, relpath, cache_root=cache_root)
+    _, headers = _require_ct(folder, relpath)
     return {
         ccode: _clean(h.get("CDISC Submission Value"))
         for ccode, h in headers.items()
@@ -339,12 +335,11 @@ def codelist_detail(
     relpath: str,
     value: str,
     *,
-    cache_root: str | Path | None = None,
     codes: list[str] | None = None,
 ) -> dict[str, Any]:
     """One CT codelist as an `EnumeratedCodeList` dict. `codes` (case-insensitive) keeps
     only those term submission values - a sponsor subset of the published list."""
-    rows, headers = _require_ct(folder, relpath, cache_root=cache_root)
+    rows, headers = _require_ct(folder, relpath)
     header = next(
         (
             h

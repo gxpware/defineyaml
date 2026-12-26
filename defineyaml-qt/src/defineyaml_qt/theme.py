@@ -183,6 +183,7 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
 #banner {{ background: {raised}; border: 1px solid {gold}; border-radius: 10px; }}
 QLabel[quiet="true"] {{ color: {dim}; }}
+QLabel[caution="true"] {{ color: {gold}; }}
 QToolButton#columns {{ background: {raised}; border-color: {border}; border-radius: 8px;
     padding: 5px 13px; }}
 QToolButton#columns:hover {{ border-color: {hot}; }}

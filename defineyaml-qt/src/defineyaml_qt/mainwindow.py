@@ -40,6 +40,7 @@ from .edit_actions import EditActions
 from .editor import ObjectEditor
 from .effects import animations, set_animations, toast
 from .helper_strip import helpers_on
+from .hints import StandardHints
 from .home import FACES, Home, face_icon
 from .launcher import Launcher
 from .palette import Entry, Palette
@@ -62,6 +63,7 @@ class MainWindow(
         super().__init__()
         self.root: Path | None = None
         self.refs: RefIndex | None = None
+        self.hints: StandardHints | None = None
         self.editors: dict[tuple[str, str], ObjectEditor] = {}
         self.tasks: set = set()
         self.preview_dirs: list[Path] = []
@@ -370,6 +372,7 @@ class MainWindow(
         self.close_versioning()
         self.stop_autosave()
         self.root = self.refs = None
+        self.drop_hints()
         self.launcher.refresh()
         self.stack.setCurrentWidget(self.launcher)
         self.side_dock.hide()
@@ -399,6 +402,9 @@ class MainWindow(
         self.close_versioning()
         self.root = path.resolve()
         self.refs = RefIndex(self.root)
+        self.drop_hints()
+        self.hints = StandardHints(self.root, self)
+        self.hints.changed.connect(self._show_hints)
         try:
             config.remember_tree(self.root)
         except OSError as exc:
@@ -415,6 +421,15 @@ class MainWindow(
         self.open_versioning()
         self.load_autosave()
         return True
+
+    def drop_hints(self) -> None:
+        if self.hints is not None:
+            self.hints.deleteLater()
+            self.hints = None
+
+    def _show_hints(self) -> None:
+        for editor in self.editors.values():
+            editor.show_hints()
 
     def choose_folder(self) -> None:
         start = str(self.root or config.get_last_tree() or Path.home())
@@ -449,7 +464,7 @@ class MainWindow(
         return editor
 
     def add_editor(self, document: Document) -> ObjectEditor:
-        editor = ObjectEditor(document, self.refs)
+        editor = ObjectEditor(document, self.refs, self.hints)
         editor.changed.connect(lambda: self._edited(editor))
         editor.undo_stack.indexChanged.connect(lambda _: self.autosave_soon(editor))
         editor.goto_requested.connect(self.open_target)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -27,14 +28,18 @@ from defineyaml.models import (
     ExternalCodeListDef,
     RangeCheck,
     StandardsFile,
+    Term,
     ValueListEntry,
     Variable,
     derive_linked_terms,
     parse_codelist,
 )
+from defineyaml_editor import ct_terms, standard_scaffold
 
-from .document import Document, FieldPath, same
-from .forms import Form
+from . import cautions
+from .document import MISSING, Document, FieldPath, same
+from .forms import Field, Form
+from .hints import StandardHints
 from .inputs import ConditionsEditor, conditions_accept
 from .refs import RefIndex
 from .schema import MAIN_LIST, FieldSpec, describe
@@ -52,12 +57,21 @@ class SetValue(QUndoCommand):
         self.old = copy.deepcopy(editor.document.get(path))
         self.new = copy.deepcopy(new)
         self.merge = merge
+        # what the standard filled in after it, undone in the same step: (path, old, new),
+        # not the merged command, which Qt deletes
+        self.follows = False
+        self.then: list[tuple[FieldPath, Any, Any]] = []
 
     def id(self) -> int:
         return self.merge
 
     def mergeWith(self, other: QUndoCommand) -> bool:
-        if not isinstance(other, SetValue) or other.path != self.path:
+        if not isinstance(other, SetValue):
+            return False
+        if other.follows:
+            self.then.append((other.path, other.old, other.new))
+            return True
+        if other.path != self.path or self.then:
             return False
         self.new = other.new
         self.setObsolete(same(self.new, self.old))
@@ -65,8 +79,12 @@ class SetValue(QUndoCommand):
 
     def redo(self) -> None:
         self.editor.apply(self.path, self.new)
+        for path, _, new in self.then:
+            self.editor.apply(path, new)
 
     def undo(self) -> None:
+        for path, old, _ in reversed(self.then):
+            self.editor.apply(path, old)
         self.editor.apply(self.path, self.old)
 
 
@@ -126,9 +144,18 @@ class ObjectEditor(QWidget):
     rename_row_requested = Signal(object, int)  # editor, row
     standards_requested = Signal(object, str)  # editor, what
 
-    def __init__(self, document: Document, refs: RefIndex, parent=None):
+    def __init__(
+        self,
+        document: Document,
+        refs: RefIndex,
+        hints: StandardHints | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.document, self.refs = document, refs
+        self.hints = hints or StandardHints(document.root, self)
+        self._steps = 100000  # ids of edits that typing doesn't merge into
+        self._variables: tuple = (None, {})
         self.undo_stack = QUndoStack(self)
         self._errors: list[tuple[FieldPath, str]] = []
         self._session = 1
@@ -300,6 +327,7 @@ class ObjectEditor(QWidget):
         self.split.setSizes([top, total - top])
 
     def refresh(self) -> None:
+        self.hints.poll()
         self._errors = self.document.errors()
         if self.model_class is not self._built_for:
             self._build()
@@ -341,12 +369,17 @@ class ObjectEditor(QWidget):
         self.linked_view.addItems([t.code for t in terms])
 
     # -- edits ----------------------------------------------------------------------
-    def edit(self, path: FieldPath, value: Any, spec: FieldSpec, merge=True) -> None:
+    def edit(self, path: FieldPath, value: Any, spec: FieldSpec, merge=True) -> bool:
+        """True if that changed anything."""
         new = self.document.normalized(path, value, spec.default, spec.required)
         if same(new, self.document.get(path)):
-            return
-        session = self._session if merge and spec.kind != "bool" else -1
+            return False
+        session = self._session
+        if not merge or spec.kind == "bool":
+            self._steps += 1
+            session = self._steps
         self.undo_stack.push(SetValue(self, path, new, session))
+        return True
 
     def edit_list(self, path: FieldPath, items: list) -> None:
         # an emptied main list stays as [] only where the file must have the key
@@ -369,6 +402,164 @@ class ObjectEditor(QWidget):
 
         for view in self.findChildren(TableView):
             view.commit()
+
+    # -- what the standards say -------------------------------------------------------
+    def show_hints(self) -> None:
+        """New answers from the standards: nothing is edited."""
+        for field in self.findChildren(Field):
+            field.show_hints()
+        if isinstance(self.listing, ListEditor):
+            self.listing.show_hints()
+
+    def _variable_hint(self, row: int) -> dict | None:
+        """What the attached IGs say about the variable in this row."""
+        data = self.document.data
+        rows = data.get("variables") if self.document.kind == "datasets" else None
+        if not isinstance(rows, list) or not (
+            0 <= row < len(rows) and isinstance(rows[row], dict)
+        ):
+            return None
+        name = str(rows[row].get("name") or "").strip().upper()
+        return self.standard_variables()["variables"].get(name) if name else None
+
+    def standard_variables(self) -> dict:
+        """standard_scaffold.hints_for this dataset as it is being edited."""
+        units = self.hints.variables()
+        if not units:
+            return {"matched": [], "variables": {}}
+        data = self.document.data
+        rows = data.get("variables") if isinstance(data.get("variables"), list) else []
+        key = (
+            id(units),
+            *(str(data.get(k)) for k in ("name", "domain", "class")),
+            *(str(v.get("name")) for v in rows if isinstance(v, dict)),
+        )
+        if key != self._variables[0]:
+            self._variables = (
+                key,
+                standard_scaffold.hints_for(units, {**data, "variables": rows}),
+            )
+        return self._variables[1]
+
+    def standard_sources(self, row: int) -> list[dict]:
+        return (self._variable_hint(row) or {}).get("sources", [])
+
+    def codelist_ct(self) -> dict | None:
+        """The standard CT of this codelist of terms."""
+        data = self.document.data
+        if self.document.kind != "codelists" or not isinstance(data.get("terms"), list):
+            return None
+        name, nci = data.get("name"), data.get("nci_code")
+        if not (name or nci):
+            return None
+        return self.hints.codelist(str(name or ""), str(nci) if nci else None)
+
+    def suggestions(self, path: FieldPath, spec: FieldSpec) -> list[str] | None:
+        """What to offer at `path`, the standard's own first; None for nothing."""
+        if not path:
+            return None
+        own: list[str] = []
+        key = path[-1]
+        if len(path) == 3 and path[0] == "variables" and key in ("codelist", "role"):
+            own = list((self._variable_hint(path[1]) or {}).get(key, []))
+        elif len(path) == 3 and path[0] == "terms" and key in ("code", "decode"):
+            ref = self.codelist_ct()
+            own = [str(t[key]) for t in ref["terms"] if t.get(key)] if ref else []
+        elif path == ("external", "dictionary"):
+            return self.hints.dictionaries() or []
+        if spec.target:
+            names = self.refs.names(spec.target, dataset=self.dataset_of(path))
+            return list(dict.fromkeys([*own, *names]))
+        return own if key in ("code", "decode", "role") else None
+
+    def caution_text(self, path: FieldPath) -> str:
+        if len(path) == 3 and path[0] == "variables" and path[2] == "codelist":
+            hint = self._variable_hint(path[1])
+            if not hint:
+                return ""
+            value = self.document.get(path)
+            return standard_scaffold.codelist_mismatch(
+                None if value is MISSING else value, hint, self.refs.codelists()
+            )
+        return cautions.caution(self.document.kind, self.document.data, path, self.refs)
+
+    def locked(self, path: FieldPath) -> bool:
+        """The NCI code of a term the standard CT doesn't have."""
+        if len(path) != 3 or path[0] != "terms" or path[2] != "nci_code":
+            return False
+        ref = self.codelist_ct()
+        term = self.document.get(path[:2])
+        code = str(term.get("code") or "") if isinstance(term, dict) else ""
+        return bool(ref and code.strip() and not ct_terms.in_ct(ref, code))
+
+    def commit(self, path: FieldPath) -> None:
+        """The user finished entering the value at `path`: fill the rest of a term
+        from the standard CT, as part of that undo step."""
+        if len(path) != 3 or path[0] != "terms" or path[2] not in ("code", "decode"):
+            return
+        ref = self.codelist_ct()
+        terms = self.document.get(path[:1])
+        if not ref or not isinstance(terms[path[1]], dict):
+            return
+        filled = self.fill_term(terms, path[1], ref, path[2])
+        step = self.undo_stack.index() - 1
+        last = self.undo_stack.command(step) if step >= 0 else None
+        if same(filled, terms[path[1]]) or not isinstance(last, SetValue):
+            return
+        command = SetValue(self, path[:2], filled, last.id())
+        command.follows = True
+        self.undo_stack.push(command)
+
+    def fill_term(self, terms: list, row: int, ref: dict, entered: str) -> dict:
+        if entered == "decode":
+            return ct_terms.fill_decode(terms, row, ref)
+        code = str(terms[row].get("code") or "")
+        if ct_terms.clashes(terms, row, code):
+            return terms[row]  # the duplicate is the error to show
+        return ct_terms.fill_code(
+            terms[row], ref, decode=ct_terms.with_decode(terms, row)
+        )
+
+    def list_note(self, model) -> tuple[str, str, Callable[[], None] | None]:
+        """A line above the main table, with at most one button."""
+        if model is Variable and self.document.kind == "datasets":
+            found = self.standard_variables()
+            hints = found["variables"].values()
+            if not found["matched"] or not hints:
+                return "", "", None
+            fields = [
+                f.capitalize() for f in ("codelist", "role") if any(h[f] for h in hints)
+            ]
+            where = ", ".join(
+                f"{m['standard']} / {m['unit']}" for m in found["matched"]
+            )
+            what = (
+                f"{' and '.join(fields)} suggest standard values."
+                if fields
+                else "No codelist or role values in this standard to suggest."
+            )
+            return f"Matches {where}. {what}", "", None
+        if model is not Term:
+            return "", "", None
+        ref = self.codelist_ct()
+        if not ref:
+            return "", "", None
+        text = (
+            f"Standard CT: {ref['standard']} / {ref['value']} ({len(ref['terms'])} "
+            f"terms{', extensible' if ref['extensible'] else ''}). A code not in it "
+            "is marked Extended and gets no NCI code."
+        )
+        _, changed = ct_terms.align(self.document.data["terms"], ref)
+        if not changed:
+            return text, "", None
+        return text, f"Align {changed} value(s) with the CT", self.align_terms
+
+    def align_terms(self) -> None:
+        ref = self.codelist_ct()
+        if ref:
+            self.commit_pending()
+            terms, _ = ct_terms.align(self.document.data["terms"], ref)
+            self.edit_list(("terms",), terms)
 
     def reset(self) -> None:
         """After the document was reloaded: nothing left to undo."""

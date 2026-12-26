@@ -47,6 +47,15 @@ class _Context:
     def dataset_of(self, path):
         return ""
 
+    def suggestions(self, path, spec):
+        return None
+
+    def caution_text(self, path):
+        return ""
+
+    def locked(self, path):
+        return False
+
 
 def _type_row(widget, row, *texts):
     for column, text in enumerate(texts):

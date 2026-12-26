@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit
 
 from defineyaml import tree
 from defineyaml_editor import config
+from defineyaml_qt.forms import Field
 from defineyaml_qt.inputs import WhereEditor
 from defineyaml_qt.schema import describe
 from defineyaml_qt.widgets import LineEditor, YamlEditor
@@ -453,3 +454,20 @@ def test_save_all_with_two_renames(window, tree_dir):
     assert not window.dirty_editors()
     assert tree.read_object(tree_dir, "datasets", dm.document.key)["name"] == "DMX"
     assert tree.read_object(tree_dir, "codelists", sex.document.key)["name"] == "SEXX"
+
+
+def test_a_completion_picked_in_a_reference_field_is_kept(window, qapp):
+    editor = window.open_object("datasets", "dm")
+    editor.listing.select(0)
+    path = ("variables", 0, "codelist")
+    field = next(f for f in editor.findChildren(Field) if f.path == path)
+    edit = field.current.edit
+    want = next(n for n in edit.completer().model().stringList() if len(n) > 2)
+    edit.setFocus()
+    edit.clear()
+    QTest.keyClicks(edit, want[:-1])
+    popup = edit.completer().popup()
+    QTest.keyClick(popup, Qt.Key.Key_Down)
+    QTest.keyClick(popup, Qt.Key.Key_Return)
+    qapp.processEvents()
+    assert editor.document.data["variables"][0]["codelist"] == want

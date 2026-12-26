@@ -41,6 +41,7 @@ from .widgets import (
     MultilineEditor,
     RefEditor,
     TextEdit,
+    caution_label,
     completer,
     error_label,
 )
@@ -168,6 +169,8 @@ class ConditionsTable(QWidget):
         self.values.setFixedHeight(88)
         self.values.itemChanged.connect(self._value_changed)
         inner.addWidget(self.values)
+        self.off_list = caution_label()
+        inner.addWidget(self.off_list)
         row = QHBoxLayout()
         inner.addLayout(row)
         self.value = ComboBox()
@@ -247,7 +250,17 @@ class ConditionsTable(QWidget):
         self.value.setEditText(typed)
         if not terms and not note:
             note = "No codelist to suggest values from."
+        codes = {str(code) for code, _ in terms}
+        off = (
+            [str(v) for v in values if str(v) not in codes]
+            if terms and isinstance(values, list)
+            else []
+        )
         self.note.setText(note or f"{len(terms)} value(s) suggested by the codelist.")
+        self.off_list.setText(
+            f"Not in the codelist: {', '.join(off)} (codes are case-sensitive)."
+        )
+        self.off_list.setVisible(bool(off))
         self._filling = False
 
     def _emit(self) -> None:

@@ -29,8 +29,10 @@ from .schema import FieldSpec, describe
 from .values import text_editable
 from .widgets import (
     FieldEditor,
+    LineEditor,
     MultilineEditor,
     YamlEditor,
+    caution_label,
     editor_class,
     error_label,
 )
@@ -107,6 +109,8 @@ class Field(QWidget):
         self.current: QWidget | None = None
         self.error = error_label()
         box.addWidget(self.error)
+        self.caution: QLabel | None = None
+        self.typed = False  # since the last commit
 
     def _yaml(self) -> YamlEditor:
         if self.yaml is None:
@@ -114,12 +118,37 @@ class Field(QWidget):
         return self.yaml
 
     def _adopt(self, editor: FieldEditor) -> FieldEditor:
-        editor.edited.connect(
-            lambda value: self.context.edit(self.path, value, self.spec)
-        )
+        editor.edited.connect(self._edited)
+        if isinstance(editor, LineEditor):
+            editor.finished.connect(self._commit)
         editor.go_to.connect(lambda text: self.context.goto(self.spec, text, self.path))
         self.host.addWidget(editor)
         return editor
+
+    def _edited(self, value: Any) -> None:
+        if self.context.edit(self.path, value, self.spec):
+            self.typed = True
+
+    def _commit(self) -> None:
+        if self.typed:
+            self.typed = False
+            self.context.commit(self.path)
+
+    def show_hints(self) -> None:
+        """Suggestions, the amber note and whether the standard locks the value; never
+        the value itself."""
+        if isinstance(self.current, FieldEditor):
+            names = self.context.suggestions(self.path, self.spec)
+            if names is not None:
+                self.current.set_names(names)
+            self.current.setEnabled(not self.context.locked(self.path))
+        message = self.context.caution_text(self.path)
+        if message and self.caution is None:
+            self.caution = caution_label()
+            self.layout().addWidget(self.caution)
+        if self.caution is not None:
+            self.caution.setText(message)
+            self.caution.setVisible(bool(message))
 
     def _widget_for(self, value: Any) -> QWidget:
         kind, spec = self.spec.kind, self.spec
@@ -175,6 +204,7 @@ class Field(QWidget):
         if moved:
             # half-typed text belongs to the row that was shown before
             self.current = None
+            self.typed = False
 
     def refresh(self) -> None:
         value = self.context.document.get(self.path)
@@ -193,13 +223,6 @@ class Field(QWidget):
         if isinstance(widget, FieldEditor):
             if hasattr(widget, "bind"):
                 widget.bind(self.context, self.path)
-            if self.spec.target:
-                widget.set_names(
-                    self.context.refs.names(
-                        self.spec.target,
-                        dataset=self.context.dataset_of(self.path),
-                    )
-                )
             widget.show_value(value)
         else:
             widget.set_path(self.path)
@@ -214,6 +237,7 @@ class Field(QWidget):
         self.error.setVisible(bool(message))
         if message and self.section:
             self.section.open()
+        self.show_hints()
 
     def _show_actions(self, value: Any) -> None:
         """Remove an optional object; turn a single item into a list."""

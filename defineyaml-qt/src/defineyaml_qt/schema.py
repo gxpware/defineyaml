@@ -31,6 +31,7 @@ from defineyaml.models import (
     WhereAny,
     WhereClauseDef,
 )
+from defineyaml.models.codelist import ExternalCodeList
 from defineyaml.models.common import TranslatableModel
 from defineyaml.models.dataset import Dataset
 
@@ -195,6 +196,8 @@ def _suggestions(model: type[BaseModel], name: str) -> tuple[str, ...]:
         return tuple(ct.STANDARD_NAMES)
     if model is StandardDef and name == "publishing_set":
         return tuple(ct.STANDARD_PUBLISHING_SETS)
+    if model is ExternalCodeList and name == "dictionary":
+        return ("MedDRA",)  # the menu is filled from CT C66788 (editor.suggestions)
     return ()
 
 

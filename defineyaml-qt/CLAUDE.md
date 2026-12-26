@@ -22,7 +22,7 @@ widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / 
 `tables.py` -> `editor.py` -> `mainwindow.py` + `actions.py`, `edit_actions.py`, `watch.py`,
 `version_actions.py` (+ `history.py`, `conflicts.py`, `version_settings.py`), `autosave.py`,
 `standards_actions.py` (+ `standards_window.py`, `standards_dialogs.py`,
-`standards_model.py`, `standards_panel.py`).
+`standards_model.py`, `standards_panel.py`), `hints.py`, `cautions.py`.
 
 - **Forms are generated from the pydantic models**; `schema.py` holds the only overrides.
   A new model field appears without code here. A value whose shape the widget can't hold
@@ -55,11 +55,30 @@ linkable pair) is in `operations.py`.
 - **The folder tab reads CSVs without `csv_db`**: filling its DuckDB cache took 1.6 s for
   a 47,000 row file, `local_standards.rows` 0.3 s. Search still uses it.
 - Measured on SDTM CT 2026-09-25, offscreen (2026-12-26): codelist filter up to 0.13 s,
-  row filter of the 47,000 rows up to 0.19 s, codelist dialog shown at once and filled in
-  1.4 s, variables dialog in 3 s (with the small test IG files). The time goes into
-  `standard_scaffold` reading the whole CT file several times; the web editor pays it too.
-- Not here: variable hints, ⓘ Standard, the codelist-vs-IG warning, CT autocomplete and
-  external dictionary names.
+  row filter of the 47,000 rows up to 0.19 s.
+- **Scaffolding dialogs** (SDTM CT 2026-03-27, small test IG files, 2026-12-26):
+  `standard_csv` read the whole CT on every call and first filled the DuckDB search
+  index. Now one in-process cache per file, size and mtime, no DuckDB: the first
+  codelist dialog fills in 0.7 s instead of 1.7 s, the variables dialog in 0.2 s
+  instead of 0.4 s.
+
+### Hints (2026-12-26)
+
+The web editor's suggestions, ⓘ Standard, codelist check, CT term filling and dictionary
+menu (rules: `ct_terms.py` and `standard_scaffold.codelist_mismatch`, ported from its
+JavaScript).
+
+- **A lookup never waits** (`hints.py`): None until the background read is done, then
+  `changed`, and only suggestions and notes are redrawn, never values. Dropped when
+  standards.yaml, the folder or an attached CSV changes (a few `stat`s per refresh).
+- **Unlike the web editor, opening a codelist aligns nothing.** There it rewrites NCI
+  codes and Extended and marks the object dirty; here autosave would write that without
+  anyone asking. A button does it, as one undo step.
+- **Filling happens when the value is finished** (cell committed, field left, completion
+  picked), not per keystroke: `M` on the way to `MONTHS` is a code too. It joins the
+  typing's undo step.
+- A duplicate code is left as typed, with the validation error; the web editor reverts it
+  in a dialog.
 
 ## Version control
 
@@ -127,6 +146,8 @@ The first version was plain Qt and was rejected as "very boring, very corporate"
 - `QPlainTextEdit.toPlainText()` turns non-breaking spaces into spaces: use
   `document().toRawText()`.
 - `QLineEdit` truncates at 32767 characters unless `maxLength` is raised.
+- Picking from a `QCompleter` on a `QLineEdit` sets the text without `textEdited`: the
+  choice was lost in reference fields of forms (fixed 2026-12-26, `LineEditor._picked`).
 - Text widgets take Ctrl+Z themselves: ignore the `ShortcutOverride` so the tab's undo
   stack gets it.
 - A closed drop-down changes value on mouse wheel while scrolling a form (`ComboBox`).

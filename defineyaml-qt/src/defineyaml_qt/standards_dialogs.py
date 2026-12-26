@@ -463,7 +463,6 @@ class NewCodelistDialog(_Dialog):
                 standard_scaffold.resolve_folder(self.root),
                 entry["file"],
                 limit=10**6,
-                cache_root=self.root,
             )
 
         def done(codelists) -> None:

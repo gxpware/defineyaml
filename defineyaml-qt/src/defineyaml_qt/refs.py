@@ -51,10 +51,21 @@ class RefIndex:
         self.root = root
         self._cache: dict[str, dict[str, Target]] = {}
         self._values: dict[str, dict] = {}
+        self._codelists: list | None = None
 
     def invalidate(self) -> None:
         self._cache.clear()
         self._values.clear()
+        self._codelists = None
+
+    def codelists(self) -> list[tuple[str, str | None]]:
+        """(name, nci_code) of the saved codelists."""
+        if self._codelists is None:
+            self._codelists = []
+            for name, target in self._load("codelists").items():
+                nci = _read(self.root, "codelists", target.key).get("nci_code")
+                self._codelists.append((name, nci and str(nci)))
+        return self._codelists
 
     def value_options(self, variable: str) -> dict:
         """What a condition on DATASET.VARIABLE can compare against."""

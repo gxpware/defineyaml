@@ -234,7 +234,7 @@ def _ccode_index(root: Path) -> dict[str, str]:
             continue
         try:
             for ccode, value in standard_csv.ct_ccode_index(
-                folder, std["file"], cache_root=root
+                folder, std["file"]
             ).items():
                 index.setdefault(ccode, value)
         except standard_csv.StandardCsvError:
@@ -283,14 +283,14 @@ def standard_units(root: Path, standard_name: str) -> dict:
     return {
         "standard": standard_name,
         "file": relpath,
-        "units": standard_csv.list_units(_folder(root), relpath, cache_root=root),
+        "units": standard_csv.list_units(_folder(root), relpath),
     }
 
 
 def standard_unit_variables(root: Path, standard_name: str, unit: str) -> dict:
     _, relpath = _resolve(root, standard_name)
     variables = _resolve_codelists(
-        standard_csv.unit_variables(_folder(root), relpath, unit, cache_root=root),
+        standard_csv.unit_variables(_folder(root), relpath, unit),
         _ccode_index(root),
     )
     return {"unit": unit, "variables": variables}
@@ -303,7 +303,7 @@ def ig_catalog(root: Path) -> dict:
     out = []
     for std in _ig_standards(root):
         try:
-            units = standard_csv.list_units(folder, std["file"], cache_root=root)
+            units = standard_csv.list_units(folder, std["file"])
         except standard_csv.StandardCsvError:
             continue
         out.append({"name": std["name"], "file": std["file"], "units": units})
@@ -331,7 +331,7 @@ def search_ig_variables(
         if want_std and std["name"] not in want_std:
             continue
         try:
-            unit_list = standard_csv.list_units(folder, std["file"], cache_root=root)
+            unit_list = standard_csv.list_units(folder, std["file"])
         except standard_csv.StandardCsvError:
             continue
         for entry in unit_list:
@@ -339,9 +339,7 @@ def search_ig_variables(
             if want_unit and unit.upper() not in want_unit:
                 continue
             try:
-                variables = standard_csv.unit_variables(
-                    folder, std["file"], unit, cache_root=root
-                )
+                variables = standard_csv.unit_variables(folder, std["file"], unit)
             except standard_csv.StandardCsvError:
                 continue
             for var in variables:
@@ -473,48 +471,56 @@ def _hint_entry(details: list[dict], template: bool) -> dict:
     }
 
 
-def dataset_standard_hints(root: Path, dataset_key: str) -> dict:
-    """For one dataset: the attached-standard units that describe it, plus - per variable
-    name - everything those standards say about it (`variables[NAME]` = `{codelist: [...],
-    codelist_ccode: [...], role: [...], sources: [{standard, unit, name, label, type,
-    mandatory, role, codelist, codelist_ccode, description, template}]}`). Backs the variables list's Codelist/Role datalist and its
-    "ⓘ Standard" info overlay. ADaM templated names (`TRTxxP`, `AGEGRy`, `PxxSwEDT`, ...)
-    are matched against the dataset's actual variables (`_template_regex`)."""
-    try:
-        dataset = treemod.read_object(root, "datasets", dataset_key)
-    except treemod.NotFoundError:
-        return {"matched": [], "variables": {}}
+def ig_variables(root: Path) -> list[tuple[str, str, list[dict]]]:
+    """(standard, unit, variable details) of every unit of every attached IG standard:
+    what `hints_for` matches a dataset against. Empty without a standards folder."""
     try:
         folder = _folder(root)
     except local_standards.LocalStandardsError:
-        return {"matched": [], "variables": {}}
+        return []
     ccode_index = _ccode_index(root)
+    out = []
+    for std in _ig_standards(root):
+        try:
+            unit_list = standard_csv.list_units(folder, std["file"])
+        except standard_csv.StandardCsvError:
+            continue
+        for entry in unit_list:
+            try:
+                variables = standard_csv.unit_variables(
+                    folder, std["file"], entry["unit"]
+                )
+            except standard_csv.StandardCsvError:
+                continue
+            details = [
+                _std_var_detail(std["name"], entry["unit"], var, ccode_index)
+                for var in variables
+            ]
+            out.append((std["name"], entry["unit"], details))
+    return out
+
+
+def hints_for(units: list[tuple[str, str, list[dict]]], dataset: dict) -> dict:
+    """What `ig_variables` says about one dataset: the units that describe it, plus - per
+    variable name - everything those standards say about it (`variables[NAME]` =
+    `{codelist: [...], codelist_ccode: [...], role: [...], sources: [{standard, unit,
+    name, label, type, mandatory, role, codelist, codelist_ccode, description,
+    template}]}`). ADaM templated names (`TRTxxP`, `AGEGRy`, `PxxSwEDT`, ...) are matched
+    against the dataset's actual variables (`_template_regex`)."""
     matched: list[dict] = []
     literal: dict[str, list[dict]] = {}  # NAME.upper() -> [detail]
     templates: list[tuple[Any, dict]] = []  # (regex, detail) for TRTxxP-style names
 
-    for std in _ig_standards(root):
-        try:
-            unit_list = standard_csv.list_units(folder, std["file"], cache_root=root)
-        except standard_csv.StandardCsvError:
+    for standard, unit, details in units:
+        if not _dataset_matches_unit(dataset, unit):
             continue
-        for entry in unit_list:
-            if not _dataset_matches_unit(dataset, entry["unit"]):
-                continue
-            try:
-                variables = standard_csv.unit_variables(
-                    folder, std["file"], entry["unit"], cache_root=root
-                )
-            except standard_csv.StandardCsvError:
-                continue
-            matched.append({"standard": std["name"], "unit": entry["unit"]})
-            for var in variables:
-                name = var["name"].strip()
-                detail = _std_var_detail(std["name"], entry["unit"], var, ccode_index)
-                literal.setdefault(name.upper(), []).append(detail)
-                rx = _template_regex(name)
-                if rx is not None:
-                    templates.append((rx, detail))
+        matched.append({"standard": standard, "unit": unit})
+        for detail in details:
+            name = detail["name"].strip()
+            literal.setdefault(name.upper(), []).append(detail)
+            rx = _template_regex(name)
+            if rx is not None:
+                templates.append((rx, detail))
 
     out: dict[str, dict] = {
         name: _hint_entry(details, template=False) for name, details in literal.items()
@@ -534,6 +540,60 @@ def dataset_standard_hints(root: Path, dataset_key: str) -> dict:
     return {"matched": matched, "variables": out}
 
 
+def dataset_standard_hints(root: Path, dataset_key: str) -> dict:
+    """`hints_for` a saved dataset. Backs the web variables list's Codelist/Role datalist,
+    its "ⓘ Standard" info overlay and the codelist check."""
+    try:
+        dataset = treemod.read_object(root, "datasets", dataset_key)
+    except treemod.NotFoundError:
+        return {"matched": [], "variables": {}}
+    return hints_for(ig_variables(root), dataset)
+
+
+def codelist_mismatch(
+    ref: Any, hint: dict | None, codelists: list[tuple[str, str | None]]
+) -> str:
+    """Why a variable's `codelist:` differs from what an attached IG names for it, or "".
+    `hint` is one `hints_for` variable, `codelists` the tree's (name, nci_code). Matches
+    on name slug, or - for a sponsor-renamed or subset codelist - on its nci_code being
+    the standard's C-code. A nudge only (sponsors may deviate): "" when it can't be
+    judged (no hint, an oid: literal, a codelist not saved yet). As refs.js."""
+    names = (hint or {}).get("codelist") or []
+    ccodes = (hint or {}).get("codelist_ccode") or []
+    if not names and not ccodes:
+        return ""
+    labels = [
+        f"{s['codelist']} ({s['codelist_ccode']})"
+        if s["codelist"] and s["codelist_ccode"]
+        else s["codelist"] or s["codelist_ccode"]
+        for s in hint["sources"]
+        if s["codelist"] or s["codelist_ccode"]
+    ]
+    want = " or ".join(dict.fromkeys(labels or [*names, *ccodes]))
+    have = [name for name, nci in codelists if nci and nci in ccodes]
+    tip = f" This tree has {', '.join(have)}." if have else ""
+    text = ref.strip() if isinstance(ref, str) else ""
+    if not ref:
+        return f"Standard expects codelist {want}.{tip}"
+    if not text or text.lower().startswith("oid:"):
+        return ""
+
+    def slug(value: str) -> str:
+        try:
+            return oidmod.slugify(value)
+        except ValueError:
+            return ""
+
+    wanted = slug(text)
+    if any(slug(n) == wanted for n in names):
+        return ""
+    found = next(((n, c) for n, c in codelists if slug(n) == wanted), None)
+    if found is None or (found[1] and found[1] in ccodes):
+        return ""
+    has = f"is {found[1]}" if found[1] else "has no NCI Code"
+    return f'Standard expects codelist {want}; "{found[0]}" {has}.{tip}'
+
+
 def create_dataset(
     root: Path,
     standard_name: str,
@@ -547,14 +607,14 @@ def create_dataset(
     if not name:
         raise ValueError("dataset name is required")
     variables = _resolve_codelists(
-        standard_csv.unit_variables(folder, relpath, unit, cache_root=root),
+        standard_csv.unit_variables(folder, relpath, unit),
         _ccode_index(root),
     )
     tabulation = _is_tabulation(relpath)
     data: dict[str, Any] = {
         "name": name,
         "label": "",
-        "class": standard_csv.unit_class(folder, relpath, unit, cache_root=root) or "",
+        "class": standard_csv.unit_class(folder, relpath, unit) or "",
         "structure": "",
         "purpose": "Tabulation" if tabulation else "Analysis",
         "standard": standard_name,
@@ -576,9 +636,7 @@ def list_ct_codelists(root: Path, standard_name: str, q: str | None) -> dict:
     return {
         "standard": standard_name,
         "file": relpath,
-        "codelists": standard_csv.list_codelists(
-            _folder(root), relpath, q, cache_root=root
-        ),
+        "codelists": standard_csv.list_codelists(_folder(root), relpath, q),
     }
 
 
@@ -586,7 +644,7 @@ def ct_codelist_terms(root: Path, standard_name: str, value: str) -> dict:
     """One CT codelist's full term list (from the named standard's CT file) - backs the
     per-codelist term subset picker in the 'new codelist from standard' dialog."""
     _, relpath = _resolve(root, standard_name)
-    return standard_csv.codelist_detail(_folder(root), relpath, value, cache_root=root)
+    return standard_csv.codelist_detail(_folder(root), relpath, value)
 
 
 def codelist_reference(
@@ -607,7 +665,7 @@ def codelist_reference(
             continue
         try:
             catalog = standard_csv.list_codelists(
-                folder, std["file"], None, limit=100000, cache_root=root
+                folder, std["file"], None, limit=100000
             )
         except standard_csv.StandardCsvError:
             continue
@@ -620,9 +678,7 @@ def codelist_reference(
             )
         if match is None:
             continue
-        detail = standard_csv.codelist_detail(
-            folder, std["file"], match["value"], cache_root=root
-        )
+        detail = standard_csv.codelist_detail(folder, std["file"], match["value"])
         return {
             "found": True,
             "standard": std["name"],
@@ -728,9 +784,7 @@ def create_codelists(root: Path, standard_name: str, values: list) -> dict:
             )
             continue
         try:
-            detail = standard_csv.codelist_detail(
-                folder, relpath, value, cache_root=root, codes=codes
-            )
+            detail = standard_csv.codelist_detail(folder, relpath, value, codes=codes)
         except standard_csv.StandardCsvError as exc:
             skipped.append({"value": value, "reason": str(exc)})
             continue
@@ -810,7 +864,7 @@ def missing_referenced_codelists(root: Path) -> dict:
     for std in ct_files if folder else []:
         try:
             for cl in standard_csv.list_codelists(
-                folder, std["file"], None, limit=100000, cache_root=root
+                folder, std["file"], None, limit=100000
             ):
                 try:
                     available.setdefault(

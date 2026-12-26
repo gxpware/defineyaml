@@ -40,7 +40,8 @@ It needs a desktop session. It is not part of the `define` binaries.
   preview) and unlink, sort terms by code or decode.
 - **Tables**: also move rows to Top / Bottom. **Copy from...** copies variables from
   another dataset. Datasets are reordered by dragging them in the sidebar or with
-  Ctrl+Shift+Up / Down; this writes `dataset_order` in study.yaml.
+  Ctrl+Shift+Up / Down; this writes `dataset_order` in study.yaml. A codelist's **Rank**
+  button numbers its terms in row order, or clears the ranks.
 - **Save** (Ctrl+S, Ctrl+Shift+S for all) keeps comments, order and untouched fields. A
   file with validation errors is not written. If it changed on disk since you opened it,
   you choose Reload or Overwrite; an open file that changes also shows a banner.
@@ -51,6 +52,18 @@ It needs a desktop session. It is not part of the `define` binaries.
   dataset or codelist for Save, which renames every reference.
 - **New, Delete** (lists what uses the object), **Rename** (F2; updates references), and
   *Rename variable / entry* above a variables, documents or standards table.
+- **What the standards say** (needs a `standards_file:`; read in the background):
+  - a dataset matching an IG unit gets Codelist and Role suggestions and *Standard
+    details* above the variable's fields (ADaM templates match, `TRT01P` as `TRTxxP`);
+    a codelist differing from the IG's is amber (same name or NCI code counts as same);
+  - codelist terms complete from the CT. Entering a standard code fills decode and NCI
+    code; any other code is marked Extended without an NCI code; a standard decode fills
+    the code. It is one undo step, and only what you enter is changed: where existing
+    terms disagree with the CT, **Align** changes them when you press it;
+  - *Dictionary* of an external codelist has a menu of CT names.
+- **Amber** marks, on a field or cell, what is worth a look but saves: variable names and
+  labels over the xpt limits, values outside Define-XML's lists, a missing join comment,
+  keys that aren't variables, a Collected origin without its CRF page, and the like.
 - **Version control** (only for a tree under git or svn, using the installed `git` /
   `svn`; menu *Version control*, button bottom right, everything off until you switch it
   on under *Settings*, per user and tree):
@@ -95,6 +108,6 @@ stack.
 
 ## Not in the desktop editor
 
-Use `define edit` for the web editor's standard hints: Codelist and Role suggestions, the
-ⓘ Standard details, the codelist-vs-IG warning, CT autocomplete on terms and the menu of
-external dictionary names. Restoring a deleted object is done with git or svn.
+Use `define edit` for the *Used by* list of an object (here: shown when you delete it)
+and the check's error badges in the sidebar. Restoring a deleted object is done with git
+or svn.

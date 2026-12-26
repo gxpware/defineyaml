@@ -31,7 +31,7 @@ CDISC CSV exports (IG variable tables, CT lists, CDASH, QRS), added by hand.
 - `list_files` (grouped by subfolder, version parsed from the name), `read_file` (filter
   + paging), `search` (all CSVs), `rows`, `raw_path`. Paths outside the folder are
   rejected.
-- **DuckDB cache** `<tree>/.cache/standards.duckdb` (`cdisc/csv_db.py`): one table per
+- **DuckDB cache** (browsing and search only) `<tree>/.cache/standards.duckdb` (`cdisc/csv_db.py`): one table per
   CSV plus `_search_index`, rebuilt per file on size/mtime change. Disposable,
   self-ignoring, rebuilds if deleted or corrupt. Falls back to streaming without duckdb.
 
@@ -43,6 +43,7 @@ It's an editor pointer, never emitted. Its type is inferred: `terminology/*` →
 - **IG CSVs**: unit column `Dataset Name` / `Domain` / `Data Structure Name` (ADaM).
   `Char`→text, `Num`→integer, Core Req/HR → mandatory. Codelist C-codes are resolved
   against attached CT.
+- Scaffolding and hints read the CSVs directly, cached in memory until a file changes.
 - **CT CSVs**: empty `Codelist Code` = codelist header. name ← submission value,
   `nci_code` ← C-code, decode ← NCI preferred term (dropped from all terms if any
   term lacks one).
