@@ -17,6 +17,8 @@ rejected alternatives and traps. Code cites these section numbers - keep them.
 - **Quote more than YAML needs** so other readers (yq, YAML 1.1 parsers) can't misread
   a file.
 - **`fmt`** exists so every git conflict is about content.
+- **Line endings are the file's own**, not the platform's: Windows saves turned LF files into
+  CRLF, so a one-word edit was a diff of the whole file (`yaml_io.write_text`).
 
 ## 2. Why this file layout
 

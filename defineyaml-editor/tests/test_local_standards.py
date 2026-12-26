@@ -1,4 +1,4 @@
-"""defineyaml_ui.cdisc.local_standards - reading a folder of CDISC CSV exports. Purely
+"""defineyaml_editor.cdisc.local_standards - reading a folder of CDISC CSV exports. Purely
 functional now: every call takes the folder as an explicit Path (the webui layer
 resolves it from the tree's standards.yaml). No config file of its own.
 """
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from defineyaml_ui.cdisc import local_standards
+from defineyaml_editor.cdisc import local_standards
 
 _ADAMIG = (
     '"Version","Data Structure Name","Variable Name","Variable Label","Core"\n'

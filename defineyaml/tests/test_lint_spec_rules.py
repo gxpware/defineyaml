@@ -691,6 +691,14 @@ MORE_CASES = [
     ),
     ("where-join", _chain(SUPP, JOIN_WHERE), "where-join", "warning"),
     (
+        "where-not-subject-level",
+        _chain(
+            SUPP, JOIN_WHERE, _replace(DM_Y, "keys: [USUBJID]", "keys: [USUBJID, SEX]")
+        ),
+        "where-subject-level",
+        "warning",
+    ),
+    (
         "where-join-named",
         _chain(_add("whereclauses/w.yaml", NAMED_WC), _arm("    where: w\n")),
         "where-join",
@@ -917,6 +925,12 @@ NEGATIVES = [
             _replace(VL_Y, "- name: RACEOTH\n", "- name: RACEOTH\n  comment: j\n"),
         ),
         "where-join",
+    ),
+    ("where-subject-level", _chain(SUPP, JOIN_WHERE), "where-subject-level"),
+    (
+        "where-level-unknown",
+        _chain(SUPP, JOIN_WHERE, _replace(DM_Y, "keys: [USUBJID]\n", "")),
+        "where-subject-level",
     ),
     ("labels-present", SUPP, "label"),
     ("structure-present", SUPP, "structure"),

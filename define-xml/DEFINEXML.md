@@ -69,6 +69,7 @@ where it says should, or where the rule applies only in a submission
 |---|---|---|
 | A `def:WhereClauseDef` testing variables of more than one dataset must carry `def:CommentOID` describing the join | spec §5.3.10 p.74 | build: error, unless one dataset holds every variable - split datasets share ItemDefs (`xml_emit._where_clause_def`; `test_whereclause_join.py`) |
 | A where clause testing only another (subject-level) dataset's variable should have that join documented in a comment | spec §4.5.1 p.46 | lint warning [where-join] |
+| A value-level where clause may test only its own dataset and *subject-level* ones | spec §4.5.1 p.46 | lint warning [where-subject-level], when the other dataset's `keys:` go beyond the subject. No keys: not checked |
 | `arm:AnalysisDatasets` spanning more than one dataset must carry `def:CommentOID` explaining the join | ARM §5.3.6 p.26 | model: error (`AnalysisResult`) |
 | An analysis result has at least one analysis variable in one of its datasets | ARM §5.3.7.2 p.27 | lint error [analysis-variable] |
 | `Comparator="EQ"` takes exactly one `CheckValue`; several values need `IN` / `NOTIN` | ODM §3.1.1.3.6.4 | model: error |

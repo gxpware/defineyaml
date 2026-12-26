@@ -2,7 +2,8 @@
 
 Two read-only CT / standards sources, used by the editor only. Neither touches
 define.xml, the importer or the round-trip. Why (and why not the CDISC Library API):
-[design log](CLAUDE.md) §2. The old Library client (`cdisc/client.py`, `config.py`,
+[design log](CLAUDE.md) §2. `cdisc/` and the other modules named here are in
+[`defineyaml_editor`](../defineyaml-editor/src/defineyaml_editor/). The old Library client (`cdisc/client.py`, `config.py`,
 `cache.py`) is kept but not routed.
 
 ## 1. NCI EVS (`cdisc/nci_evs.py`)
@@ -34,7 +35,7 @@ CDISC CSV exports (IG variable tables, CT lists, CDASH, QRS), added by hand.
   CSV plus `_search_index`, rebuilt per file on size/mtime change. Disposable,
   self-ignoring, rebuilds if deleted or corrupt. Falls back to streaming without duckdb.
 
-## 3. Scaffolding (`defineyaml_ui/standard_scaffold.py`, `cdisc/standard_csv.py`)
+## 3. Scaffolding (`defineyaml_editor/standard_scaffold.py`, `cdisc/standard_csv.py`)
 
 A standard's `standards_file:` (path in the folder) says where its content comes from.
 It's an editor pointer, never emitted. Its type is inferred: `terminology/*` → CT, else IG.

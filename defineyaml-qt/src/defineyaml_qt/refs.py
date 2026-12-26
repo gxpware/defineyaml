@@ -11,7 +11,7 @@ from typing import Any
 from defineyaml import oid as oidmod
 from defineyaml import tree
 from defineyaml.io.yaml_io import LOAD_ERRORS
-from defineyaml_ui import where_values
+from defineyaml_editor import where_values
 
 _PATH_KINDS = ("methods", "comments", "whereclauses")
 _ENTRY_KINDS = ("documents", "standards")

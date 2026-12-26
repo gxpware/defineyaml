@@ -154,7 +154,7 @@ async function boot() {
 
   // Restore autosave preference and the last-opened object, per source tree
   // (server.py's /api/state, persisted to ~/.config/defineyaml/editor-state.json -
-  // see webui/state.py). Best-effort: a missing/unreadable object just leaves the
+  // see defineyaml_editor/state.py). Best-effort: a missing/unreadable object just leaves the
   // editor on the empty state, same as a fresh install.
   try {
     const saved = await API.getEditorState();

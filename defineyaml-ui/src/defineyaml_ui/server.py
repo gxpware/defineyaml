@@ -25,16 +25,16 @@ from defineyaml.lint import run_lint
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 from defineyaml.xml_import import ImportError_, import_define_xml
+from defineyaml_editor import codelist_links, helpers, standard_scaffold, where_values
+from defineyaml_editor import config as editor_config
+from defineyaml_editor import copy_variables as copy_variables_module
+from defineyaml_editor import rename as rename_module
+from defineyaml_editor import state as state_module
+from defineyaml_editor import usages as usages_module
+from defineyaml_editor.cdisc import csv_db, local_standards, nci_evs, standard_csv
+from defineyaml_editor.findings import finding_dict
+from defineyaml_editor.setup_tree import new_tree_dir, study_fields, tree_label
 
-from . import codelist_links, helpers, standard_scaffold, where_values
-from . import config as editor_config
-from . import copy_variables as copy_variables_module
-from . import rename as rename_module
-from . import state as state_module
-from . import usages as usages_module
-from .cdisc import csv_db, local_standards, nci_evs, standard_csv
-from .findings import finding_dict
-from .setup_tree import new_tree_dir, study_fields, tree_label
 from .vcs_web import TreeVcs, add_vcs_routes, data_version, recording_route
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -523,7 +523,7 @@ def create_app(source: Path | None) -> FastAPI:
 
     # Controlled Terminology + standards lookup (CLAUDE.md §9). Entirely independent of
     # app.state.root - external/local reference data, not something that reads or writes
-    # the define/ file tree. The CDISC Library API integration (defineyaml/cdisc/client.py
+    # the define/ file tree. The CDISC Library API integration (defineyaml_editor/cdisc/client.py
     # etc.) is dormant: those modules are still in the tree but nothing routes to them.
 
     # NCI EVS (nci_evs.py) - the primary CT source. One .odm.xml file per (standard,

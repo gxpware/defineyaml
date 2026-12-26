@@ -1,5 +1,5 @@
 """`define` with no arguments: open the web editor to a launcher screen - reopen a
-recently used tree, browse to one, or create a new one (webui/config.py + server.py's
+recently used tree, browse to one, or create a new one (defineyaml_editor/config.py + server.py's
 /api/setup/* routes).
 """
 
@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from ruamel.yaml import YAML
 
 from defineyaml import cli
-from defineyaml_ui import config as editor_config
+from defineyaml_editor import config as editor_config
 from defineyaml_ui.server import create_app
 
 _yaml = YAML(typ="safe")

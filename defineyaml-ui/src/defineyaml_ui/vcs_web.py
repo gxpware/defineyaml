@@ -27,8 +27,7 @@ from fastapi.routing import APIRoute
 from defineyaml import tree, vcs
 from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.vcs.base import inside, is_yaml
-
-from .versioning import DEFAULTS, Versioning, object_of
+from defineyaml_editor.versioning import DEFAULTS, Versioning, object_of
 
 OUTCOME_HEADER = "X-Vcs"
 _READ_METHODS = {"GET", "HEAD", "OPTIONS"}

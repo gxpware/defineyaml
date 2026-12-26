@@ -186,8 +186,7 @@ Native windows. No browser, no server, no port. It comes in 🔥 *Dumpster fire*
 A badger and a raccoon give advice in both editors. It is accurate, it cites the spec, and
 it has a poor attitude. You can turn them off. They'll remember.
 
-*From source for now; it isn't in the binaries below yet. Building datasets from standards
-is in the web editor only.*
+*Its own download (`define-gui`, below), not part of the `define` binary.*
 
 ## DefineYAML vs. The Spreadsheet
 
@@ -232,6 +231,22 @@ page, no Python needed:
 | macOS | `define-macos-<arch>.tar.gz` (then `xattr -dr com.apple.quarantine ./define`) |
 | Other Linux | `define-linux-<arch>.tar.gz` |
 
+The desktop editor is a folder to unpack anywhere, no installer. Run `define-gui`
+(`define-gui.exe`), with a tree as argument if you like:
+
+| Platform | Asset |
+|---|---|
+| Linux | `define-gui-linux-<arch>.tar.gz` (x86_64: glibc 2.36+; aarch64: 2.39+) |
+| Windows | `define-gui-windows-x86_64.zip` |
+| macOS 14+ (arm64) | `define-gui-macos-arm64.tar.gz` (then `xattr -dr com.apple.quarantine DefineYAML.app`) |
+
+Nothing is signed, so Windows and macOS will say so. Qt is inside under the LGPL: see
+`THIRD_PARTY_NOTICES` in the download.
+
+The downloads don't include CDISC's XSD files. For schema validation there, point
+`DEFINEYAML_SCHEMA_DIR` at a copy of [`define-xml/schema/`](define-xml/schema/). Without it, Check says
+plainly that schema validation didn't run. Lint works either way.
+
 Then, on the submission you already have:
 
 ```sh
@@ -244,7 +259,7 @@ define build                 # a define.xml again
 Four commands. If you're not convinced after those, delete the folder and go back to the
 spreadsheet. It missed you.
 
-From source, and for the desktop editor: `uv sync --all-packages`, then
+From source: `uv sync --all-packages`, then
 `uv run define --help` or `uv run define gui`. See [`SETUP.md`](SETUP.md).
 
 ## Objections, handled
@@ -302,6 +317,7 @@ for turning one perfectly good XML file into several hundred perfectly auditable
 |---|---|---|
 | [`define-xml/`](define-xml/) | The standard: vendored XSDs, CDISC examples, schema facts and rules | [`DEFINEXML.md`](define-xml/DEFINEXML.md) |
 | [`defineyaml/`](defineyaml/) | Core: YAML format, OIDs, import / build / lint / fmt, the CLI | [`XMLYAML.md`](defineyaml/XMLYAML.md), [`CLI.md`](defineyaml/CLI.md), [design log](defineyaml/CLAUDE.md) |
+| [`defineyaml-editor/`](defineyaml-editor/) | What both editors share, no UI or web server | [design log](defineyaml-editor/CLAUDE.md) |
 | [`defineyaml-ui/`](defineyaml-ui/) | Web editor and CT / standards browser | [`UI.md`](defineyaml-ui/UI.md), [`LOCALCT.md`](defineyaml-ui/LOCALCT.md), [design log](defineyaml-ui/CLAUDE.md) |
 | [`defineyaml-qt/`](defineyaml-qt/) | Native desktop editor | [README](defineyaml-qt/README.md), [design log](defineyaml-qt/CLAUDE.md) |
 

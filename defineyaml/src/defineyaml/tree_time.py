@@ -51,6 +51,8 @@ def _git_last_commit_iso(root: Path) -> str | None:
             text=True,
             timeout=10,
             check=False,
+            # no console window flashing up from the windowed desktop binary
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (FileNotFoundError, OSError):
         return None  # git not installed / not runnable

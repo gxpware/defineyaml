@@ -83,3 +83,8 @@ def test_a_new_tree_is_not_a_list_of_names():
     added = describe.changes(None, "name: x\n")
     found = {p: added for p in ("study.yaml", "datasets/DM.yaml", "methods/m.yaml")}
     assert describe.message(found).startswith("Add the define tree (3 files)\n")
+
+
+def test_line_endings_are_no_change():
+    crlf = OLD.replace("\n", "\r\n")
+    assert describe.changes(OLD, crlf) == describe.changes(crlf, OLD) == []

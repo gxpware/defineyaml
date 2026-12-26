@@ -24,7 +24,7 @@ The exit code is 0 only when every case passes.
   set it to an empty string to use Playwright's own Chromium (install that once with
   `uv run --with playwright playwright install chromium`).
 - **Isolation.** Each area gets a fresh copy of `defineyaml/examples/define` and of
-  `tests/fixtures/cl-dsb`, plus the following:
+  `defineyaml-editor/tests/fixtures/cl-dsb`, plus the following:
   - LB/VS/EG TEST/TESTCD codelists appended to the CT CSV.
   - A sponsor TRT01P/TRT01PN pair.
   - An isolated `HOME`.

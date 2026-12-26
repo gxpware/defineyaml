@@ -1,6 +1,6 @@
 // Standards window - opened from the editor sidebar, independent of the editor's app/*.js
 // (it never touches the define/ tree's objects). Two tabs:
-//   ct     - NCI EVS Controlled Terminology (defineyaml_ui/cdisc/nci_evs.py)
+//   ct     - NCI EVS Controlled Terminology (defineyaml_editor/cdisc/nci_evs.py)
 //   folder - the tree's local folder of CDISC CSV exports (local_standards.py / csv_db.py)
 // Location lives in the hash - #ct/STD/VERSION/OID or #folder/PATH - so a reload or a
 // shared link returns to the same view.

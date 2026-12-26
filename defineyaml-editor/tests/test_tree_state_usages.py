@@ -14,8 +14,8 @@ import pytest
 from pydantic import ValidationError
 
 from defineyaml import tree
-from defineyaml_ui import state as state_module
-from defineyaml_ui import usages
+from defineyaml_editor import state as state_module
+from defineyaml_editor import usages
 
 FIXTURE_ROOT = (
     Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"

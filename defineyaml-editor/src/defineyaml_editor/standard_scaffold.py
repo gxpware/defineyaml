@@ -10,7 +10,7 @@ that into editable tree objects:
   doesn't exist on disk yet.
 
 Server-side orchestration over `tree.py` primitives, the same shape as
-`webui/copy_variables.py` - one action can write several files.
+`defineyaml_editor/copy_variables.py` - one action can write several files.
 """
 
 from __future__ import annotations
@@ -198,7 +198,7 @@ def standards_with_files(root: Path) -> list[dict]:
         if not relpath:
             continue
         try:
-            kind = standard_csv.file_kind(folder, relpath, cache_root=root)
+            kind = standard_csv.file_kind(folder, relpath)
         except standard_csv.StandardCsvError:
             kind = "other"
         out.append(

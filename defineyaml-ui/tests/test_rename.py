@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from defineyaml import tree
 from defineyaml.xml_emit import render_xml_bytes
-from defineyaml_ui import rename
+from defineyaml_editor import rename
 from defineyaml_ui.server import create_app
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"
@@ -191,7 +191,7 @@ def test_rename_routes(root):
 def test_where_any_branches_and_role_codelist_are_references(root):
     """where: {any: [...]} branches name where clauses, and role_codelist: names a
     codelist - both are found by "Used by" and rewritten by a rename."""
-    from defineyaml_ui.usages import build_usage_graph
+    from defineyaml_editor.usages import build_usage_graph
 
     vl = (root / "valuelists" / "adlb__aval.yaml").read_text()
     (root / "valuelists" / "adlb__aval.yaml").write_text(

@@ -1,4 +1,4 @@
-"""defineyaml_ui.cdisc.nci_evs - the (now primary) CT source. Mocked at
+"""defineyaml_editor.cdisc.nci_evs - the (now primary) CT source. Mocked at
 urllib.request.urlopen with a dispatcher keyed on the request URL: the S3-style folder
 listing returns synthetic JSON, the file download returns a small ODM-XML snippet
 matching the real NCI EVS shape (EnumeratedItem-only, nciodm:-namespaced metadata). No
@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from defineyaml_ui.cdisc import nci_evs
+from defineyaml_editor.cdisc import nci_evs
 
 _SAMPLE_ODM = b"""<?xml version="1.0" encoding="UTF-8"?>
 <ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" xmlns:nciodm="http://ncicb.nci.nih.gov/xml/odm/EVS/CDISC">
@@ -222,7 +222,7 @@ def test_get_codelist_terms_raises_for_unknown_oid():
 
 
 def test_to_ct_csv_round_trips_through_standard_csv(tmp_path):
-    from defineyaml_ui.cdisc import standard_csv
+    from defineyaml_editor.cdisc import standard_csv
 
     with _patch_net():
         text = nci_evs.to_ct_csv("ADaM", "current")

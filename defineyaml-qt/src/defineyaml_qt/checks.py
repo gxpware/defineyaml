@@ -13,7 +13,7 @@ from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.linker import LinkError
 from defineyaml.lint import run_lint
 from defineyaml.xml_emit import render_xml_bytes, write_define_xml
-from defineyaml_ui.findings import finding_dict
+from defineyaml_editor.findings import finding_dict
 
 # Everything a build of a broken tree is known to raise.
 BUILD_ERRORS = (LinkError, ValueError, *LOAD_ERRORS)

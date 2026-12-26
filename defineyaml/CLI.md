@@ -95,7 +95,8 @@ The Define-XML rules, their spec sections and rule names:
 Opens the native desktop editor ([README](../defineyaml-qt/README.md)): no browser, no
 server, no port. Without `--source` it shows the start screen. Needs the `defineyaml-qt`
 package and, on Linux, a desktop session (`DISPLAY` or `WAYLAND_DISPLAY`); without one it
-says so and exits 1. Not included in the released binaries.
+says so and exits 1. The released `define` binary doesn't include it: the desktop editor is
+a separate download, `define-gui` ([SETUP.md](../SETUP.md#desktop-editor-binaries)).
 
 ## `define edit [--source PATH] [--host 127.0.0.1] [--port N] [--open/--no-open]`
 

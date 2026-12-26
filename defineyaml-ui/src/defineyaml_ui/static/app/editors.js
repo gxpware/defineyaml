@@ -279,7 +279,7 @@ const EDITORS = {
         ),
       }, "+ Add variable(s) from standards")
     );
-    // Copying writes straight to disk server-side (webui/copy_variables.py), so the
+    // Copying writes straight to disk server-side (defineyaml_editor/copy_variables.py), so the
     // in-memory `working` here would go stale the instant it succeeds - re-fetching via
     // selectItem() rather than patching `working` locally is what picks up the result.
     actionRow.appendChild(

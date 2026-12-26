@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 import pytest
 from fastapi.routing import APIRoute
 
-from defineyaml_ui import config, state
+from defineyaml_editor import config, state
 from defineyaml_ui.server import create_app
 from defineyaml_ui.vcs_web import NOT_RECORDED, RECORDED
 
@@ -291,7 +291,7 @@ def test_leaving_the_tree_and_quitting_commit_waiting_autosaves(root, tmp_path):
 def test_a_failing_hook_does_not_fail_the_save(client, root):
     switch_on(client)
     hook = root.parent / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\necho 'nope <b>' >&2\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'nope <b>' >&2\nexit 1\n", newline="\n")
     hook.chmod(0o755)
     r = method(client, "two")
     assert r.json()["ok"] is True

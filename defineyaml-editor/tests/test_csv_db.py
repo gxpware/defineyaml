@@ -1,4 +1,4 @@
-"""defineyaml_ui.cdisc.csv_db - the DuckDB cache over a local standards CSV folder. Small
+"""defineyaml_editor.cdisc.csv_db - the DuckDB cache over a local standards CSV folder. Small
 synthetic CSVs in a tmp folder, a tmp cache_root; asserts the query shapes match
 local_standards, that a changed/removed CSV is picked up, and that it degrades to
 streaming when duckdb is absent.
@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from defineyaml_ui.cdisc import csv_db, local_standards
+from defineyaml_editor.cdisc import csv_db, local_standards
 
 _CT = (
     '"Code","Codelist Code","Codelist Name","CDISC Submission Value","Def"\n'

@@ -5,6 +5,7 @@ requires-python = ">=3.11"
 [manifest]
 members = [
     "defineyaml",
+    "defineyaml-editor",
     "defineyaml-qt",
     "defineyaml-ui",
 ]
@@ -112,18 +113,32 @@ requires-dist = [
 provides-extras = ["ui"]
 
 [[package]]
+name = "defineyaml-editor"
+source = { editable = "defineyaml-editor" }
+dependencies = [
+    { name = "defineyaml" },
+    { name = "duckdb" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "defineyaml", editable = "defineyaml" },
+    { name = "duckdb", specifier = ">=1.0" },
+]
+
+[[package]]
 name = "defineyaml-qt"
 source = { editable = "defineyaml-qt" }
 dependencies = [
     { name = "defineyaml" },
-    { name = "defineyaml-ui" },
+    { name = "defineyaml-editor" },
     { name = "pyside6-essentials" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "defineyaml", editable = "defineyaml" },
-    { name = "defineyaml-ui", editable = "defineyaml-ui" },
+    { name = "defineyaml-editor", editable = "defineyaml-editor" },
     { name = "pyside6-essentials", specifier = ">=6.8" },
 ]
 
@@ -132,7 +147,7 @@ name = "defineyaml-ui"
 source = { editable = "defineyaml-ui" }
 dependencies = [
     { name = "defineyaml" },
-    { name = "duckdb" },
+    { name = "defineyaml-editor" },
     { name = "fastapi" },
     { name = "uvicorn" },
 ]
@@ -140,7 +155,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "defineyaml", editable = "defineyaml" },
-    { name = "duckdb", specifier = ">=1.0" },
+    { name = "defineyaml-editor", editable = "defineyaml-editor" },
     { name = "fastapi", specifier = ">=0.110" },
     { name = "uvicorn", specifier = ">=0.27" },
 ]

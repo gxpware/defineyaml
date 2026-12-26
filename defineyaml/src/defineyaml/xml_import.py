@@ -22,6 +22,7 @@ from . import oid as oidmod
 from . import standard_ref
 from .ct import is_sas_name
 from .fmt import format_data, parser_for
+from .io import yaml_io
 from .models import PageRange, inferred_page_type
 from .xml_emit import (  # noqa: F401  (namespace helpers)
     ARM_NS,
@@ -1168,7 +1169,7 @@ def _write(destination: Path, relpath: str, data: dict) -> None:
         raise ImportError_(f"refusing to write outside {destination}: {relpath!r}")
     path.parent.mkdir(parents=True, exist_ok=True)
     text = format_data(data, parser_for(Path(relpath)))
-    path.write_text(text, encoding="utf-8")
+    yaml_io.write_text(path, text)
 
 
 _slugify = oidmod.slugify

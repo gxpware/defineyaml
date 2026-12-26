@@ -4,9 +4,9 @@ repos:
     hooks:
       # Vendored licence texts stay byte-for-byte as upstream ships them.
       - id: trailing-whitespace
-        exclude: ^defineyaml-ui/src/defineyaml_ui/static/fonts/
+        exclude: &vendored ^(defineyaml-ui/src/defineyaml_ui/static/fonts|packaging/licenses)/
       - id: end-of-file-fixer
-        exclude: ^defineyaml-ui/src/defineyaml_ui/static/fonts/
+        exclude: *vendored
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from defineyaml import tree
-from defineyaml_ui import state, versioning
-from defineyaml_ui.versioning import DEFAULTS, Versioning
+from defineyaml_editor import state, versioning
+from defineyaml_editor.versioning import DEFAULTS, Versioning
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="git not installed")
 METHOD = "# keep me\nname: M\ntype: Computation\ndescription: one\n"

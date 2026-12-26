@@ -1,4 +1,4 @@
-"""defineyaml_ui.cdisc.config: per-machine CDISC Library server config. Never touches the
+"""defineyaml_editor.cdisc.config: per-machine CDISC Library server config. Never touches the
 real ~/.config/defineyaml/cdisc.json - every test points CONFIG_PATH at a tmp_path file.
 """
 
@@ -9,7 +9,7 @@ import stat
 
 import pytest
 
-from defineyaml_ui.cdisc import config as cfg
+from defineyaml_editor.cdisc import config as cfg
 
 
 @pytest.fixture(autouse=True)

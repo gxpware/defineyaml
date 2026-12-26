@@ -183,7 +183,7 @@ class TreeActions:
             return
         kind, key = selected
         editor = self.editors.get(selected)
-        if self.vcs_busy():
+        if self.vcs_busy() or self.commit_first(self.delete_current):
             return
         if tree.KIND_SPECS[kind].singleton:
             self.show_error("Delete", f"{kind} can't be deleted, only edited.")
@@ -211,7 +211,8 @@ class TreeActions:
         self.tree_changed()
         toast(self, random.choice(quips.DELETED))
 
-    def _all_saved(self, why: str) -> bool:
+    def _all_saved(self, why: str, again=None) -> bool:
+        """False also while the save is being committed: `again` is then called."""
         dirty = self.dirty_editors()
         if not dirty:
             return True
@@ -219,17 +220,24 @@ class TreeActions:
             why, f"{why} works on saved files. Save all changes first?"
         ):
             return False
-        return self.save_all()
+        if not self.save_all():
+            return False
+        if again and self._job:
+            self._after.append(again)
+            return False
+        return True
 
     def rename_dialog(self) -> None:
         selected = self._selection()
         if selected is None or self.vcs_busy():
             return
+        if self.commit_first(self.rename_dialog):
+            return
         kind, key = selected
         if tree.KIND_SPECS[kind].singleton:
             self.show_error("Rename", f"{kind} is a single file with a fixed name.")
             return
-        if not self._all_saved("Rename"):
+        if not self._all_saved("Rename", self.rename_dialog):
             return
         selected_name = ""
         dialog = FormDialog("Rename", self)
@@ -272,7 +280,13 @@ class TreeActions:
             "datasets": ("variables", "variable"),
             "valuelists": ("entries", "value"),
         }.get(document.kind, (document.kind, document.kind[:-1]))
-        if self.vcs_busy() or not self._all_saved("Rename"):
+
+        def again() -> None:
+            self.rename_row(editor, row)
+
+        if self.vcs_busy() or self.commit_first(again):
+            return
+        if not self._all_saved("Rename", again):
             return
         rows = document.data.get(field) or []
         old = str(rows[row].get("name") or "")

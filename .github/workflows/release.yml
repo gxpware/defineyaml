@@ -97,7 +97,10 @@ jobs:
           version: latest-known
           require-checksums: true
           enable-cache: false   # never build release binaries from a shared cache
-      - run: uv sync --all-packages
+      # without Qt, which the CLI leaves out and which has no wheel for Debian 12 aarch64
+      - run: >-
+          uv sync --all-packages --no-install-package defineyaml-qt
+          --no-install-package pyside6-essentials --no-install-package shiboken6
       - name: Build binary
         run: uv run --no-sync pyinstaller packaging/define.spec
       - name: Smoke test
@@ -217,11 +220,96 @@ jobs:
             DefineYAML-*.msi
 
   # --------------------------------------------------------------------------
+  # The desktop editor (`define gui`): a folder, so Qt stays replaceable (LGPL),
+  # in a .tar.gz / .zip per platform. Unsigned; no installers or packages.
+  # aarch64 builds on Ubuntu 24.04: Qt's wheel for it needs glibc 2.39.
+  # --------------------------------------------------------------------------
+  gui:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            runner: ubuntu-latest
+            container: debian:12@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6
+            program: dist/define-gui/define-gui
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            container: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+            program: dist/define-gui/define-gui
+          - name: macos-arm64
+            runner: macos-15
+            program: dist/DefineYAML.app/Contents/MacOS/define-gui
+          - name: windows-x86_64
+            runner: windows-latest
+            program: dist/define-gui/define-gui.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # the interpreter whose licences packaging/licenses/ covers, never the image's own
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      # what Qt loads: the build copies some of these in, the rest the user's desktop has
+      - name: System deps
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git curl ca-certificates binutils \
+            libegl1 libgl1 libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0 \
+            libx11-6 libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 \
+            libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+            libxcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-util1 libxcb-xfixes0 \
+            libxcb-xkb1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0        # tags -> hatch-vcs version
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+      - run: uv sync --all-packages
+      - name: Build
+        run: uv run --no-sync pyinstaller packaging/define-gui.spec
+      - name: Smoke test
+        env:
+          PROGRAM: ${{ matrix.program }}
+        run: uv run --no-sync python packaging/smoke_test_gui.py "$PROGRAM"
+      - name: Stage archive
+        env:
+          ARCHIVE: define-gui-${{ matrix.name }}
+        run: |
+          case "$RUNNER_OS" in
+            Linux) tar czf "$ARCHIVE.tar.gz" -C dist define-gui ;;
+            macOS)
+              mkdir out
+              cp -R dist/DefineYAML.app LICENSE build/define-gui/THIRD_PARTY_NOTICES out/
+              tar czf "$ARCHIVE.tar.gz" -C out . ;;
+            Windows) 7z a "$ARCHIVE.zip" ./dist/define-gui ;;
+          esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gui-${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 7
+          path: define-gui-${{ matrix.name }}.*
+
+  # --------------------------------------------------------------------------
   # Gather every artifact, checksum, attest (signed SLSA provenance), attach to the
   # release. The only job with write permissions; runs no project code; tags only.
   # --------------------------------------------------------------------------
   release:
-    needs: [linux, macos, windows]
+    needs: [linux, macos, windows, gui]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15

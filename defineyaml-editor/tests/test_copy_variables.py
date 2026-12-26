@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from defineyaml import tree
-from defineyaml_ui import copy_variables
+from defineyaml_editor import copy_variables
 
 FIXTURE_ROOT = (
     Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"

@@ -6,10 +6,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 
 from defineyaml import tree
+from defineyaml_editor import config
 from defineyaml_qt.inputs import WhereEditor
 from defineyaml_qt.schema import describe
 from defineyaml_qt.widgets import LineEditor, YamlEditor
-from defineyaml_ui import config
 
 
 def _wait(qapp):

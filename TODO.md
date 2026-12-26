@@ -70,7 +70,7 @@ What was found and why each fix took its shape:
 ## Done (2026-12-26): editor helpers
 
 - [x] Badger / raccoon tips in the web editor and Check dialog, texts in
-  `defineyaml_ui/helpers.py` (design log §1 "Helpers").
+  `defineyaml_editor/helpers.py` (design log §1 "Helpers").
 
 ## Done (2026-12-26): git / svn built in
 
@@ -81,24 +81,19 @@ What was found and why each fix took its shape:
 
 ## Open
 
-- [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
-  (§4.5.1). Needs a reliable "subject-level" test.
 - [ ] git / svn, not tested: ssh and https remotes and their logins, svnserve and http
   svn, Windows and macOS, signed commits, submodules, LFS.
 - [ ] Restoring a deleted object from the tree's history.
 - [ ] History of a new or imported tree starts with the user's own first commit.
 - [ ] Not checked: DEFINEXML.md §4.
+- [ ] The downloads carry no XSDs, so they can't validate against the schema. The schema files
+  state no redistribution terms: check CDISC's before bundling them.
 
 # Desktop editor (defineyaml-qt)
 
-Every model field is editable through widgets (2026-12-26). Still web-editor only, or
-missing:
+Every model field is editable through widgets (2026-12-26). Open:
 
-- [ ] Standards / CT browser; scaffolding datasets, codelists and variables from standards.
-- [ ] Autosave.
-- [ ] Commits run on the GUI thread: a slow hook or svn server freezes the window.
-- [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
-- [ ] Split the shared logic out of `defineyaml-ui` so the desktop editor doesn't
-  install a web server.
+- [ ] GUI binaries, never run: the release workflow, the macOS, Windows and aarch64
+  builds, and replacing Qt in a built folder.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
   Dragging datasets with a real mouse is untested.
