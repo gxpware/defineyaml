@@ -39,7 +39,7 @@ faithful `define.xml`.
 
 - **Edit** it in a proper editor, with every field of the standard where you'd expect it.
 - **Check** it against 80+ rules before somebody with a badge does.
-- **Prove** who changed what, and when, without asking around.
+- **Know** who changed what, and when, without asking around.
 - **Ship** it, go home, and see your family. Reintroduce yourself if necessary.
 
 `define import` takes the define.xml you already have. Today. In the middle of a study. And
