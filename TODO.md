@@ -81,8 +81,6 @@ What was found and why each fix took its shape:
 
 ## Open
 
-- [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
-  (§4.5.1). Needs a reliable "subject-level" test.
 - [ ] git / svn, not tested: ssh and https remotes and their logins, svnserve and http
   svn, Windows and macOS, signed commits, submodules, LFS.
 - [ ] Restoring a deleted object from the tree's history.
