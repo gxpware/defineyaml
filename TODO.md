@@ -91,7 +91,7 @@ For a tree under git or svn, in both editors. All settings per user and tree, of
   save if the file changed since it was opened (the desktop editor does).
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.
-- [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).
+- [ ] Renaming a value-list entry: `rename.rename_value` exists; neither editor offers it yet.
 - [ ] Not checked: DEFINEXML.md §4.
 
 # Desktop editor (defineyaml-qt)

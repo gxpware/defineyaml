@@ -364,6 +364,60 @@ def rename_variable(root: Path, dataset_key: str, old_var: str, new_var: str) ->
     return {"updated": _apply_everywhere(root, scalar, mapping)}
 
 
+def rename_value(root: Path, valuelist_key: str, old_name: str, new_name: str) -> dict:
+    """Rename one entry of `valuelists/valuelist_key` and rewrite every reference to it
+    (`DATASET.VARIABLE.ENTRY`). Returns {updated: [{kind, key, count}]} (the value list
+    included). The entry's derived OIDs change with it, as for any rename."""
+    new_name = (new_name or "").strip()
+    data = treemod.read_object(root, "valuelists", valuelist_key)
+    old, new = _slug(old_name), _slug(new_name)
+    if new is None or "." in new_name:
+        raise RenameError(f"invalid name {new_name!r}")
+    if old_name == new_name:
+        raise RenameError("nothing to rename - the new name is the same as the old one")
+    entries = [e for e in data.get("entries") or [] if isinstance(e, dict)]
+    slugs = [_slug(e.get("name")) for e in entries]
+    if slugs.count(old) != 1:
+        raise RenameError(
+            f"no saved value {old_name!r} - save first"
+            if old not in slugs
+            else f"{slugs.count(old)} values are named {old_name!r} - rename them in the form"
+        )
+    if new != old and new in slugs:
+        raise RenameError(f"this value list already has {new_name!r}")
+    owner = [_slug(data.get("dataset")), _slug(data.get("variable"))]
+
+    def is_value(v: str) -> bool:
+        parts = _split(v)
+        return len(parts) == 3 and [_slug(p) for p in parts] == [*owner, old]
+
+    def with_value(v: str) -> str:
+        return ".".join([*_split(v)[:2], new_name])
+
+    def scalar(k: str, v: str, ctx: dict) -> str | None:
+        return with_value(v) if k in _DOTTED_ITEM_FIELDS and is_value(v) else None
+
+    def mapping(node: dict, ctx: dict) -> int:
+        n = 0
+        top = ctx.setdefault("_top", node) is node
+        if (
+            top
+            and ctx["kind"] == "valuelists"
+            and [_slug(node.get("dataset")), _slug(node.get("variable"))] == owner
+        ):
+            for entry in node.get("entries") or []:
+                if isinstance(entry, dict) and _slug(entry.get("name")) == old:
+                    entry["name"] = new_name
+                    n += 1
+        src = node.get("source")
+        if node.get("type") == "Predecessor" and isinstance(src, str) and is_value(src):
+            node["source"] = with_value(src)
+            n += 1
+        return n
+
+    return {"updated": _apply_everywhere(root, scalar, mapping)}
+
+
 # Entries of the singleton files: what names one (models/*.py, linker.build_symbol_table).
 #   documents  `document:` (a string; the dict form is a DocumentRef holding `ref:`),
 #              a DocumentRef's `ref:`, documents.yaml `annotated_crf:`/`supplemental_docs:`

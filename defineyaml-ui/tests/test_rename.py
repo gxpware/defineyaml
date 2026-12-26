@@ -251,3 +251,51 @@ def test_rename_entry_refusals(root):
         rename.rename_entry(root, "documents", "nope", "x")
     with pytest.raises(rename.RenameError, match="no named entries"):
         rename.rename_entry(root, "study", "a", "b")
+
+
+def test_rename_value_rewrites_every_reference(root):
+    """`parameter:` and `same_as:` name a value as DATASET.VARIABLE.ENTRY."""
+    display = tree.read_object(root, "analysis_results", "t14-2-1")
+    display["results"][0]["parameter"] = "ADLB.AVAL.ALT"
+    tree.save_object(root, "analysis_results", "t14-2-1", display)
+    key = tree.list_items(root, "valuelists")[0]["key"]
+    adsl = tree.read_object(root, "datasets", "adsl")
+    item = tree.read_object(root, "valuelists", key)["entries"][0]["item"]
+    shared = {k: item[k] for k in ("label", "type", "length", "significant_digits")}
+    adsl["variables"].append(
+        {"name": "ALTBL", **shared, "method": "labaval", "same_as": "adlb.aval.alt"}
+    )
+    tree.save_object(root, "datasets", "adsl", adsl)
+    render_xml_bytes(root)
+
+    result = rename.rename_value(root, key, "ALT", "ALANINE")
+    assert {u["kind"] for u in result["updated"]} == {
+        "valuelists",
+        "analysis_results",
+        "datasets",
+    }
+    assert tree.read_object(root, "valuelists", key)["entries"][0]["name"] == "ALANINE"
+    last = tree.read_object(root, "datasets", "adsl")["variables"][-1]
+    assert last["same_as"] == "adlb.aval.ALANINE"
+    # the variable itself and the comment on the renamed line are left alone
+    assert "# -> IT.ADLB.AVAL.ALT" in tree.object_path(
+        root, "valuelists", key
+    ).read_text(encoding="utf-8")
+    assert 'OID="IT.ADLB.AVAL.ALANINE"' in render_xml_bytes(root).decode()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "why"),
+    [
+        ("ALT", "ALT", "same"),
+        ("NOPE", "X", "no saved value"),
+        ("ALT", "a.b", "invalid"),
+        ("ALT", " ", "invalid"),
+    ],
+)
+def test_rename_value_refuses(root, old, new, why):
+    key = tree.list_items(root, "valuelists")[0]["key"]
+    before = tree.object_path(root, "valuelists", key).read_bytes()
+    with pytest.raises(rename.RenameError, match=why):
+        rename.rename_value(root, key, old, new)
+    assert tree.object_path(root, "valuelists", key).read_bytes() == before
