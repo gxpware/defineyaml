@@ -1594,8 +1594,57 @@ def _rules_comment(ctx: _Ctx, comment, path: Path) -> None:
         )
 
 
+def _conditions_of(ctx: _Ctx, where) -> list | None:
+    """An analysis dataset's conditions; None when its named clause isn't found."""
+    if where is None or isinstance(where, list):
+        return where or []
+    key = where.oid if isinstance(where, RefByOid) else oidmod.path_to_slug(where)
+    named = ctx.whereclauses.get(key)
+    return None if named is None else named.conditions
+
+
+def _check_parameter(ctx: _Ctx, result, path: Path) -> None:
+    """ARM §4.3.1, §5.3.5: ParameterOID is PARAMCD, and the selection criteria pick its
+    values. Silent where an {oid:} reference hides which variable is meant."""
+    parameter = result.parameter
+    if isinstance(parameter, str) and _slug(parameter.split(".")[-1]) != "PARAMCD":
+        ctx.add(
+            "error",
+            "analysis-parameter",
+            f"result {result.name!r}: parameter: {parameter} must be the dataset's "
+            "PARAMCD variable (ARM §5.3.5)",
+            path,
+        )
+        return
+    selected = []
+    for ad in result.datasets:
+        conditions = _conditions_of(ctx, ad.where)
+        if conditions is None:
+            return
+        selected += [c.variable for c in conditions]
+    if not all(isinstance(v, str) for v in selected):
+        return
+    by_code = any(_slug(v.split(".")[-1]) == "PARAMCD" for v in selected)
+    if parameter is not None and not by_code:
+        ctx.add(
+            "error",
+            "analysis-parameter",
+            f"result {result.name!r}: has a parameter: but no where clause of its "
+            "datasets selects a PARAMCD value (ARM §4.3.1)",
+            path,
+        )
+    elif parameter is None and by_code:
+        ctx.add(
+            "warning",
+            "analysis-parameter",
+            f"result {result.name!r}: its where clause selects PARAMCD values, so "
+            "parameter: should name that variable (ARM §5.3.5)",
+            path,
+        )
+
+
 def _rules_analysis(ctx: _Ctx, display, path: Path) -> None:
-    """ARM 1.0 §5.3.7: analysis variables and where clauses of a result's datasets."""
+    """ARM 1.0 §4.3.1, §5.3.7: a result's parameter, variables and where clauses."""
     for result in display.results:
         if not any(d.variables for d in result.datasets):
             ctx.add(
@@ -1605,6 +1654,7 @@ def _rules_analysis(ctx: _Ctx, display, path: Path) -> None:
                 "(ARM §5.3.7.2)",
                 path,
             )
+        _check_parameter(ctx, result, path)
         for ad in result.datasets:
             if ad.where is None:
                 continue

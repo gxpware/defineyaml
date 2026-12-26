@@ -87,9 +87,10 @@ What was found and why each fix took its shape:
 - [x] A new or imported tree is committed as "Add the define tree".
 - [ ] git / svn, not tested: a real LFS server, svn over http or `svn+ssh`.
 - [ ] Desktop editor: restoring a deleted object from the tree's history.
-- [ ] Not checked: DEFINEXML.md §4.
+- [ ] Not checked: DEFINEXML.md §4 (Pinnacle 21, rules that need data).
 - [ ] The downloads carry no XSDs, so they can't validate against the schema. The schema files
-  state no redistribution terms: check CDISC's before bundling them.
+  state no redistribution terms. The ARM 1.0 PDF p.41 "grants open public use" under CDISC's
+  copyright and points to its IP policy: read that before bundling them.
 
 # Desktop editor (defineyaml-qt)
 
