@@ -16,7 +16,7 @@ Two families of file, told apart by their columns:
   value, `Codelist Name` = label, `Codelist Extensible (Yes/No)`); every following row whose
   `Codelist Code` equals that header's `Code` is one of its terms.
 
-Everything here is pure: it reads a file and returns plain dicts. `webui/standard_scaffold.py`
+Everything here is pure: it reads a file and returns plain dicts. `defineyaml_editor/standard_scaffold.py`
 turns those into validated tree objects.
 """
 

@@ -10,7 +10,7 @@ that into editable tree objects:
   doesn't exist on disk yet.
 
 Server-side orchestration over `tree.py` primitives, the same shape as
-`webui/copy_variables.py` - one action can write several files.
+`defineyaml_editor/copy_variables.py` - one action can write several files.
 """
 
 from __future__ import annotations

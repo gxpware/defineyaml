@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 import pytest
 from fastapi.routing import APIRoute
 
-from defineyaml_ui import config, state
+from defineyaml_editor import config, state
 from defineyaml_ui.server import create_app
 from defineyaml_ui.vcs_web import NOT_RECORDED, RECORDED
 

@@ -70,7 +70,7 @@ What was found and why each fix took its shape:
 ## Done (2026-12-26): editor helpers
 
 - [x] Badger / raccoon tips in the web editor and Check dialog, texts in
-  `defineyaml_ui/helpers.py` (design log §1 "Helpers").
+  `defineyaml_editor/helpers.py` (design log §1 "Helpers").
 
 ## Done (2026-12-26): git / svn built in
 
@@ -98,7 +98,5 @@ missing:
 - [ ] Autosave.
 - [ ] Commits run on the GUI thread: a slow hook or svn server freezes the window.
 - [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
-- [ ] Split the shared logic out of `defineyaml-ui` so the desktop editor doesn't
-  install a web server.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
   Dragging datasets with a real mouse is untested.

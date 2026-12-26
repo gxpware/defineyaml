@@ -1,7 +1,7 @@
 """Which CDISC Library server to query, and with what credential - per-machine
 configuration, not per-tree and never part of the define/ file tree itself: an API key
 must never land in a file that could plausibly get git-committed alongside submission
-content. Lives in its own file, separate from webui/state.py's editor-state.json (last-
+content. Lives in its own file, separate from defineyaml_editor/state.py's editor-state.json (last-
 opened object, autosave preference) - that file has no reason to ever hold a credential,
 and keeping this one physically separate means a "here, look at my editor state" request
 can't accidentally hand over an API key too.

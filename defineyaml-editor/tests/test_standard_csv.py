@@ -1,4 +1,4 @@
-"""defineyaml_ui.cdisc.standard_csv - mapping a CDISC standards CSV export into dataset/
+"""defineyaml_editor.cdisc.standard_csv - mapping a CDISC standards CSV export into dataset/
 variable and codelist shapes. Small synthetic CSVs in a tmp Standards folder.
 """
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from defineyaml_ui.cdisc import standard_csv
+from defineyaml_editor.cdisc import standard_csv
 
 _SDTMIG = (
     '"Version","Variable Order","Class","Dataset Name","Variable Name","Variable Label","Type",'

@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 
 from defineyaml import tree
 from defineyaml.io.yaml_io import LOAD_ERRORS
-from defineyaml_ui import config, usages
+from defineyaml_editor import config, usages
 
 from . import quips
 from .actions import TreeActions

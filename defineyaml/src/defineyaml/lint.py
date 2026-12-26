@@ -2,7 +2,7 @@
 tool's own pydantic models don't already catch - cross-reference integrity, orphaned
 objects, and the project's own documented conventions (CLAUDE.md §3/§6/§7.5).
 
-Deliberately tolerant, the same posture as defineyaml_ui/usages.py: one file with a schema error
+Deliberately tolerant, the same posture as defineyaml_editor/usages.py: one file with a schema error
 is reported on its own, and every other check still runs against whatever *did* load -
 unlike `define build`'s linker pass, which hard-fails the whole run on the first problem
 (correctly so; a build should never silently emit a partial define.xml). A linter's job is
@@ -180,7 +180,7 @@ def _slug_for(kind: str, key: str, data: dict) -> str | None:
     """Mirrors linker.py's own key derivation (name-based for most kinds, path-based for
     the "no Name in Define-XML" kinds, dataset+variable for value lists) - the same
     normalisation a real build would apply when registering this object in the symbol
-    table. Written independently of defineyaml_ui/usages.py's identical _identity_slug rather
+    table. Written independently of defineyaml_editor/usages.py's identical _identity_slug rather
     than importing it, since that one is that module's own private helper.
     """
     if kind in ("methods", "comments", "whereclauses", "analysis_results"):

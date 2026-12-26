@@ -1,11 +1,11 @@
-"""defineyaml_ui.cdisc.cache: the 12h-default file cache for CDISC Library query results.
+"""defineyaml_editor.cdisc.cache: the 12h-default file cache for CDISC Library query results.
 Every test points CACHE_DIR at a tmp_path directory."""
 
 from __future__ import annotations
 
 import pytest
 
-from defineyaml_ui.cdisc import cache
+from defineyaml_editor.cdisc import cache
 
 
 @pytest.fixture(autouse=True)

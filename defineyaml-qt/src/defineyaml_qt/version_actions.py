@@ -1,6 +1,6 @@
 """Version control in the window: the menu and status button, one commit per action,
 synchronising in the background and rereading what it changed. Mixed into MainWindow;
-the logic is defineyaml_ui.versioning.
+the logic is defineyaml_editor.versioning.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QToolButton
 
 from defineyaml import vcs
-from defineyaml_ui.versioning import Versioning
+from defineyaml_editor.versioning import Versioning
 
 from .conflicts import ConflictDialog
 from .history import HistoryDialog

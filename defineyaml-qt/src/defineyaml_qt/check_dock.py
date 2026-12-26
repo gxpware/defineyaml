@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from defineyaml_ui.helpers import desktop_tips_for
+from defineyaml_editor.helpers import desktop_tips_for
 
 from . import quips
 from .checks import CheckResult
@@ -96,7 +96,7 @@ class CheckPanel(QWidget):
             self._summarise()
 
     def totals(self) -> dict | None:
-        """What defineyaml_ui.helpers calls `check`."""
+        """What defineyaml_editor.helpers calls `check`."""
         if self.result is None:
             return None
         found = [f.severity for f in self.result.findings]

@@ -58,7 +58,7 @@ def build_fixture(work: Path) -> dict:
     for d in (tree, ct, home):
         shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(REPO / "defineyaml/examples/define", tree)
-    shutil.copytree(REPO / "defineyaml-ui/tests/fixtures/cl-dsb", ct)
+    shutil.copytree(REPO / "defineyaml-editor/tests/fixtures/cl-dsb", ct)
     home.mkdir(parents=True)
     (tree / "codelists/trt01pn.yaml").write_text(
         'name: "TRT01PN"\nlabel: Planned Treatment (N)\ntype: integer\nis_non_standard: true\nterms:\n'

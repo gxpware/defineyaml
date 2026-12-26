@@ -1,4 +1,4 @@
-"""defineyaml_ui.cdisc.client: HTTP calls to a CDISC Library-compatible server. Mocked at
+"""defineyaml_editor.cdisc.client: HTTP calls to a CDISC Library-compatible server. Mocked at
 urllib.request.urlopen - no live network dependency, so the suite doesn't depend on
 library.cdisc.org being reachable or on any real API key. (The 401-not-404,
 JSON-error-body behaviour these mocks reproduce was confirmed live against the real
@@ -14,9 +14,9 @@ from unittest.mock import patch
 
 import pytest
 
-from defineyaml_ui.cdisc import cache as cache_module
-from defineyaml_ui.cdisc import client
-from defineyaml_ui.cdisc import config as config_module
+from defineyaml_editor.cdisc import cache as cache_module
+from defineyaml_editor.cdisc import client
+from defineyaml_editor.cdisc import config as config_module
 
 
 @pytest.fixture(autouse=True)

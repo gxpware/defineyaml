@@ -302,6 +302,7 @@ for turning one perfectly good XML file into several hundred perfectly auditable
 |---|---|---|
 | [`define-xml/`](define-xml/) | The standard: vendored XSDs, CDISC examples, schema facts and rules | [`DEFINEXML.md`](define-xml/DEFINEXML.md) |
 | [`defineyaml/`](defineyaml/) | Core: YAML format, OIDs, import / build / lint / fmt, the CLI | [`XMLYAML.md`](defineyaml/XMLYAML.md), [`CLI.md`](defineyaml/CLI.md), [design log](defineyaml/CLAUDE.md) |
+| [`defineyaml-editor/`](defineyaml-editor/) | What both editors share, no UI or web server | [design log](defineyaml-editor/CLAUDE.md) |
 | [`defineyaml-ui/`](defineyaml-ui/) | Web editor and CT / standards browser | [`UI.md`](defineyaml-ui/UI.md), [`LOCALCT.md`](defineyaml-ui/LOCALCT.md), [design log](defineyaml-ui/CLAUDE.md) |
 | [`defineyaml-qt/`](defineyaml-qt/) | Native desktop editor | [README](defineyaml-qt/README.md), [design log](defineyaml-qt/CLAUDE.md) |
 

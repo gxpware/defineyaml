@@ -22,8 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from defineyaml_ui import config
-from defineyaml_ui.setup_tree import tree_label
+from defineyaml_editor import config
+from defineyaml_editor.setup_tree import tree_label
 
 from . import quips
 from .cards import Card, Hero

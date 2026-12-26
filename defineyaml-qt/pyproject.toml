@@ -9,7 +9,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Tomas Demčenko" }]
 dependencies = [
     "defineyaml",
-    "defineyaml-ui",                     # logic modules only, never its server
+    "defineyaml-editor",
     "PySide6-Essentials>=6.8",           # LGPL - see CLAUDE.md
 ]
 
@@ -28,4 +28,4 @@ packages = ["src/defineyaml_qt"]
 
 [tool.uv.sources]
 defineyaml = { workspace = true }
-defineyaml-ui = { workspace = true }
+defineyaml-editor = { workspace = true }
