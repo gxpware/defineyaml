@@ -48,7 +48,7 @@ function notifyDirty() {
   updateDirtyIndicator();
   if (!state.autosave || !currentSave) return;
   clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => currentSave({ keepName: true }), AUTOSAVE_DEBOUNCE_MS);
+  autosaveTimer = setTimeout(() => currentSave({ keepName: true, autosave: true }), AUTOSAVE_DEBOUNCE_MS);
 }
 
 function updateDirtyIndicator() {
@@ -104,6 +104,9 @@ async function apiGet(url) {
     const r = await fetch(url);
     const body = await r.json();
     if (!r.ok) throw { status: r.status, body };
+    // An object carries the generation it was read at (versioning.js).
+    const generation = r.headers.get("X-Vcs-Generation");
+    if (generation !== null) body.seen = Number(generation);
     return body;
   } finally {
     requestFinished();
@@ -121,7 +124,11 @@ async function apiSend(method, url, data) {
     const body = await r.json();
     if (!r.ok) throw { status: r.status, body };
     // Everything sent this way except editor preferences and opening a tree writes files.
-    if (url !== "/api/state" && !url.startsWith("/api/setup/")) markCheckStale();
+    // /api/vcs/ reports its own writes (versioning.js).
+    if (url !== "/api/state" && !url.startsWith("/api/setup/") && !url.startsWith("/api/vcs/")) {
+      markCheckStale();
+      vcsAfterWrite(url, r.headers.get("X-Vcs"));
+    }
     return body;
   } finally {
     requestFinished();
@@ -133,13 +140,19 @@ function loadingBlock(text) {
   return el("div", { class: "loading-block" }, [el("span", { class: "spinner" }), text || "Loading…"]);
 }
 
+// "?a=1" from the defined entries of `params`.
+function query(params) {
+  const given = Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== false);
+  return given.length ? `?${new URLSearchParams(given)}` : "";
+}
+
 const API = {
   info: () => apiGet("/api/info"),
   kinds: () => apiGet("/api/kinds"),
   items: (kind) => apiGet(`/api/kinds/${kind}/items`),
   get: (kind, key) => apiGet(`/api/kinds/${kind}/items/${encodeKey(key)}`),
-  save: (kind, key, data) => apiSend("PUT", `/api/kinds/${kind}/items/${encodeKey(key)}`, data),
-  remove: (kind, key) => apiSend("DELETE", `/api/kinds/${kind}/items/${encodeKey(key)}`),
+  save: (kind, key, data, params) => apiSend("PUT", `/api/kinds/${kind}/items/${encodeKey(key)}${query(params)}`, data),
+  remove: (kind, key, params) => apiSend("DELETE", `/api/kinds/${kind}/items/${encodeKey(key)}${query(params)}`),
   rename: (kind, key, body) => apiSend("POST", `/api/kinds/${kind}/items/${encodeKey(key)}/rename`, body),
   renameVariable: (key, oldName, newName) => apiSend("POST", `/api/kinds/datasets/items/${encodeKey(key)}/rename-variable`, { old: oldName, new: newName }),
   renameEntry: (kind, oldName, newName) => apiSend("POST", `/api/kinds/${kind}/rename-entry`, { old: oldName, new: newName }),

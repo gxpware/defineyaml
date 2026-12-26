@@ -303,6 +303,7 @@ function resetEditingState() {
   clearTimeout(autosaveTimer);
   state.dirty = false;
   state.pendingRename = false;
+  vcsRelease();
   updateDirtyIndicator();
 }
 
@@ -390,13 +391,14 @@ async function selectItem(kind, key, { fromHistory = false, replace = false } = 
   clear(editorEl);
   editorEl.appendChild(loadingBlock(`Loading ${key}…`));
   try {
-    const { data, usages } = await API.get(kind, key);
+    const { data, usages, seen } = await API.get(kind, key);
     resetEditingState();
     state.selection = { kind, key };
     state.working = data;
     state.loaded = JSON.parse(JSON.stringify(data)); // pruneNulls' baseline (refs.js)
     state.savedName = data && typeof data.name === "string" ? data.name : null;
     state.usages = usages || null;
+    state.seen = seen;
     state.isNew = false;
     state.raw = false;
     if (!fromHistory) setHash(kind, key, { replace });
@@ -470,6 +472,7 @@ async function newBlankItem(kind, presetKey, presetPatch) {
   state.savedName = null;
   state.usages = null; // nothing can reference an object that doesn't exist on disk yet
   state.isNew = true;
+  state.seen = vcs.generation;
   state.raw = false;
   // An unsaved object has no URL of its own yet; leave the hash on the overview so a
   // reload doesn't try to open a file that doesn't exist.

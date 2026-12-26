@@ -141,9 +141,30 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **A missing object keeps its URL**, so a reload says again what's missing.
 - **Narrow windows overlay the sidebar**; squeezing left the variables table unusable.
 
+### Version control
+
+Engine: core §9; `versioning.py` is shared by the editors; `vcs_web.py` is the web side.
+
+- **Recorded by default** (`recording_route`): every non-read route is wrapped unless
+  listed in `NOT_RECORDED`, so a forgotten route still gets committed; a test makes each
+  one appear in `RECORDED` or `NOT_RECORDED`. Writing routes must be plain `def` (the
+  recording holds a thread lock).
+- **The outcome travels in the `X-Vcs` header**: response bodies, and so clients and
+  tests, are unchanged.
+- **A pull can't be saved over** (2026-12-26): the client alone can't promise it, since a
+  save already in flight lands after the pull. GET returns a generation, PUT sends it back
+  as `seen`, and the server answers 409 if a sync or restore changed that file since. One
+  lock covers recorded writes and syncs; it is taken before the engine's locks.
+- **Save commits waiting autosaves** even with nothing new to write (the recorder alone
+  returns early then).
+- **No automatic sync after an autosave**: a sync first commits what is waiting, which
+  would make every autosave a commit.
+- **Cost accepted**: a save waits while a sync talks to a slow remote (the engine holds
+  the repository lock over the fetch).
+
 ### Testing
 
-`uat/` - 124 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 135 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser

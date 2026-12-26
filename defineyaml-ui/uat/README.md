@@ -1,7 +1,7 @@
 # Editor UAT
 
-Browser-driven acceptance tests for the editor and the Standards & CT window: 124 cases
-in 14 areas, acting through the UI and checking files on disk and/or the built
+Browser-driven acceptance tests for the editor and the Standards & CT window: 135 cases
+in 15 areas, acting through the UI and checking files on disk and/or the built
 define.xml. Not in `pytest` (needs a browser, ~15 min). Design notes:
 [`../CLAUDE.md`](../CLAUDE.md) §1 "Testing".
 
@@ -30,7 +30,7 @@ The exit code is 0 only when every case passes.
   - An isolated `HOME`.
 
   Your `~/.config/defineyaml` is never touched.
-- **Ports.** Each area starts its own `define edit` on 127.0.0.1:8810–8823, and the
+- **Ports.** Each area starts its own `define edit` on 127.0.0.1:8810–8824, and the
   launcher area briefly uses 8899 as well. Servers are stopped by process group.
 - **Network.** `s14_ct_browser` B-04/B-05 list and download the ADaM release from NCI
   EVS (it is ~100 KB). Every other case runs offline.
@@ -53,6 +53,7 @@ The exit code is 0 only when every case passes.
 | `s12_check_render` | Check dialog (grouping, filter), persistent findings (badges, Problems panel, stale), define.xml/html tabs, broken references, usages, the helper line |
 | `s13_standards` | standards editor, folder, scaffolding from IG/CT, IG hints, missing codelists, study |
 | `s14_ct_browser` | the Standards & CT window: local folder, search, NCI EVS, Save to folder |
+| `s15_versioning` | version control: status line, settings, commits and autosave, history, restore, a pull over unsaved edits, conflicts, a failing hook; light and dark screenshots |
 
 Not covered:
 - Bare `define`: it can't take a port and always opens a browser. The launcher is reached

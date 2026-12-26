@@ -36,6 +36,7 @@ function renderOverview(notice) {
     el("button", { class: "primary", type: "button", onclick: openCheckPanel }, "✓ Check define.xml"),
     el("button", { class: "secondary", type: "button", onclick: () => window.open(currentHtmlHref(), "_blank") }, "View define.html ↗"),
     el("button", { class: "secondary", type: "button", onclick: () => window.open("/api/render/xml", "_blank") }, "View define.xml ↗"),
+    el("button", { class: "secondary", type: "button", onclick: openVcsSettings }, "Version control…"),
   ]);
   wrap.appendChild(actionRow);
   const summary = el("div", { id: "check-summary" });
@@ -426,7 +427,7 @@ function renderEditor() {
       const warn = n ? ` ${n} reference(s) to it will break.` : "";
       if (!(await uiConfirm(`Delete ${fileName}?${warn}`, { title: "Delete", okLabel: "Delete", danger: true }))) return;
       try {
-        await API.remove(kind, key);
+        await API.remove(kind, key, { seen: state.seen });
         resetEditingState();
         state.selection = null;
         await loadKindItems(kind);
@@ -448,11 +449,14 @@ function renderEditor() {
     });
     actions.appendChild(menu);
   }
+  if (!isNew) actions.appendChild(vcsHistoryButton(kind, key));
   const saveBtn = el("button", { class: "primary", type: "button", title: "Save (Ctrl+S)", onclick: () => doSave() }, "Save");
   actions.appendChild(saveBtn);
   header.appendChild(actions);
   editorEl.appendChild(header);
 
+  editorEl.appendChild(el("div", { id: "disk-bar-host" }));
+  vcsRenderHeld();
   editorEl.appendChild(el("div", { id: "problems-host" }));
   renderProblemsPanel();
   if (!isNew && !SINGLETON_KINDS[kind]) {
@@ -488,7 +492,11 @@ function renderEditor() {
   // pre-save of a tree operation) saves everything but the name - renaming mid-typing
   // would rewrite the whole tree on every pause. Returns true when the disk is current
   // (a kept name change aside).
-  async function doSave({ keepName = false } = {}) {
+  async function doSave({ keepName = false, autosave = false } = {}) {
+    if (vcsHeld()) {
+      showStatus(false, "Not saved: the file changed on disk. Choose Reload or Keep mine first.");
+      return false;
+    }
     let payload = pruneNulls(state.working, state.loaded);
     if (state.raw) {
       try {
@@ -512,7 +520,7 @@ function renderEditor() {
     saveBtn.disabled = true;
     clear(errorBox);
     try {
-      await API.save(kind, key, payload);
+      await API.save(kind, key, payload, { seen: state.seen, autosave: autosave ? 1 : null });
       if (renaming && !keepName) {
         const body = { new_name: newName };
         const newKey = followingKey(key, oldName, newName);
@@ -548,6 +556,11 @@ function renderEditor() {
       renderSidebar();
       return true;
     } catch (err) {
+      if (err.body && err.body.vcs_changed) {
+        vcsHold(kind, key);
+        showStatus(false, "Not saved: the file changed on disk. Choose Reload or Keep mine first.");
+        return false;
+      }
       renderErrors(errorBox, err);
       showStatus(false, "Not saved - see errors above.");
       return false;
@@ -597,6 +610,12 @@ function takeStatusPrefix() {
 }
 
 function showStatus(ok, text) {
+  // What the write just made came to under version control goes with its "Saved.".
+  const note = ok ? vcsTakeNote() : null;
+  if (note) {
+    ok = note.ok;
+    text = `${text} ${note.text}`;
+  }
   let bar = document.getElementById("status-bar");
   if (!bar) {
     bar = el("div", { id: "status-bar", class: "status-bar" });

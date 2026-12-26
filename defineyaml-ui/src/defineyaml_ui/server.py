@@ -35,6 +35,7 @@ from . import usages as usages_module
 from .cdisc import csv_db, local_standards, nci_evs, standard_csv
 from .findings import finding_dict
 from .setup_tree import new_tree_dir, study_fields, tree_label
+from .vcs_web import GENERATION_HEADER, TreeVcs, add_vcs_routes, recording_route
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -42,6 +43,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     yield
+    app.state.vcs.close()  # commits the autosaves still waiting
     csv_db.close_all()  # release the per-tree standards.duckdb connections on shutdown
 
 
@@ -53,6 +55,9 @@ def create_app(source: Path | None) -> FastAPI:
     """
     app = FastAPI(title="define edit", lifespan=_lifespan)
     app.state.root = source
+    app.state.vcs = TreeVcs(app)
+    # Before any route is declared: every one that writes the tree is then recorded.
+    app.router.route_class = recording_route(app.state.vcs)
 
     @app.middleware("http")
     async def no_cache_static(request, call_next):
@@ -264,8 +269,11 @@ def create_app(source: Path | None) -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/kinds/{kind}/items/{key:path}")
-    def get_item(kind: str, key: str):
+    def get_item(kind: str, key: str, response: Response = None):
         _require_kind(kind)
+        # Read before the file: what a later PUT sends back as `seen`.
+        if response is not None:  # None: called directly, not over HTTP
+            response.headers[GENERATION_HEADER] = str(app.state.vcs.generation)
         try:
             data = tree.read_object(app.state.root, kind, key)
         except tree.NotFoundError as exc:
@@ -277,7 +285,13 @@ def create_app(source: Path | None) -> FastAPI:
         }
 
     @app.put("/api/kinds/{kind}/items/{key:path}")
-    def put_item(kind: str, key: str, data: dict):
+    def put_item(
+        kind: str,
+        key: str,
+        data: dict,
+        autosave: bool = False,  # its commit waits (vcs_web)
+        seen: int | None = None,  # refused if a pull changed the file since (vcs_web)
+    ):
         _require_kind(kind)
         try:
             tree.save_object(app.state.root, kind, key, data)
@@ -288,7 +302,7 @@ def create_app(source: Path | None) -> FastAPI:
         return {"ok": True}
 
     @app.delete("/api/kinds/{kind}/items/{key:path}")
-    def delete_item(kind: str, key: str):
+    def delete_item(kind: str, key: str, seen: int | None = None):
         _require_kind(kind)
         try:
             tree.delete_object(app.state.root, kind, key)
@@ -761,6 +775,8 @@ def create_app(source: Path | None) -> FastAPI:
     def codelist_unlink(body: dict):
         return _scaffold_call(codelist_links.unlink, body.get("key"))
 
+    add_vcs_routes(app, app.state.vcs)
+
     @app.get("/")
     def index():
         return FileResponse(STATIC_DIR / "index.html")
@@ -845,6 +861,8 @@ def _adopt_tree(app: FastAPI, target: Path) -> dict:
     """
     resolved = target.resolve()
     csv_db.close_all()  # the old tree's standards.duckdb handle is no longer needed
+    with app.state.vcs.lock:
+        app.state.vcs.close()
     app.state.root = resolved
     editor_config.remember_tree(resolved)
     return {"source": str(resolved)}

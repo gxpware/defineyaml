@@ -107,6 +107,38 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
   rename (autosave leaves it pending). Duplicate drops `oid:` overrides. Not updated:
   `{oid:}` refs; value-list entry names.
 
+## Version control
+
+For a tree inside a git or Subversion working copy, using the installed `git` / `svn`.
+Nothing is shown otherwise; **Version control…** on the overview says why. Everything
+automatic is **off** until switched on, per user and tree:
+
+| Setting | On |
+|---|---|
+| Commit automatically | every change (save, delete, rename, copy, link, reorder, scaffold) is one commit with a message saying what changed. With svn a commit goes to the server. |
+| Pull / Update automatically | when the tree is opened and after each save |
+| Push automatically (git) | after each save |
+| When both sides have commits (git) | Fast-forward only (default) or Merge |
+| When the same lines changed | Ask me (default), Keep mine or Take theirs |
+
+- **Autosaves** are committed as one: at the next Save or change elsewhere, after a minute
+  without edits, or on leaving the tree or quitting.
+- The **status line** in the sidebar shows the branch, commits to push (↑) and pull (↓),
+  uncommitted files, and a word when something needs attention. Its menu: **Sync now**,
+  **Commit now**, **History of the tree…**, **Settings…**, **Resolve conflicts…**.
+- A save is reported as saved even if the commit fails (a hook, say); git's own words
+  are shown beside it. Automatic syncs never open a dialog; they mark the status line.
+- **After a pull** the sidebar and the open object are reloaded. An object with unsaved
+  edits is left alone: **Reload** drops them, **Keep mine** lets the next Save replace the
+  new version. The server refuses a save made without that choice.
+- **History** (on an object): who, when, the message, and each change as where / before /
+  after; the full YAML of a version; uncommitted changes first. Follows renames.
+  **Restore this version** brings the file back, comments included; refused while the
+  object has unsaved edits. The tree history lists commits with their messages; a
+  deleted object is not restorable from there.
+- **Conflicts**: one entry per file with who changed it on each side, when, and what.
+  Nothing is applied until every file has a side and **Apply** is pressed.
+
 ## Standards & CT
 
 The sidebar's **Standards & CT browser** opens a separate window (one per machine, not per

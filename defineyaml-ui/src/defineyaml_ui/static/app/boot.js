@@ -173,6 +173,7 @@ async function boot() {
   }
   if (helpersOn === null) helpersOn = true;
   scheduleHelpers();
+  vcsStart(); // not awaited: it runs git, and opening must not wait
   if (state.selection) return;
   // A link or reload naming an object the tree doesn't have keeps its URL (a reload
   // says so again) and says what's missing.
