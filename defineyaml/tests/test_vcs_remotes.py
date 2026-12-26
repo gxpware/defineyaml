@@ -251,7 +251,12 @@ def test_other_repositories(tmp_path, case):
         assert backend.content(FILE, newest.rev).count("\r\n") == BASE.count("\n")
 
 
-@pytest.mark.parametrize("name", ["a b/ž ✓ [1]*", "-dash", ":(top)x"])
+# "*" and ":" are not allowed in a Windows name
+@pytest.mark.parametrize(
+    "name",
+    ["a b/ž ✓ [1]", "-dash"]
+    + ([] if sys.platform == "win32" else ["a b/ž ✓ [1]*", ":(top)x"]),
+)
 def test_awkward_paths(tmp_path, name):
     root = tmp_path / "repo" / name
     git(tmp_path, "init", "-q", "-b", "main", "repo")

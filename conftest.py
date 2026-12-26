@@ -13,4 +13,6 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     text = f"{report.nodeid} ({report.when})\n{report.longreprtext[-3000:]}"
     for char, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A")):
         text = text.replace(char, code)
+    # a Windows runner's cp1252 stdout can't hold every character; an error here ends the run
+    text = text.encode("ascii", "backslashreplace").decode("ascii")
     print(f"\n::error title=pytest::{text}", flush=True)
