@@ -10,7 +10,8 @@ uv run define gui                        # start screen
 uv run define gui --source path/to/define
 ```
 
-It needs a desktop session. It is not part of the `define` binaries.
+It needs a desktop session. It is not part of the `define` binary; releases have it as a
+separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)).
 
 ## What it does
 

@@ -39,6 +39,9 @@ def test_cli_without_the_package_says_how_to_get_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "defineyaml_qt.app", None)
     result = CliRunner().invoke(app, ["gui"])
     assert result.exit_code == 1 and "uv sync --all-packages" in result.output
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    result = CliRunner().invoke(app, ["gui"])
+    assert "download define-gui" in result.output
 
 
 _PROBE = """

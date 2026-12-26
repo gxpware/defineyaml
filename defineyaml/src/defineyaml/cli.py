@@ -213,7 +213,8 @@ def gui(
         from defineyaml_qt.app import NoDisplayError, run
     except ImportError as exc:  # the package, PySide6 or a system library Qt needs
         hint = (
-            "this binary doesn't include it, install from source"
+            "this binary doesn't include it: download define-gui from "
+            "https://github.com/gxpware/defineyaml/releases"
             if getattr(sys, "frozen", False)
             else "install with: uv sync --all-packages"
         )

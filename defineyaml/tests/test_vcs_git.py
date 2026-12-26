@@ -27,7 +27,8 @@ def git(cwd: Path, *args: str) -> str:
 
 def write(root: Path, name: str, text: str) -> None:
     (root / name).parent.mkdir(parents=True, exist_ok=True)
-    (root / name).write_text(text, encoding="utf-8")
+    # LF on Windows too: tests compare what the repository holds
+    (root / name).write_text(text, encoding="utf-8", newline="\n")
 
 
 def snapshot(root: Path) -> dict[str, bytes]:
@@ -91,7 +92,7 @@ def pair(template, tmp_path) -> tuple[Path, Path, Path]:
 
 def edit(root: Path, old: str, new: str, name="datasets/DM.yaml") -> None:
     path = root / name
-    path.write_text(path.read_text().replace(old, new), encoding="utf-8")
+    write(root, name, path.read_text(encoding="utf-8").replace(old, new))
 
 
 def publish(root: Path, message="change", push=True) -> None:
@@ -152,7 +153,8 @@ def test_odd_names_in_a_subfolder(tmp_path):
     repo = tmp_path / "repo"
     git(tmp_path, "init", "-q", "-b", "main", "repo")
     tree = repo / "my tree ü"
-    names = ["methods/a b@2.yaml", "methods/[x]*.yaml", "methods/é.yaml"]
+    star = "" if sys.platform == "win32" else "*"  # not allowed in a Windows name
+    names = ["methods/a b@2.yaml", f"methods/[x]{star}.yaml", "methods/é.yaml"]
     for name in names:
         write(tree, name, "name: a\n")
     write(tree, "methods/x1.yaml", "name: bystander\n")
@@ -172,7 +174,7 @@ def test_odd_names_in_a_subfolder(tmp_path):
 def test_failing_hook_leaves_everything(pair):
     _, anna, _ = pair
     hook = anna / ".git/hooks/pre-commit"
-    hook.write_text("#!/bin/sh\necho 'no tabs allowed' >&2\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'no tabs allowed' >&2\nexit 1\n", newline="\n")
     hook.chmod(0o755)
     edit(anna, "label: one", "label: 10")
     write(anna, "methods/new.yaml", "name: new\n")
@@ -391,7 +393,7 @@ def test_offline_refused_and_no_remote(pair, tmp_path):
     edit(anna, "label: one", "label: 2")
     backend.commit_pending("mine")
     hook = remote / "hooks/pre-receive"
-    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.write_text("#!/bin/sh\nexit 1\n", newline="\n")
     hook.chmod(0o755)
     refused = backend.sync(True, True, "ff", "ask")
     assert refused.state == "error"

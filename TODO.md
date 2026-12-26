@@ -95,6 +95,7 @@ missing:
 - [ ] Standards / CT browser; scaffolding datasets, codelists and variables from standards.
 - [ ] Autosave.
 - [ ] Commits run on the GUI thread: a slow hook or svn server freezes the window.
-- [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
+- [ ] GUI binaries, never run: the release workflow, the macOS, Windows and aarch64
+  builds, and replacing Qt in a built folder.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
   Dragging datasets with a real mouse is untested.

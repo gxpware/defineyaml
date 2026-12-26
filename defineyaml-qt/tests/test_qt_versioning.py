@@ -274,7 +274,7 @@ def test_off_by_default_then_commit_now(qapp, repo):
 def test_a_failing_hook_keeps_the_save_and_says_so_once(versioned, qapp, repo):
     window = versioned
     hook = repo / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\necho 'not today' >&2\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'not today' >&2\nexit 1\n", newline="\n")
     hook.chmod(0o755)
     window.answers["error"] = [None]
     for text in ("one", "two"):
