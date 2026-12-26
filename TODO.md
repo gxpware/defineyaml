@@ -67,10 +67,16 @@ What was found and why each fix took its shape:
 - [x] A secret per run, a `Host` check, and a free port when 8765 is taken (`access.py`,
   `serve.py`, `test_access.py`). Before, a second user got the first user's editor.
 
+## Done (2026-12-26): editor helpers
+
+- [x] Badger / raccoon tips in the web editor and Check dialog, texts in
+  `defineyaml_ui/helpers.py` (design log §1 "Helpers").
+
 ## Open
 
-- [ ] Two people editing one tree: the last save silently wins. Refuse a save if the file
-  changed since it was opened.
+- [ ] The desktop editor should show the same helpers through `helpers.tips_for`.
+- [ ] Two people editing one tree in the web editor: the last save silently wins. Refuse a
+  save if the file changed since it was opened (the desktop editor does).
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.
 - [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).

@@ -1,6 +1,6 @@
 # Editor UAT
 
-Browser-driven acceptance tests for the editor and the Standards & CT window: 120 cases
+Browser-driven acceptance tests for the editor and the Standards & CT window: 123 cases
 in 14 areas, acting through the UI and checking files on disk and/or the built
 define.xml. Not in `pytest` (needs a browser, ~15 min). Design notes:
 [`../CLAUDE.md`](../CLAUDE.md) §1 "Testing".
@@ -40,7 +40,7 @@ The exit code is 0 only when every case passes.
 | Suite | Covers |
 |---|---|
 | `s01_launcher` | launcher, browse/open, create a tree, import a define.xml, Recent, Switch…, a `--source` that doesn't exist |
-| `s02_navigation` | overview, sidebar filter and collapse (narrow windows), hash routing and missing objects, object labels, unsaved-changes guard, Ctrl+S, autosave, beforeunload |
+| `s02_navigation` | overview, sidebar filter and collapse (narrow windows), hash routing and missing objects, object labels, unsaved-changes guard, Ctrl+S, autosave, beforeunload, helper tips |
 | `s03_save` | comments/layout kept, Form/JSON, server validation, cleared fields, byte-identical untouched saves |
 | `s04_datasets` | metadata collapse, columns (⚙), ⤢ details, row filter/actions, reorder, Class enum, dataset order, delete, button layout and tooltips |
 | `s05_variables` | origins, codelist picker, Same As, yes-only flags, ✎ variable rename |
@@ -50,7 +50,7 @@ The exit code is 0 only when every case passes.
 | `s09_where_valuelists` | join-comment rule, condition suggestions, Applies-when radio |
 | `s10_arm` | result sections, Reason/Purpose, records used, programming code |
 | `s11_rename` | Rename…, path rename, taken names, Name-field rename, Duplicate…, document entry ✎ |
-| `s12_check_render` | Check dialog (grouping, filter), persistent findings (badges, Problems panel, stale), define.xml/html tabs, broken references, usages |
+| `s12_check_render` | Check dialog (grouping, filter), persistent findings (badges, Problems panel, stale), define.xml/html tabs, broken references, usages, the helper line |
 | `s13_standards` | standards editor, folder, scaffolding from IG/CT, IG hints, missing codelists, study |
 | `s14_ct_browser` | the Standards & CT window: local folder, search, NCI EVS, Save to folder |
 

@@ -300,3 +300,55 @@ def run(s):
         pg.wait_for_timeout(300)
         expect(s.sidebar_item("whereclauses", "alt-week4").count() == 1, "filtered")
         pg.fill("#sidebar-filter-input", "")
+
+    helpers = pg.locator("#helpers")
+    tip = pg.locator("#helpers .helper-text")
+
+    @s.case(
+        "N-13",
+        "Helpers tip shows, follows the open object and its unsaved edits; Next tip steps",
+        "navigation",
+    )
+    def _(ev):
+        s.go("")
+        expect(helpers.get_attribute("aria-label") == "Helpers", "labelled region")
+        overview = tip.inner_text()
+        s.open("codelists", "acn")
+        unused = tip.inner_text()
+        ev.append(f"overview: {overview!r}; acn: {unused!r}")
+        expect(unused != overview and "Nothing references" in unused, "object's tip")
+        expect(unused.startswith("Raccoon:"), "speaker named for screen readers")
+        nxt = pg.locator("#helpers button:has-text('Next tip')")
+        nxt.focus()
+        pg.keyboard.press("Enter")
+        expect(tip.inner_text() != unused, "next tip")
+        expect(
+            pg.evaluate("document.activeElement.textContent") == "Next tip",
+            "focus stays on the button",
+        )
+        s.field("Label").fill("changed")
+        pg.wait_for_timeout(800)
+        ev.append(f"after an edit: {tip.inner_text()!r}")
+        expect("Unsaved changes" in tip.inner_text(), "unsaved tip")
+        s.save()
+        expect("Unsaved changes" not in tip.inner_text(), "gone after save")
+
+    @s.case(
+        "N-14",
+        "Hiding helpers survives a reload; the overview brings them back",
+        "navigation",
+    )
+    def _(ev):
+        s.go("")
+        restore = pg.locator("button:has-text('Show helpers')")
+        expect(restore.count() == 0, "no restore button while shown")
+        pg.click("#helpers button:has-text('Hide')")
+        pg.wait_for_timeout(500)
+        expect(not helpers.is_visible() and restore.count() == 1, "hidden")
+        pg.reload()
+        pg.wait_for_timeout(1500)
+        ev.append(f"after reload visible: {helpers.is_visible()}")
+        expect(not helpers.is_visible(), "still hidden")
+        restore.click()
+        pg.wait_for_timeout(800)
+        expect(helpers.is_visible() and restore.count() == 0, "back")

@@ -72,6 +72,26 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **In-page dialogs** instead of `alert`/`confirm`/`prompt`: native ones block, and can't
   validate inline.
 
+### Helpers
+
+- **One UI-independent module** (`helpers.py`: `tips_for(context)`, no web imports): a
+  second front end shows the same advice instead of growing its own copy. The caller
+  sends what it already knows (object, unsaved, unused, check counts), so the function is
+  pure and `POST /api/helpers` reads and writes nothing (POST only for the body size).
+- **Rules**: every tip names the repo document its claim rests on (`source`); at most
+  160 characters; emoji and text only. Tips never replace or
+  reword a real message, never appear in confirm or delete dialogs, never block, and
+  never reach YAML, define.xml or define.html.
+- **Voice**: sarcastic, ironic, darkly humorous, with film quotes, because this should not
+  be another boring corporate app. The fact comes first and must stay true without the
+  joke. Never joke about trial subjects, adverse events or self-harm, never blame the user, never
+  suggest hiding anything from a reviewer.
+- **Random start** among the general tips, so a page doesn't repeat its joke on every
+  visit; a tip about the object's current state always goes first.
+- **Not per keystroke**: asked after navigation, save and check, and once when the object
+  turns unsaved; an unchanged context isn't sent again. No `aria-live`, so navigation
+  isn't narrated.
+
 ### References and renames
 
 - **"Used by" scans raw YAML, not the linker** (`usages.py`): the linker needs the whole
@@ -123,7 +143,7 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 
 ### Testing
 
-`uat/` - 120 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 123 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser
