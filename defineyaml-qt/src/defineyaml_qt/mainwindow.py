@@ -63,9 +63,9 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
         self.launcher = Launcher()
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
-        self.tabs.tabBar().setDrawBase(False)
         self.tabs.setMovable(True)
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setDrawBase(False)  # document mode draws a white line
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.stack = QStackedWidget()
