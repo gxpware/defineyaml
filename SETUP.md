@@ -30,7 +30,7 @@ the editor).
 
 ```sh
 uv run define                                  # editor launcher
-uv run define edit --source path/to/define     # editor on a tree, 127.0.0.1:8765
+uv run define edit --source path/to/define     # editor on a tree; opens the link it prints
 uv run pytest                                  # both packages, ~1.5 min
 uv run pytest defineyaml/tests/test_roundtrip.py -q   # import→build gate
 uv run pre-commit run --all-files

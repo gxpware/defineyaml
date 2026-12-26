@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -16,6 +17,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+from http.cookiejar import CookieJar
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -157,22 +159,33 @@ class Server:
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+        # The link with this run's secret signs a client in: urllib here, a browser
+        # context in sign_in().
+        self.http = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(CookieJar())
+        )
         for _ in range(80):
-            try:
-                self.get("/api/info")
+            found = re.search(r"open (http\S+)", self.log.read_text())
+            if found:
+                self.link = found[1]
+                self.http.open(self.link, timeout=90).close()
                 return
-            except (OSError, urllib.error.URLError):
-                time.sleep(0.4)
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.4)
         raise RuntimeError(f"server didn't start: {self.log.read_text()[-2000:]}")
 
+    def sign_in(self, context):
+        context.request.get(self.link)
+
     def get(self, path, raw=False):
-        with urllib.request.urlopen(self.base + path, timeout=90) as r:
+        with self.http.open(self.base + path, timeout=90) as r:
             body = r.read().decode()
         return body if raw else json.loads(body)
 
     def status_of(self, path):
         try:
-            with urllib.request.urlopen(self.base + path, timeout=90) as r:
+            with self.http.open(self.base + path, timeout=90) as r:
                 return r.status, r.read().decode()
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode()
@@ -210,6 +223,7 @@ class Suite:
         self.ctx = browser.new_context(
             viewport={"width": viewport[0], "height": viewport[1]}
         )
+        self.srv.sign_in(self.ctx)
         self.pg = self.ctx.new_page()
         self.results: list[dict] = []
         self.console: list[str] = []

@@ -7,43 +7,38 @@ bundled static assets, the XSLT and uvicorn's backends. Standard library only.
 
 from __future__ import annotations
 
-import socket
+import re
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
+from http.cookiejar import CookieJar
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 STARTUP_SECONDS = 60
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+# Keeps the cookie that the printed link sets.
+SIGNED_IN = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
 
 
 def fetch(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=60) as response:
+    with SIGNED_IN.open(url, timeout=60) as response:
         return response.read()
 
 
-def wait_until_up(url: str, server: subprocess.Popen) -> None:
+def printed_link(log: Path, server: subprocess.Popen) -> str:
     deadline = time.monotonic() + STARTUP_SECONDS
     while time.monotonic() < deadline:
+        found = re.search(r"open (http://\S+)", log.read_text(encoding="utf-8"))
+        if found:
+            return found[1]
         if server.poll() is not None:
-            sys.exit(f"define edit exited with {server.returncode}")
-        try:
-            fetch(url)
-        except urllib.error.HTTPError:
-            raise
-        except OSError:
-            time.sleep(0.5)
-        else:
-            return
+            sys.exit(f"define edit exited with {server.returncode}: {log.read_text()}")
+        time.sleep(0.5)
     sys.exit(f"define edit did not answer within {STARTUP_SECONDS} s")
 
 
@@ -63,12 +58,21 @@ def main() -> None:
         if b"<ItemGroupDef" not in xml.read_bytes():
             sys.exit("the built define.xml has no datasets")
 
-        port = free_port()
-        base = f"http://127.0.0.1:{port}"
-        args = ["edit", "--source", str(tree), "--port", str(port), "--no-open"]
-        server = subprocess.Popen([binary, *args])
+        log = Path(tmp) / "server.log"
+        args = ["edit", "--source", str(tree), "--port", "0", "--no-open"]
+        with log.open("w", encoding="utf-8") as out:
+            server = subprocess.Popen([binary, *args], stdout=out, stderr=out)
         try:
-            wait_until_up(f"{base}/", server)
+            link = printed_link(log, server)
+            base = link.partition("/?")[0]
+            try:
+                urllib.request.urlopen(base, timeout=60).close()
+            except urllib.error.HTTPError as exc:
+                if exc.code != 401:
+                    raise
+            else:
+                sys.exit("the editor answered without its link")
+            fetch(link)
             for path, expected in {
                 "/": b"<html",
                 "/static/app/boot.js": b"function",

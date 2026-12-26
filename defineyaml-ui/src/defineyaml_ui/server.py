@@ -119,10 +119,11 @@ def create_app(source: Path | None) -> FastAPI:
 
     @app.middleware("http")
     async def same_origin_writes(request, call_next):
-        # The server listens on a fixed localhost port, so any web page the user opens
-        # could fire a no-preflight POST at it (text/plain body, query-string params)
-        # and write a tree into an arbitrary folder. Browsers send Origin on every
-        # cross-origin non-GET request; refuse one that isn't this server's own.
+        # Second line behind AccessGuard's cookie, which browsers also send from pages on
+        # other localhost ports (same site). Such a page could fire a no-preflight
+        # POST (text/plain body, query-string params) and write a tree into an
+        # arbitrary folder. Browsers send Origin on every cross-origin non-GET
+        # request; refuse one that isn't this server's own.
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             origin = request.headers.get("origin")
             cross_site = request.headers.get("sec-fetch-site") == "cross-site"
