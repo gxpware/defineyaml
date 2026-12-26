@@ -243,6 +243,10 @@ The desktop editor is a folder to unpack anywhere, no installer. Run `define-gui
 Nothing is signed, so Windows and macOS will say so. Qt is inside under the LGPL: see
 `THIRD_PARTY_NOTICES` in the download.
 
+The downloads don't include CDISC's XSD files. For schema validation there, point
+`DEFINEYAML_SCHEMA_DIR` at a copy of [`define-xml/schema/`](define-xml/schema/). Without it, Check says
+plainly that schema validation didn't run. Lint works either way.
+
 Then, on the submission you already have:
 
 ```sh

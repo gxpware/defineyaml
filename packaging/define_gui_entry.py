@@ -60,6 +60,7 @@ def smoke(source: Path, out: Path) -> int:
     wait()
     if window.checks.result is not None:
         report["findings"] = window.checks.totals()
+        report["xsd_ran"] = window.checks.result.xsd_ran
     window.export(out / "define.xml")
     wait()
     window.remove_previews()

@@ -86,6 +86,8 @@ What was found and why each fix took its shape:
 - [ ] Restoring a deleted object from the tree's history.
 - [ ] History of a new or imported tree starts with the user's own first commit.
 - [ ] Not checked: DEFINEXML.md §4.
+- [ ] The downloads carry no XSDs, so they can't validate against the schema. The schema files
+  state no redistribution terms: check CDISC's before bundling them.
 
 # Desktop editor (defineyaml-qt)
 

@@ -40,11 +40,15 @@ def run_program(program: Path, tmp: Path) -> None:
     env = os.environ | home | {"QT_QPA_PLATFORM": "offscreen"}
     env["XDG_CONFIG_HOME"] = str(tmp / "home" / ".config")
 
-    smoke = env | {"DEFINE_GUI_SMOKE": str(out)}
+    # the build carries no XSDs; the user can point it at a copy
+    schemas = str(REPO / "define-xml" / "schema")
+    smoke = env | {"DEFINE_GUI_SMOKE": str(out), "DEFINEYAML_SCHEMA_DIR": schemas}
     subprocess.run([program, tree], env=smoke, check=True, timeout=TIMEOUT)
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     print(report, flush=True)
-    failed = [key for key in ("opened", "edited", "saved") if not report.get(key)]
+    failed = [
+        key for key in ("opened", "edited", "saved", "xsd_ran") if not report.get(key)
+    ]
     if failed or report["errors"] or "findings" not in report:
         sys.exit(f"the program failed: {failed or report['errors'] or 'no check'}")
     if not any(

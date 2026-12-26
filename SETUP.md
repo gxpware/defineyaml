@@ -80,7 +80,8 @@ uv run python packaging/smoke_test.py dist/define  # import, build, serve
 
 [`packaging/define.spec`](packaging/define.spec) bundles both packages' data files
 (static assets, XSLT; found via `Path(__file__).parent`) and uvicorn's lazily imported
-submodules. No XSD is bundled.
+submodules. No XSD is bundled; `DEFINEYAML_SCHEMA_DIR` points it at a copy (the smoke
+tests do).
 
 | OS | Notes |
 |---|---|
