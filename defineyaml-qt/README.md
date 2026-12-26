@@ -34,7 +34,9 @@ separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)
   `oid:LITERAL` in a reference field writes `{oid: LITERAL}`.
 - **Where** clauses: a named clause, inline conditions or `any:` alternatives. Conditions
   are a table of variable, comparator and values, with values suggested from the
-  variable's codelist.
+  variable's codelist and the clause read back in words under the table.
+- **Used by**, at the foot of a tab: what references the object; a click goes to the
+  referencing field. An unused codelist, method, comment, where clause or value list says so.
 - **Pages**: numbers, named destinations or a first-last range; several under *Page refs*.
   *Translations* is a field / language / text table. Program code has a monospace editor.
 - **Codelists**: switch between terms and external dictionary (undoable), link (with a
@@ -64,7 +66,8 @@ separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)
   - *Dictionary* of an external codelist has a menu of CT names.
 - **Amber** marks, on a field or cell, what is worth a look but saves: variable names and
   labels over the xpt limits, values outside Define-XML's lists, a missing join comment,
-  keys that aren't variables, a Collected origin without its CRF page, and the like.
+  keys, value list or analysis variables that aren't in their dataset, `<`/`>` on coded
+  text in a condition, a Collected origin without its CRF page, and the like.
 - **Version control** (only for a tree under git or svn, using the installed `git` /
   `svn`; menu *Version control*, button bottom right, everything off until you switch it
   on under *Settings*, per user and tree):
@@ -100,7 +103,10 @@ separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)
     attached IG, as an edit of the tab to review and save.
 - The **standards** tab shows what the folder holds, creates it, and adds one of its files
   as a standard.
-- **Check** (F5): lint, build and XSD; double-click a finding to open it.
+- **Check** (F5): lint, build and XSD; double-click a finding to open it. The sidebar
+  then counts errors and warnings per object and kind, and an object's tab lists its own
+  problems (a click goes to the field). After an edit both are marked out of date: the
+  counts turn italic in brackets.
 - **Export define.xml** (Ctrl+E) and **Preview define.html** (opened in your browser from
   a temporary file).
 
@@ -110,5 +116,5 @@ stack.
 
 ## Not in the desktop editor
 
-Use `define edit` for the *Used by* list of an object (here: shown when you delete it)
-and the check's error badges in the sidebar.
+The sidebar does not mark unused objects (`define edit` does): the Overview counts them
+and each one's tab says so.

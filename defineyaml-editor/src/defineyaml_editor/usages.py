@@ -65,6 +65,8 @@ class Usage:
     key: str
     label: str
     field: str
+    path: tuple  # to that field, in the referencing object
+    row: str  # the name of the list row holding it: a variable, a value list entry
 
 
 @dataclass
@@ -94,35 +96,38 @@ def _identity_slug(kind: str, key: str, data: dict) -> str | None:
     return oidmod.slugify(name) if name else None
 
 
-def _walk(data, dataset_name: str | None, edges: list[tuple[str, str, str]]):
-    """Depth-first walk collecting (target_kind, target_text, field_name) edges out
-    of one object's data. `dataset_name` is the owning dataset's own name, when this
+def _walk(data, dataset_name: str | None, edges: list, path: tuple = (), row: str = ""):
+    """Depth-first walk collecting (target_kind, target_text, field_name, path, row)
+    edges out of one object's data. `dataset_name` is the owning dataset's own name, when this
     object is a dataset - needed to resolve a bare (undotted) valuelist: reference,
     which is relative to the dataset it's written in.
     """
     if isinstance(data, dict):
+        if path and isinstance(path[-1], int):
+            row = str(data.get("name") or data.get("variable") or row)
         for k, v in data.items():
+            at = (*path, k)
             if k == "valuelist" and isinstance(v, str):
                 target = (
                     v if "." in v else (f"{dataset_name}.{v}" if dataset_name else v)
                 )
-                edges.append(("valuelists", target, k))
+                edges.append(("valuelists", target, k, at, row))
                 continue
             if k == "where" and isinstance(v, dict) and isinstance(v.get("any"), list):
                 # where: {any: [...]} - each string branch names a where clause.
                 for branch in v["any"]:
                     if isinstance(branch, str):
-                        edges.append(("whereclauses", branch, k))
+                        edges.append(("whereclauses", branch, k, at, row))
                     else:
-                        _walk(branch, dataset_name, edges)
+                        _walk(branch, dataset_name, edges, at, row)
                 continue
             if k in _FIELD_TARGET_KIND and isinstance(v, str):
-                edges.append((_FIELD_TARGET_KIND[k], v, k))
+                edges.append((_FIELD_TARGET_KIND[k], v, k, at, row))
                 continue
-            _walk(v, dataset_name, edges)
+            _walk(v, dataset_name, edges, at, row)
     elif isinstance(data, list):
-        for item in data:
-            _walk(item, dataset_name, edges)
+        for i, item in enumerate(data):
+            _walk(item, dataset_name, edges, (*path, i), row)
 
 
 def _dataset_token(text: str) -> str:
@@ -184,17 +189,19 @@ def build_usage_graph(root: Path) -> dict[tuple[str, str], list[Usage]]:
         from_key: str,
         from_label: str,
         field_name: str,
+        path: tuple,
+        row: str,
     ):
         usages.setdefault((target_kind, target_key), []).append(
-            Usage(from_kind, from_key, from_label, field_name)
+            Usage(from_kind, from_key, from_label, field_name, path, row)
         )
 
     for (kind, key), data in raw.items():
         label = next((n.label for n in nodes[kind] if n.key == key), key)
         dataset_name = data.get("name") if kind == "datasets" else None
-        edges: list[tuple[str, str, str]] = []
+        edges: list = []
         _walk(data, dataset_name, edges)
-        for target_kind, target_text, field_name in edges:
+        for target_kind, target_text, field_name, path, row in edges:
             if target_kind == "__item__":
                 item_slug = ".".join(oidmod.slugify(p) for p in target_text.split("."))
                 # A value-level (3-part) item reference resolves to the same dataset as
@@ -204,13 +211,13 @@ def build_usage_graph(root: Path) -> dict[tuple[str, str], list[Usage]]:
                     candidate = ".".join(parts[:n])
                     if candidate in dataset_of_item:
                         t_kind, t_key = dataset_of_item[candidate]
-                        record(t_kind, t_key, kind, key, label, field_name)
+                        record(t_kind, t_key, kind, key, label, field_name, path, row)
                         break
                 continue
             if target_kind == "__dataset__":
                 target_slug = oidmod.slugify(_dataset_token(target_text))
                 for t_kind, t_key in index["datasets"].get(target_slug, []):
-                    record(t_kind, t_key, kind, key, label, field_name)
+                    record(t_kind, t_key, kind, key, label, field_name, path, row)
                 continue
             target_slug = (
                 oidmod.slugify(target_text)
@@ -218,7 +225,7 @@ def build_usage_graph(root: Path) -> dict[tuple[str, str], list[Usage]]:
                 else oidmod.path_to_slug(target_text)
             )
             for t_kind, t_key in index.get(target_kind, {}).get(target_slug, []):
-                record(t_kind, t_key, kind, key, label, field_name)
+                record(t_kind, t_key, kind, key, label, field_name, path, row)
 
     return usages
 
@@ -234,7 +241,14 @@ def usages_for(root: Path, kind: str, key: str) -> dict:
     used_by = graph.get((kind, key), [])
     return {
         "used_by": [
-            {"kind": u.kind, "key": u.key, "label": u.label, "field": u.field}
+            {
+                "kind": u.kind,
+                "key": u.key,
+                "label": u.label,
+                "field": u.field,
+                "path": u.path,
+                "row": u.row,
+            }
             for u in used_by
         ],
         "orphan": kind in _ORPHAN_KINDS and not used_by,

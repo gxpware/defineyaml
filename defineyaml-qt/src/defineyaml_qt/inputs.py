@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from defineyaml.models.whereclause import Comparator
+from defineyaml_editor.where_values import clause_preview, comparator_note
 
 from .document import MISSING, same
 from .schema import FieldSpec
@@ -135,8 +136,8 @@ class ConditionsTable(QWidget):
         self.height_in_rows = rows  # least, most
         self.rows: list = []
         self.variable_names: Callable[[], list[str]] = list
-        # variable -> ([(code, decode)], note)
-        self.suggest: Callable[[str], tuple[list, str]] = lambda _: ([], "")
+        # variable -> ([(code, decode)], note, data type)
+        self.suggest: Callable[[str], tuple[list, str, str]] = lambda _: ([], "", "")
         self._filling = False
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
@@ -156,6 +157,11 @@ class ConditionsTable(QWidget):
         self.table.itemChanged.connect(self._cell_changed)
         self.table.currentCellChanged.connect(lambda *_: self._show_values())
         box.addWidget(self.table)
+        self.readback = QLabel()
+        self.readback.setWordWrap(True)
+        self.readback.setTextFormat(Qt.TextFormat.PlainText)
+        self.readback.setAccessibleName("The clause in words")
+        box.addWidget(self.readback)
 
         self.panel = QWidget()
         inner = QVBoxLayout(self.panel)
@@ -241,7 +247,28 @@ class ConditionsTable(QWidget):
             entry = QListWidgetItem(str(value))
             entry.setFlags(entry.flags() | Qt.ItemFlag.ItemIsEditable)
             self.values.addItem(entry)
-        terms, note = self.suggest(ref_text(item.get("variable")))
+        self._filling = False
+        self.show_notes()
+
+    def show_notes(self) -> None:
+        """The clause in words, and the current row's suggestions and notes."""
+        self.readback.setText(
+            clause_preview(
+                [
+                    {**r, "variable": ref_text(r.get("variable"))}
+                    for r in self.rows
+                    if isinstance(r, dict)
+                ],
+                lambda v: {str(c): d for c, d in self.suggest(v)[0]},
+            )
+        )
+        row = self.current_row()
+        if not (0 <= row < len(self.rows) and isinstance(self.rows[row], dict)):
+            return
+        item = self.rows[row]
+        values = item.get("values")
+        terms, note, type_ = self.suggest(ref_text(item.get("variable")))
+        self._filling = True
         typed = self.value.currentText()
         self.value.clear()
         for code, decode in terms:
@@ -257,10 +284,13 @@ class ConditionsTable(QWidget):
             else []
         )
         self.note.setText(note or f"{len(terms)} value(s) suggested by the codelist.")
-        self.off_list.setText(
-            f"Not in the codelist: {', '.join(off)} (codes are case-sensitive)."
-        )
-        self.off_list.setVisible(bool(off))
+        cautions = [comparator_note(item.get("comparator"), type_, terms)]
+        if off:
+            cautions.append(
+                f"Not in the codelist: {', '.join(off)} (codes are case-sensitive)."
+            )
+        self.off_list.setText("\n".join(filter(None, cautions)))
+        self.off_list.setVisible(any(cautions))
         self._filling = False
 
     def _emit(self) -> None:

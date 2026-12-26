@@ -35,12 +35,14 @@ from defineyaml.models import (
     parse_codelist,
 )
 from defineyaml_editor import ct_terms, standard_scaffold
+from defineyaml_editor.findings import field_for_finding
 
 from . import cautions
 from .document import MISSING, Document, FieldPath, same
 from .forms import Field, Form
 from .hints import StandardHints
-from .inputs import ConditionsEditor, conditions_accept
+from .inputs import ConditionsEditor, ConditionsTable, conditions_accept
+from .object_notes import Problems, UsedBy
 from .refs import RefIndex
 from .schema import MAIN_LIST, FieldSpec, describe
 from .standards_panel import FolderPanel
@@ -174,8 +176,14 @@ class ObjectEditor(QWidget):
         self.error_list.itemActivated.connect(self._go_to_error)
         self.error_list.itemClicked.connect(self._go_to_error)
         box.addWidget(self.error_list)
+        self.problems = Problems()
+        self.problems.chosen.connect(self.show_problem)
+        box.addWidget(self.problems)
         self.body = QVBoxLayout()
         box.addLayout(self.body, 1)
+        self.used_by = UsedBy()
+        self.used_by.chosen.connect(self.goto_requested)
+        box.addWidget(self.used_by)
         self._build()
         QApplication.instance().focusChanged.connect(self._new_session)
 
@@ -301,17 +309,40 @@ class ObjectEditor(QWidget):
     def add_from_standards(self) -> None:
         self.standards_requested.emit(self, "variables")
 
-    def value_suggestions(self, variable: str, dataset: str) -> tuple[list, str]:
-        """([(code, decode)], a note) for a condition on `variable`."""
+    def value_suggestions(self, variable: str, dataset: str) -> tuple[list, str, str]:
+        """([(code, decode)], a note, the data type) for a condition on `variable`."""
         if not variable or variable.startswith("oid:"):
-            return [], ""
+            return [], "", ""
         ref = variable if "." in variable else f"{dataset}.{variable}"
-        options = self.refs.value_options(ref)
+        options = self.hints.values(ref, self.refs.generation)
+        if options is None:
+            return [], "Looking up the values...", ""
         terms = [(t["code"], t.get("decode")) for t in options["terms"]]
-        return terms, options["message"] or ""
+        return terms, options["message"] or "", options["type"] or ""
+
+    def load_used_by(self) -> None:
+        kind = self.document.kind
+        if not (tree.KIND_SPECS[kind].singleton or self.document.is_new):
+            self.used_by.load(
+                self.document.root, kind, self.document.key, self.refs.generation
+            )
+
+    def show_problem(self, finding) -> None:
+        """Go to the variable and field a finding of this object is about."""
+        if finding.variable:
+            names = Variable.model_fields
+            field = field_for_finding(finding.rule, finding.message, names)
+            self.select_variable(finding.variable, field or "name")
+        else:
+            field = field_for_finding(
+                finding.rule, finding.message, self.model_class.model_fields
+            )
+            if field:
+                self.focus_path((field,))
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self.load_used_by()
         if self.split and not self._sized:
             # after the first layout, when the form knows its height
             QTimer.singleShot(0, self._size_split)
@@ -410,6 +441,8 @@ class ObjectEditor(QWidget):
             field.show_hints()
         if isinstance(self.listing, ListEditor):
             self.listing.show_hints()
+        for table in self.findChildren(ConditionsTable):
+            table.show_notes()
 
     def _variable_hint(self, row: int) -> dict | None:
         """What the attached IGs say about the variable in this row."""
@@ -478,8 +511,11 @@ class ObjectEditor(QWidget):
             if not hint:
                 return ""
             value = self.document.get(path)
+            saved = self.hints.tree_codelists(self.refs.generation)
+            if saved is None:  # being read
+                return ""
             return standard_scaffold.codelist_mismatch(
-                None if value is MISSING else value, hint, self.refs.codelists()
+                None if value is MISSING else value, hint, saved
             )
         return cautions.caution(self.document.kind, self.document.data, path, self.refs)
 
@@ -613,12 +649,12 @@ class ObjectEditor(QWidget):
         else:
             self.form.focus_path(path)
 
-    def select_variable(self, name: str) -> None:
+    def select_variable(self, name: str, field: str = "name") -> None:
         if not self.listing or self.document.kind != "datasets":
             return
         for row, var in enumerate(self.listing.model.items()):
             if isinstance(var, dict) and var.get("name") == name:
-                self.focus_path(("variables", row, "name"))
+                self.focus_path(("variables", row, field))
 
     def _go_to_error(self, item: QListWidgetItem) -> None:
         self.focus_path(item.data(Qt.ItemDataRole.UserRole))

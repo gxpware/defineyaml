@@ -8,8 +8,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from defineyaml_editor import standard_scaffold
+from defineyaml_editor import standard_scaffold, where_values
 
+from .refs import RefIndex
 from .tasks import background
 
 
@@ -75,6 +76,19 @@ class StandardHints(QObject):
         background(self, work, done, failed)
         return None
 
+    def _newest(self, key: tuple, generation: int, read):
+        """An answer that ages with every save: the last one until the new one is read,
+        so that notes don't blink. Only the newest is kept."""
+        found = self._get((*key, generation), read)
+        if found is None:
+            return self._cache.get(key)
+        if self._cache.get(key) is not found:
+            self._cache[key] = found
+            for k in [k for k in self._asked if k[:-1] == key and k[-1] < generation]:
+                self._asked.discard(k)
+                self._cache.pop(k, None)
+        return found
+
     def variables(self) -> list | None:
         """For standard_scaffold.hints_for."""
         return self._get("ig", standard_scaffold.ig_variables)
@@ -86,6 +100,20 @@ class StandardHints(QObject):
             lambda root: standard_scaffold.codelist_reference(root, name, nci_code),
         )
         return found if found and found["found"] else None
+
+    def tree_codelists(self, generation: int) -> list | None:
+        """RefIndex.codelists; `generation` is RefIndex.generation."""
+        return self._newest(
+            ("codelists",), generation, lambda root: RefIndex(root).codelists()
+        )
+
+    def values(self, variable: str, generation: int) -> dict | None:
+        """What a condition on DATASET.VARIABLE can compare against."""
+        return self._newest(
+            ("values", variable),
+            generation,
+            lambda root: where_values.value_options(root, variable),
+        )
 
     def dictionaries(self) -> list[str] | None:
         found = self._get("dictionaries", standard_scaffold.external_dictionary_names)

@@ -39,6 +39,7 @@ _FILTERS = {
 
 class CheckPanel(QWidget):
     open_finding = Signal(object)  # checks.Finding
+    changed = Signal()  # a new result, or the old one went stale
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -89,11 +90,13 @@ class CheckPanel(QWidget):
         if totals is not None:
             self._verdict = quips.verdict(totals["errors"], totals["warnings"])
         self._fill()
+        self.changed.emit()
 
     def mark_stale(self) -> None:
         if self.result is not None and not self.stale:
             self.stale = True
             self._summarise()
+            self.changed.emit()
 
     def totals(self) -> dict | None:
         """What defineyaml_editor.helpers calls `check`."""

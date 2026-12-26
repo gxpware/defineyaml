@@ -37,7 +37,8 @@ widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / 
 `tables.py` -> `editor.py` -> `mainwindow.py` + `actions.py`, `edit_actions.py`, `watch.py`,
 `version_actions.py` (+ `history.py`, `conflicts.py`, `version_settings.py`), `autosave.py`,
 `standards_actions.py` (+ `standards_window.py`, `standards_dialogs.py`,
-`standards_model.py`, `standards_panel.py`), `hints.py`, `cautions.py`.
+`standards_model.py`, `standards_panel.py`), `hints.py`, `cautions.py`,
+`object_notes.py` (problems and used-by of a tab).
 
 - **Forms are generated from the pydantic models**; `schema.py` holds the only overrides.
   A new model field appears without code here. A value whose shape the widget can't hold
@@ -177,3 +178,6 @@ The first version was plain Qt and was rejected as "very boring, very corporate"
   drag events itself. A dataset dropped by a mouse must go where the drop indicator is,
   which is not the row under it (fixed 2026-12-26).
 - Offscreen Qt prints `propagateSizeHints` warnings; harmless.
+- Anything that reads every codelist (`RefIndex.codelists`, `where_values.value_options`)
+  took 0.5 s on 500 codelists: it goes through `StandardHints`, keyed on
+  `RefIndex.generation`, and the caller shows nothing until `changed` (2026-12-26).

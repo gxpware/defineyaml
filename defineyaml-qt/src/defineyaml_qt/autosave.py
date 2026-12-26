@@ -132,6 +132,8 @@ class AutosaveActions:
             if new_name:
                 document.data["name"] = new_name
         self.refs.invalidate()
+        if current := self.current():
+            current.load_used_by()
         if tree.list_items(self.root, kind) != listed:
             self.sidebar.load(self.root)
         self.checks.mark_stale()

@@ -16,6 +16,7 @@ doesn't blank the picker. Names match with core's slug functions, the way a buil
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from defineyaml import oid as oidmod
@@ -222,3 +223,46 @@ def value_options(root: Path, variable_ref: str) -> dict:
     if result["message"] is None:
         result["message"] = f"{parts[0]}.{parts[1]} has no codelist - type values"
     return result
+
+
+_WORDS = {
+    "EQ": "=",
+    "NE": "\u2260",
+    "LT": "<",
+    "LE": "\u2264",
+    "GT": ">",
+    "GE": "\u2265",
+    "IN": "in",
+    "NOTIN": "not in",
+}
+_ORDERING = ("LT", "LE", "GT", "GE")
+
+
+def comparator_note(comparator, type_: str | None, terms: list) -> str:
+    """An ordering comparator on coded text is almost never what was meant."""
+    if comparator in _ORDERING and type_ == "text" and terms:
+        return f"{comparator} on coded text compares spellings, not order."
+    return ""
+
+
+def clause_preview(conditions: list, decodes: Callable[[str], dict]) -> str:
+    """The clause read back in plain words, as the web editor's where-builder does.
+    `decodes(variable)` is {code: decode} of what that variable can be."""
+    parts = []
+    for c in conditions:
+        if not isinstance(c, dict):
+            continue
+        variable, comparator = str(c.get("variable") or ""), c.get("comparator")
+        known = decodes(variable) if variable else {}
+        values = c.get("values")
+        values = [str(v) for v in values] if isinstance(values, list) else []
+        shown = [f'"{v}" ({known[v]})' if known.get(v) else f'"{v}"' for v in values]
+        if comparator in ("IN", "NOTIN"):
+            text = f"({', '.join(shown) or '?'})"
+        else:
+            text = shown[0] if shown else "?"
+        word = _WORDS.get(comparator, comparator or "?")
+        parts.append(f"{variable or '?'} {word} {text}")
+    if not parts:
+        return "No conditions yet - the clause matches nothing until one is added."
+    return "Applies when " + "  AND  ".join(parts)

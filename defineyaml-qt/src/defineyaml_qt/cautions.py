@@ -103,6 +103,18 @@ def caution(kind: str, data: dict, path: tuple, refs) -> str:
         person = value in ("Investigator", "Subject")
         if parent.get("type") == "Collected" and person and not cites:
             return "A Collected origin from the Investigator or Subject should cite its CRF page."
+    elif kind == "valuelists" and path == ("variable",):
+        ds = str(data.get("dataset") or "")
+        known = refs.names("variables", dataset=ds)
+        if value and known and str(value) not in known:
+            return f"{ds} has no saved variable {value}."
+    elif kind == "analysis_results" and key == "variables" and "dataset" in parent:
+        ds = str(parent.get("dataset") or "")
+        known = refs.names("variables", dataset=ds)
+        names = value if isinstance(value, list) else []
+        missing = [n for n in names if isinstance(n, str) and known and n not in known]
+        if missing:
+            return f"Not variables of {ds}: {', '.join(missing)}."
     elif key == "same_as" and isinstance(value, str):
         if refs.names("items") and refs.resolve("items", value) is None:
             return f"{value} is not a saved variable (DATASET.VARIABLE)."

@@ -100,6 +100,7 @@ class MainWindow(
         )
         self.checks = CheckPanel()
         self.checks.open_finding.connect(self.open_finding)
+        self.checks.changed.connect(self._show_findings)
         self.check_dock = self._dock(
             "Check", "check", self.checks, Qt.DockWidgetArea.BottomDockWidgetArea
         )
@@ -474,10 +475,23 @@ class MainWindow(
         self.connect_editor(editor)
         self.undo_group.addStack(editor.undo_stack)
         self.tabs.addTab(editor, "")
+        self._show_problems(editor)
         self.stack.setCurrentWidget(self.tabs)
         self.tabs.setCurrentWidget(editor)
         self._retitle()
         return editor
+
+    def _show_findings(self) -> None:
+        result = self.checks.result
+        self.sidebar.set_findings(result.findings if result else (), self.checks.stale)
+        for editor in self.editors.values():
+            self._show_problems(editor)
+
+    def _show_problems(self, editor: ObjectEditor) -> None:
+        at = (editor.document.kind, editor.document.key)
+        result = self.checks.result
+        found = [f for f in result.findings if (f.kind, f.key) == at] if result else []
+        editor.problems.show_findings(found, self.checks.stale)
 
     def open_target(self, target: Target) -> None:
         self.open_object(target.kind, target.key, target.path)
@@ -705,6 +719,8 @@ class MainWindow(
 
     def tree_changed(self) -> None:
         self.refs.invalidate()
+        if editor := self.current():
+            editor.load_used_by()
         self.sidebar.load(self.root)
         self.checks.mark_stale()
         self._retitle()

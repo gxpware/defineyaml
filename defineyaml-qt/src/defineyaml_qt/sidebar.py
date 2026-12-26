@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
+    QHeaderView,
     QLineEdit,
     QMenu,
     QTreeWidget,
@@ -42,6 +44,13 @@ class Sidebar(QWidget):
         box.addWidget(self.filter)
         self.tree = DatasetTree()
         self.tree.setHeaderHidden(True)
+        self.tree.setColumnCount(2)  # the second: findings of the last check
+        header = self.tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setMinimumSectionSize(0)
+        self._findings: tuple = ((), False)  # findings, stale
         self.tree.setAccessibleName("Objects of the tree")
         self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.tree.itemActivated.connect(self._activated)
@@ -86,10 +95,47 @@ class Sidebar(QWidget):
             )
         if selected:
             self.select(*selected)
+        self._show_badges()
         self._apply_filter()
         if scrolled:
             self.tree.doItemsLayout()  # the scroll bar's range is set lazily
             self.tree.verticalScrollBar().setValue(scrolled)
+
+    def set_findings(self, findings, stale: bool) -> None:
+        self._findings = (findings, stale)
+        self._show_badges()
+
+    def _show_badges(self) -> None:
+        """Errors and warnings per object and per kind; info doesn't badge."""
+        findings, stale = self._findings
+        counts: dict = {}
+        for f in findings:
+            if f.severity in ("error", "warning") and f.kind:
+                for at in {(f.kind, f.key), (f.kind, None)}:
+                    counts.setdefault(at, {"error": 0, "warning": 0})[f.severity] += 1
+        colours = theme.colours
+        bad = QColor(colours.bad if colours else "#b00020")
+        gold = QColor(colours.gold if colours else "#8a5a00")
+        for item in self._all():
+            kind, key = item.data(0, _ROLE)
+            found = counts.get((kind, key))
+            text, tip = "", ""
+            if found:
+                errors, warnings = found["error"], found["warning"]
+                text = str(errors + warnings)
+                tip = f"{errors} errors, {warnings} warnings from the last check"
+                if stale:
+                    text = f"({text})"
+                    tip += " - out of date, edited since"
+                item.setForeground(1, QBrush(bad if errors else gold))
+            font = item.font(1)
+            font.setItalic(stale)
+            font.setBold(not stale)
+            item.setFont(1, font)
+            item.setText(1, text)
+            item.setToolTip(1, tip)
+            item.setData(1, Qt.ItemDataRole.AccessibleDescriptionRole, tip)
+        self.tree.setColumnHidden(1, not counts)
 
     def selected(self) -> tuple[str, str] | None:
         item = self.tree.currentItem()

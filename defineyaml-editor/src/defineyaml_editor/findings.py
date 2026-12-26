@@ -4,6 +4,8 @@ desktop editors.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Collection
 from pathlib import Path
 
 from defineyaml import tree
@@ -39,6 +41,14 @@ def variable_for_finding(data: dict, key: str, message: str) -> str | None:
         ):
             return name
     return None
+
+
+def field_for_finding(rule: str, message: str, fields: Collection[str]) -> str | None:
+    """The field of `fields` a lint finding is most likely about: lint names no field,
+    so it is read from the rule's name, then from the message."""
+    named = [rule.replace("-", "_"), *rule.split("-")]
+    words = re.findall(r"[a-z_]+", message.split(": ", 1)[-1])
+    return next((w for w in [*named, *words] if w in fields), None)
 
 
 def finding_dict(root: Path, f, datasets: dict[str, object]) -> dict:
