@@ -109,7 +109,7 @@ offscreen, then checks the notices and that Qt is separate files. As with `defin
 is bundled, so Check doesn't validate against the schema.
 
 On Linux the user's system provides what every desktop has (libEGL, libGL, fontconfig,
-freetype, D-Bus, GLib, X11, Wayland, zlib, zstd, libstdc++); the xcb and xkbcommon
+freetype, D-Bus, GLib, X11, Wayland, zlib, zstd, libstdc++); the xcb, xkbcommon and (aarch64) SM/ICE
 libraries are copied from the build machine, with their licences. Build on Debian or Ubuntu
 (or Arch): the notices come from `dpkg` or `pacman`.
 

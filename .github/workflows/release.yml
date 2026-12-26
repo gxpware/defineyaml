@@ -254,6 +254,7 @@ jobs:
       UV_PYTHON_PREFERENCE: only-managed
     steps:
       # what Qt loads: the build copies some of these in, the rest the user's desktop has
+      # (libsm6, libice6: only the aarch64 Qt needs them)
       - name: System deps
         if: runner.os == 'Linux'
         run: |
@@ -266,7 +267,7 @@ jobs:
             libxcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render0 libxcb-render-util0 \
             libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-util1 libxcb-xfixes0 \
-            libxcb-xkb1
+            libxcb-xkb1 libsm6 libice6
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0        # tags -> hatch-vcs version
