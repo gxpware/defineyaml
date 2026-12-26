@@ -4,10 +4,10 @@
 
 // ✎ on a documents/standards row whose name is saved (references are on disk): rename
 // it and every reference (tree-ops.js). Editing Name in the row changes only the entry.
-function entryRenameAction(kind) {
-  const saved = (item) => ((state.loaded || {})[kind] || []).some((e) => e && e.name === item.name);
+function entryRenameAction(field, rename) {
+  const saved = (item) => ((state.loaded || {})[field] || []).some((e) => e && e.name === item.name);
   return (item) => (saved(item)
-    ? [el("button", { class: "row-duplicate", type: "button", title: "Rename this entry and every reference to it", onclick: () => renameEntryEverywhere(kind, item) }, "✎")]
+    ? [el("button", { class: "row-duplicate", type: "button", title: "Rename this entry and every reference to it", onclick: () => rename(item) }, "✎")]
     : []);
 }
 
@@ -81,7 +81,7 @@ const EDITORS = {
     wrap.appendChild(createSlot);
     const importSlot = el("div", { style: "margin-bottom:8px;" });
     wrap.appendChild(importSlot);
-    const opts = { newItem: () => ({ name: "", type: "IG", version: "", status: "Final" }), addLabel: "+ Add standard", rowActions: entryRenameAction("standards") };
+    const opts = { newItem: () => ({ name: "", type: "IG", version: "", status: "Final" }), addLabel: "+ Add standard", rowActions: entryRenameAction("standards", (item) => renameEntryEverywhere("standards", item)) };
     wrap.appendChild(toggleableListEditor("standards", working.standards, STANDARD_FIELDS, opts));
     // Live status reflects the *saved* standards.yaml (the server resolves it), so it
     // catches up after Save rather than while typing.
@@ -136,7 +136,7 @@ const EDITORS = {
       { key: "href", label: "Href", kind: "text" },
       { key: "title", label: "Title", kind: "text" },
       { key: "oid", label: "OID override", kind: "text" },
-    ], { newItem: () => ({ name: "", href: "", title: "" }), addLabel: "+ Add document", rowActions: entryRenameAction("documents") }));
+    ], { newItem: () => ({ name: "", href: "", title: "" }), addLabel: "+ Add document", rowActions: entryRenameAction("documents", (item) => renameEntryEverywhere("documents", item)) }));
     const docNames = () => new Set(working.documents.map((d) => d.name).filter(Boolean));
     const docListCheck = (v) => {
       const missing = splitList(v).filter((n) => !docNames().has(n));
@@ -514,6 +514,7 @@ const EDITORS = {
         {
           newItem: () => ({ name: "", where: "", item: { name: "", label: "", type: "text", mandatory: false } }),
           addLabel: "+ Add entry",
+          rowActions: entryRenameAction("entries", renameValueEverywhere),
           extra: (item) => {
             const box = el("div", {});
             box.appendChild(whereEditor(item, { viewKey: "valuelists.entries.where", commentKey: "comment", allowAny: true }));

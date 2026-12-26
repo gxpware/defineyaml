@@ -183,6 +183,8 @@ class TreeActions:
             return
         kind, key = selected
         editor = self.editors.get(selected)
+        if self.vcs_busy():
+            return
         if tree.KIND_SPECS[kind].singleton:
             self.show_error("Delete", f"{kind} can't be deleted, only edited.")
             return
@@ -199,7 +201,8 @@ class TreeActions:
             )
             if not self.confirm("Delete", f"{warning}Delete {kind}/{key}.yaml?"):
                 return
-            operations.delete(self.root, kind, key)
+            with self.recorded():
+                operations.delete(self.root, kind, key)
         except (*_FAILURES, OSError) as exc:
             self.show_error("Not deleted", str(exc))
             return
@@ -220,7 +223,7 @@ class TreeActions:
 
     def rename_dialog(self) -> None:
         selected = self._selection()
-        if selected is None:
+        if selected is None or self.vcs_busy():
             return
         kind, key = selected
         if tree.KIND_SPECS[kind].singleton:
@@ -244,8 +247,15 @@ class TreeActions:
             )
 
     def _rename(self, kind: str, key: str, new_key: str, new_name: str) -> None:
+        if self.vcs_busy():
+            return
+        # a new name: only is not a rename the automatic message can see
+        action = None
+        if new_name and new_key.strip().strip("/") in ("", key):
+            action = f"Rename {kind}/{key} to {new_name}"
         try:
-            result = operations.rename(self.root, kind, key, new_key, new_name)
+            with self.recorded(action):
+                result = operations.rename(self.root, kind, key, new_key, new_name)
         except (*_FAILURES, OSError) as exc:
             self.show_error("Not renamed", str(exc))
             return
@@ -256,21 +266,32 @@ class TreeActions:
         self._after_rewrite(result["updated"])
 
     def rename_row(self, editor, row: int) -> None:
-        """A variable, or a documents / standards entry, updating references."""
+        """A variable, a value, or a documents / standards entry, with every reference."""
         document = editor.document
-        field = "variables" if document.kind == "datasets" else document.kind
-        if not self._all_saved("Rename"):
+        field, what = {
+            "datasets": ("variables", "variable"),
+            "valuelists": ("entries", "value"),
+        }.get(document.kind, (document.kind, document.kind[:-1]))
+        if self.vcs_busy() or not self._all_saved("Rename"):
             return
         rows = document.data.get(field) or []
         old = str(rows[row].get("name") or "")
         new = self.ask_text("Rename", f"New name for {old}:", old)
         if not new or new == old:
             return
+        if self.vcs_busy():
+            return
+        where = f" in {document.key}" if what in ("variable", "value") else ""
         try:
-            if document.kind == "datasets":
-                result = operations.rename_variable(self.root, document.key, old, new)
-            else:
-                result = operations.rename_entry(self.root, document.kind, old, new)
+            with self.recorded(f"Rename {what} {old} to {new}{where}"):
+                if document.kind == "datasets":
+                    result = operations.rename_variable(
+                        self.root, document.key, old, new
+                    )
+                elif document.kind == "valuelists":
+                    result = operations.rename_value(self.root, document.key, old, new)
+                else:
+                    result = operations.rename_entry(self.root, document.kind, old, new)
         except (*_FAILURES, OSError) as exc:
             self.show_error("Not renamed", str(exc))
             return

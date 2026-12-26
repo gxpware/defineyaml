@@ -45,9 +45,10 @@ from .palette import Entry, Palette
 from .refs import RefIndex, Target
 from .sidebar import Sidebar
 from .theme import TITLES, theme
+from .version_actions import VersionActions
 
 
-class MainWindow(TreeActions, EditActions, QMainWindow):
+class MainWindow(VersionActions, TreeActions, EditActions, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.root: Path | None = None
@@ -103,6 +104,7 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
         theme.changed.connect(self._theme_changed)
         self._theme_changed()
         self.init_editing()
+        self.init_versioning()
         self.statusBar().showMessage("")
 
         settings = QSettings()
@@ -304,7 +306,7 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
             entries += [
                 Entry(f"⚡  {a.text().replace('&', '')}", a.trigger)
                 for a in menu.actions()
-                if a.text() and a.isEnabled() and not a.menu()
+                if a.text() and a.isEnabled() and a.isVisible() and not a.menu()
             ]
         self.palette_box.open(entries)
 
@@ -353,6 +355,7 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
 
     # -- trees --------------------------------------------------------------------
     def show_launcher(self) -> None:
+        self.close_versioning()
         self.root = self.refs = None
         self.launcher.refresh()
         self.stack.setCurrentWidget(self.launcher)
@@ -379,6 +382,7 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
             return False
         if not self.close_all():
             return False
+        self.close_versioning()
         self.root = path.resolve()
         self.refs = RefIndex(self.root)
         try:
@@ -394,6 +398,7 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
         for action in self.tree_actions:
             action.setEnabled(True)
         self.setWindowTitle(f"DefineYAML - {self.root}[*]")
+        self.open_versioning()
         return True
 
     def choose_folder(self) -> None:
@@ -509,6 +514,7 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
 
     def close_all(self) -> bool:
         """Close every tab, asking once about unsaved ones. False if cancelled."""
+        self.vcs_settle()
         dirty = self.dirty_editors()
         if dirty:
             answer = self.ask_save_changes([e.display_name() for e in dirty])
@@ -527,6 +533,7 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
         settings = QSettings()
         settings.setValue("window/geometry", self.saveGeometry())
         settings.setValue("window/state", self.saveState())
+        self.close_versioning()
         self.remove_previews()
         event.accept()
 
@@ -550,23 +557,27 @@ class MainWindow(TreeActions, EditActions, QMainWindow):
     def save_editors(self, editors: list[ObjectEditor]) -> bool:
         """Save every one that can be saved, then rename. A rename rewrites files and
         reads all open tabs again, so it waits until no tab has unsaved edits."""
-        renames: list[tuple[ObjectEditor, str]] = []
-        saved = [self._save(e, renames) for e in editors]  # try every tab
-        for i, (editor, new_name) in enumerate(renames):
-            others = [e.display_name() for e in self.dirty_editors()]
-            if others:
-                for pending, name in renames[i:]:  # still unsaved: show it as an edit
-                    pending.document.data["name"] = name
-                self._retitle()
-                self.show_error(
-                    "Not renamed",
-                    "Renaming rewrites other files. Save or close these tabs first: "
-                    + ", ".join(others),
-                )
-                return False
-            document = editor.document
-            self._rename(document.kind, document.key, "", new_name)
-        return all(saved)
+        if self.queue_save(editors):
+            return False
+        with self.recorded():  # save all is one commit
+            renames: list[tuple[ObjectEditor, str]] = []
+            saved = [self._save(e, renames) for e in editors]  # try every tab
+            for i, (editor, new_name) in enumerate(renames):
+                others = [e.display_name() for e in self.dirty_editors()]
+                if others:
+                    # still unsaved: show the new names as edits
+                    for pending, name in renames[i:]:
+                        pending.document.data["name"] = name
+                    self._retitle()
+                    self.show_error(
+                        "Not renamed",
+                        "Renaming rewrites other files. Save or close these tabs first: "
+                        + ", ".join(others),
+                    )
+                    return False
+                document = editor.document
+                self._rename(document.kind, document.key, "", new_name)
+            return all(saved)
 
     def _save(self, editor: ObjectEditor, renames: list) -> bool:
         """Save one tab; a changed name to propagate goes to `renames`."""

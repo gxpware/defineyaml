@@ -65,6 +65,7 @@ def face_icon(kind: str) -> QIcon:
 class Home(QScrollArea):
     open_kind = Signal(str)
     check_requested = Signal()
+    version_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -86,6 +87,7 @@ class Home(QScrollArea):
         self.cards: dict[str, Card] = {}
         self.counts: dict[str, int] = {}
         self.unused = 0
+        self.version: dict | None = None  # version control status
 
     def load(self, root: Path, check: dict | None) -> None:
         info = tree_label(root)
@@ -117,9 +119,43 @@ class Home(QScrollArea):
             self.cards[spec.kind] = card
         card = Card(*self._check_card(check))
         card.clicked.connect(lambda _=False: self.check_requested.emit())
-        i = len(tree.KIND_SPECS)
-        self.grid.addWidget(card, i // _COLUMNS, i % _COLUMNS, 1, -1)
         self.cards["check"] = card
+        self._last_row()
+
+    def set_version(self, status: dict | None) -> None:
+        if status != self.version:
+            self.version = status
+            if "check" in self.cards:
+                self._last_row()
+
+    def _last_row(self) -> None:
+        """The check card fills the row; the history card, if any, takes its end."""
+        check, old = self.cards["check"], self.cards.pop("version", None)
+        if old is not None:
+            self.grid.removeWidget(old)
+            old.hide()
+            old.deleteLater()
+        self.grid.removeWidget(check)
+        row, column = divmod(len(tree.KIND_SPECS), _COLUMNS)
+        if self.version is None:
+            self.grid.addWidget(check, row, column, 1, -1)
+            return
+        self.grid.addWidget(check, row, column)
+        card = Card(*self._version_card(self.version))
+        last = self.version["last"]
+        if last:
+            card.setToolTip(f"Last commit: {last['message']}")
+        card.clicked.connect(lambda _=False: self.version_requested.emit())
+        self.grid.addWidget(card, row, column + 1, 1, -1)
+        self.cards["version"] = card
+
+    def _version_card(self, status: dict) -> tuple[str, str, str, str]:
+        pending = len(status["pending"])
+        note = f"{pending} not committed" if pending else "Everything committed"
+        last = status["last"]
+        if last:
+            note += f". Last: {last['author']}, {last['date'][:10]}"
+        return "🕰️", f"History · {status['branch'] or status['system']}", note, ""
 
     def _place(self, i: int, card: Card) -> None:
         self.grid.addWidget(card, i // _COLUMNS, i % _COLUMNS)

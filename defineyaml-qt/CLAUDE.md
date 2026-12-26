@@ -20,7 +20,8 @@ and add a browser engine. Widgets read and write the files in the user's own pro
 
 `document.py`, `schema.py`, `values.py`, `refs.py`, `checks.py`, `operations.py` have no
 widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / `listmodel.py`,
-`tables.py` -> `editor.py` -> `mainwindow.py` + `actions.py`, `edit_actions.py`, `watch.py`.
+`tables.py` -> `editor.py` -> `mainwindow.py` + `actions.py`, `edit_actions.py`, `watch.py`,
+`version_actions.py` (+ `history.py`, `conflicts.py`, `version_settings.py`).
 
 - **Forms are generated from the pydantic models**; `schema.py` holds the only overrides.
   A new model field appears without code here. A value whose shape the widget can't hold
@@ -37,6 +38,26 @@ widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / 
   is never converted, so it can't be altered.
 - **Unchanged objects are never written.** `test_qt_fidelity.py` also forces the write
   and requires identical bytes, over the example tree and both CDISC imports.
+
+## Version control
+
+The logic is `defineyaml_ui.versioning` (engine: `defineyaml.vcs`, defineyaml/CLAUDE.md §9).
+
+- **Every write goes through `MainWindow.recorded()`**; nested uses belong to the outer
+  action, so Save all, or a save that renames, is one commit. A step that fails inside
+  commits nothing. `test_qt_versioning.py` runs every writing action with auto-commit
+  on and requires a clean `git status`: add a new one there.
+- **Commits run on the GUI thread** (local and fast, so a save and its commit can't be
+  separated by a close). Cost: a slow hook, or svn's commit to the server, freezes the
+  window until done (the engine stops it after 60 s). Sync, "Commit now" and history
+  loading run in the background.
+- **One background job at a time, and it owns the files**: saves asked for meanwhile run
+  when it ends; delete, rename, link, copy, reorder and restore say "try again" (a
+  delayed destructive action would act on changed data). Closing waits 10 s at most.
+- **An automatic sync never opens a dialog**: it marks the status button. It doesn't
+  start while a question is on screen.
+- New trees and imports are not recorded: their settings can't be on yet.
+- Not offered: restoring a deleted object (the engine lists no files per commit).
 
 ## Look and voice
 
@@ -57,7 +78,9 @@ The first version was plain Qt and was rejected as "very boring, very corporate"
 ## Traps found
 
 - A stylesheet on a combo or check box removes Qt's own arrow and tick; `theme.py` draws
-  them.
+  them. Radio buttons need their own indicator rules or vanish in the dark theme.
+- Wrapped labels in a dialog are cut off when it is squeezed to its minimum size:
+  `SetFixedSize` (settings dialog).
 - Widgets left alive by a test are restyled at every theme change (the suite took 220 s
   instead of 60): `conftest.py` deletes them.
 

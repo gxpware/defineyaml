@@ -24,6 +24,7 @@ AREAS = {
     "s12_check_render": "Check, define.xml/html, usages",
     "s13_standards": "Standards & scaffolding",
     "s14_ct_browser": "Standards & CT browser window",
+    "s15_versioning": "Version control",
 }
 
 
