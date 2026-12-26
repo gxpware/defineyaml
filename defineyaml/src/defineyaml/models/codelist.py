@@ -75,8 +75,8 @@ class Term(DefineBaseModel):
     # -> CodeListItem|EnumeratedItem/@Rank (xs:float in ODM; kept as int when the value is
     # integral, which every real CDISC rank is). "Numeric significance of the item relative
     # to the others" - it does NOT imply display order (that's OrderNumber, derived from
-    # terms: position). Optional, but all-or-none across a codelist and, when present,
-    # distinct - enforced by EnumeratedCodeList._check_ranks.
+    # terms: position). Optional, but all-or-none across a codelist (lint: no rank twice) -
+    # enforced by EnumeratedCodeList._check_decode_uniform.
     rank: int | float | None = None
     nci_code: str | None = None
     # -> CodeListItem|EnumeratedItem/@def:ExtendedValue; this specific term was added by the
@@ -168,8 +168,7 @@ class EnumeratedCodeList(DefineBaseModel):
                 "never both"
             )
         # @Rank - Define-XML business rule: "if provided for any CodeListItem it must be
-        # present for all". This tool adds that it must also be distinct (a rank is a
-        # relative ordering key; two terms sharing one is almost always a mistake).
+        # present for all".
         ranks = [t.rank for t in self.terms]
         set_ranks = [r for r in ranks if r is not None]
         if set_ranks and len(set_ranks) != len(ranks):
@@ -177,8 +176,6 @@ class EnumeratedCodeList(DefineBaseModel):
                 "terms: rank: must be set on every term or none - Define-XML requires "
                 "@Rank on all CodeListItems of a codelist once it's on any"
             )
-        if len(set(set_ranks)) != len(set_ranks):
-            raise ValueError("terms: rank: values must be distinct across the codelist")
         # CodedValue is case-sensitive per ODM - "PA" and "Pa" are distinct terms - so
         # compare exactly (whitespace-trimmed only).
         seen: set[str] = set()

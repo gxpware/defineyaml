@@ -7,18 +7,66 @@ determinism is what keeps concurrent edits from colliding on identifiers.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import unicodedata
 
 _SLUG_INVALID = re.compile(r"[^A-Z0-9._]+")
 _SLUG_REPEAT = re.compile(r"\.{2,}")
 
 
 def slugify(text: str) -> str:
-    """Uppercase; non [A-Z0-9._] -> '.'; collapse repeats; strip separators."""
+    """Uppercase; non [A-Z0-9._] -> '.'; collapse repeats; strip separators.
+
+    A name with letters or digits but none in ASCII (e.g. Japanese) gets `X<hash>`
+    instead; a name with no letters or digits at all is an error.
+    """
     slug = _SLUG_REPEAT.sub(".", _SLUG_INVALID.sub(".", text.upper())).strip(".")
     if not slug:
-        raise ValueError(f"slug of {text!r} is empty after normalisation")
+        if not any(c.isalnum() for c in text):
+            raise ValueError(f"slug of {text!r} is empty after normalisation")
+        return "X" + _short_hash(text).upper()
     return slug
+
+
+def _short_hash(text: str) -> str:
+    normal = unicodedata.normalize("NFC", text).upper()
+    return hashlib.sha256(normal.encode("utf-8")).hexdigest()[:8]
+
+
+# Kept in a file key: lower-case ASCII, digits, space and punctuation every file system
+# accepts. Path separators, `<>:"|?*`, control characters and non-ASCII are not.
+_KEY_UNSAFE = re.compile(r"[^a-z0-9_ \-.,;!#$%&'()+=@\[\]^`{}~]+")
+_WINDOWS_RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])")
+_KEY_MAX = 120
+
+
+def file_key(text: str) -> str:
+    """A safe relative file name (without extension) for an object named `text`:
+    lower-case ASCII with accents stripped. "/" still makes a subfolder (CDISC names
+    such as "Severity/Intensity"), but no segment can be empty, "..", absolute or a
+    Windows device name. Ordinary names come back unchanged (lower-cased).
+    """
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    parts = [part for segment in plain.split("/") if (part := _segment(segment))]
+    return "/".join(parts) or "x" + _short_hash(text)
+
+
+def _segment(text: str) -> str:
+    """One path segment of a file key, "" if it has no letter or digit."""
+    key = re.sub(r"\.{2,}", ".", _KEY_UNSAFE.sub("-", text)).strip(" .")
+    if not re.search("[a-z0-9]", key):
+        return ""
+    # path_to_slug() reads `__` as a segment break, and no segment may be empty
+    if not all(re.search("[a-z0-9]", part) for part in key.split("__")):
+        key = re.sub("_{2,}", "_", key)
+    if len(key) > _KEY_MAX:
+        key = f"{key[:_KEY_MAX]}-{_short_hash(text)}"
+    stem = key.split(".", 1)[0]
+    if _WINDOWS_RESERVED.fullmatch(stem.rstrip()):
+        key = f"{stem.rstrip()}_{key[len(stem) :]}"
+    return key
 
 
 def path_to_slug(path: str) -> str:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, model_validator
 
 from .common import DefineBaseModel, Ref
@@ -20,6 +22,14 @@ class PageRange(DefineBaseModel):
 # xml_emit infers Type the same way on the way back out (CLAUDE.md's usual preference for
 # deriving over storing, applied here to a case that isn't even ambiguous to infer).
 Pages = list[int] | list[str] | PageRange
+# def:PDFPageRef/@Type. Written in YAML only when it isn't the one inferred above.
+PageType = Literal["PhysicalRef", "NamedDestination"]
+
+
+def inferred_page_type(pages: Pages) -> PageType:
+    if isinstance(pages, PageRange) or all(isinstance(p, int) for p in pages):
+        return "PhysicalRef"
+    return "NamedDestination"
 
 
 class PageRef(DefineBaseModel):
@@ -28,6 +38,7 @@ class PageRef(DefineBaseModel):
 
     pages: Pages
     title: str | None = None  # -> def:PDFPageRef/@Title
+    type: PageType | None = None  # -> @Type; inferred from pages: if absent
 
 
 class DocumentRef(DefineBaseModel):
@@ -36,13 +47,15 @@ class DocumentRef(DefineBaseModel):
     title: str | None = (
         None  # -> def:PDFPageRef/@Title; a human label, meaningful mainly for a NamedDestination
     )
+    type: PageType | None = None  # -> def:PDFPageRef/@Type; inferred if absent
     # -> def:PDFPageRef* (maxOccurs="unbounded"). `pages:`/`title:` is the one-PDFPageRef
     # shorthand; `page_refs:` is for two or more. Never both.
     page_refs: list[PageRef] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _one_page_form(self) -> DocumentRef:
-        if self.page_refs and (self.pages is not None or self.title is not None):
+        single = (self.pages, self.title, self.type)
+        if self.page_refs and any(v is not None for v in single):
             raise ValueError(
                 "use either pages:/title: (one page reference) or page_refs: (several), not both"
             )
@@ -53,7 +66,7 @@ class DocumentRef(DefineBaseModel):
         if self.page_refs:
             return self.page_refs
         if self.pages is not None:
-            return [PageRef(pages=self.pages, title=self.title)]
+            return [PageRef(pages=self.pages, title=self.title, type=self.type)]
         return []
 
 

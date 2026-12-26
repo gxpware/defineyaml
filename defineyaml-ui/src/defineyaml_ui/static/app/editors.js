@@ -138,6 +138,7 @@ const EDITORS = {
       const missing = splitList(v).filter((n) => !docNames().has(n));
       return missing.length ? `Not in Documents above: ${missing.join(", ")}` : null;
     };
+    wrap.appendChild(el("div", { style: "height:18px;" }));
     for (const [label, key] of [["Annotated CRF", "annotated_crf"], ["Supplemental Docs", "supplemental_docs"]]) {
       const row = attachValidation(stringListField(label, working[key], (v) => (working[key] = v), "Names of documents above, comma-separated."), docListCheck);
       revalidateOnEdit(wrap, row);
@@ -255,7 +256,7 @@ const EDITORS = {
 
     if (!working.variables) working.variables = [];
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:18px 0 4px;" }, "Variables"));
-    const varsHost = el("div", {});
+    const varsHost = el("div", { class: "variables-host" });
     wrap.appendChild(varsHost);
     renderDatasetVariables(varsHost, working);
 
@@ -368,7 +369,7 @@ const EDITORS = {
           textField("NCI Code", working.nci_code, (v) => (working.nci_code = v)),
         ]),
         el("div", { class: "two-col" }, [
-          refField("Standard (CT version)", working.standard, (v) => (working.standard = v), { hint: "The CT standard its terms come from, by name in Standards.", suggestions: standardNames("CT") }),
+          refField("Standard (CT version)", working.standard, (v) => (working.standard = v), { hint: "The CT standard its terms come from, by name in Standards - with its publishing set if two share the name, e.g. CDISC/NCI ADaM.", suggestions: standardNames("CT") }),
           textField("SAS Format Name", working.sas_format_name, (v) => (working.sas_format_name = v), {
             validate: (v) => (v && working.type === "text" && !v.startsWith("$") ? { warn: true, msg: "A text codelist's SAS format starts with $" } : null),
           }),
@@ -504,7 +505,7 @@ const EDITORS = {
           extra: (item) => {
             const box = el("div", {});
             box.appendChild(whereEditor(item, { viewKey: "valuelists.entries.where", commentKey: "comment", allowAny: true }));
-            box.appendChild(el("fieldset", {}, [el("legend", {}, "Item"), ...variableFieldSpecs().map((spec) => buildFieldFromSpec(spec, item.item))]));
+            box.appendChild(el("fieldset", {}, [el("legend", {}, "Item"), ...valueItemFieldSpecs().map((spec) => buildFieldFromSpec(spec, item.item))]));
             return box;
           },
         }

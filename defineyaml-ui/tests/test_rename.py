@@ -236,6 +236,14 @@ def test_rename_standard_entry_rewrites_standard_refs(root):
     assert "STD.SDTMIG.AP" in render_xml_bytes(root).decode()
 
 
+def test_rename_standard_entry_keeps_the_version_in_references(root):
+    dm = root / "datasets" / "dm.yaml"
+    dm.write_text(dm.read_text().replace("standard: SDTMIG", "standard: SDTMIG 3.4"))
+    rename.rename_entry(root, "standards", "SDTMIG", "SDTMIG-AP")
+    assert "standard: SDTMIG-AP 3.4" in dm.read_text()
+    assert "STD.SDTMIG.AP" in render_xml_bytes(root).decode()
+
+
 def test_rename_entry_refusals(root):
     with pytest.raises(rename.RenameError, match="already exists"):
         rename.rename_entry(root, "documents", "acrf", "sap")

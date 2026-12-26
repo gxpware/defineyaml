@@ -102,6 +102,53 @@ def format_text(text: str, parse: Callable[[Any], BaseModel]) -> str:
     return dumps(data)
 
 
+def format_data(data: dict, parse: Callable[[Any], BaseModel]) -> str:
+    """`format_text(dumps(data), parse)` without the dump and re-parse, for freshly
+    built plain data (import). Data that doesn't validate is dumped as it is.
+    """
+    # A dump/re-read normalises these line breaks, so take that route when there is one.
+    if _has_exotic_break(data):
+        text = dumps(data).replace("\r\n", "\n").replace("\r", "\n")
+        try:
+            return format_text(text, parse)
+        except (ValidationError, YAMLError, FmtError):
+            return text
+    commented = _commented(data)
+    try:
+        instance = parse(commented)
+    except ValidationError:
+        return dumps(data)
+    _canonicalise(commented, instance)
+    _unquote(commented)
+    return dumps(commented)
+
+
+def parser_for(relative: Path) -> Callable[[Any], BaseModel]:
+    """The model a tree file validates against, by its path under the tree root."""
+    if len(relative.parts) == 1:
+        return _SINGLETONS[relative.name]
+    return _DIRS[relative.parts[0]]
+
+
+def _commented(node: Any) -> Any:
+    """Plain dicts/lists as the containers `load()` would give back."""
+    if isinstance(node, dict):
+        return CommentedMap((k, _commented(v)) for k, v in node.items())
+    if isinstance(node, list):
+        return CommentedSeq([_commented(v) for v in node])
+    return node
+
+
+def _has_exotic_break(node: Any) -> bool:
+    if isinstance(node, str):
+        return any(c in node for c in "\r\x85\u2028\u2029\ufeff")
+    if isinstance(node, dict):
+        return any(map(_has_exotic_break, node.values()))
+    if isinstance(node, list):
+        return any(map(_has_exotic_break, node))
+    return False
+
+
 def format_tree(root: Path, *, check: bool = False) -> FmtResult:
     """Reformat every file in the tree in place (or, with `check`, only report)."""
     result = FmtResult()
@@ -190,6 +237,8 @@ def _unquote(node: Any) -> None:
 # where bare Yes/No/Y/N/NO are booleans (CLAUDE.md §1's belt-and-braces rule).
 _RESOLVERS = (VersionedResolver(version=(1, 2)), VersionedResolver(version=(1, 1)))
 _EMITTER = Emitter(StringIO())
+# analyze_scalar() reads this for any value with a `?`, and only a full dumper sets it
+_EMITTER.use_version = (1, 2)
 
 
 def _plain_ok(value: str, flow: bool) -> bool:

@@ -9,12 +9,15 @@ regardless of how the source file happened to write them.
 
 from __future__ import annotations
 
+import re
+from contextlib import suppress
 from io import StringIO
 from itertools import pairwise
 from pathlib import Path
 from typing import IO, Any
 
 from ruamel.yaml import YAML
+from ruamel.yaml import main as _ruamel_main
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString, LiteralScalarString
 
@@ -45,6 +48,31 @@ def load(path: Path | IO[str]) -> Any:
         return yaml.load(path)
     with path.open("r", encoding="utf-8") as f:
         return yaml.load(f)
+
+
+# Text on which libyaml is known to differ from the pure loader: more lenient (tabs, BOM,
+# NEL/LS/PS, `|#`) or another result (%YAML 1.1, tags, anchors, `<<` merges). A false
+# match only costs speed.
+_NEEDS_PURE = re.compile(
+    r"[\t\x85\u2028\u2029\ufeff]|<<|^%|[|>][0-9+-]*#|(?:^|[\s\[{,])(?:!|&(?=\S))",
+    re.MULTILINE,
+)
+# None when ruamel.yaml.clib isn't installed (not CPython, or no wheel for it)
+_HAS_LIBYAML = _ruamel_main.CParser is not None
+
+
+def load_plain(path: Path) -> Any:
+    """`load()` for read-only callers: same values, as plain dicts/lists with no comments
+    or styles, several times faster through libyaml. Anything libyaml rejects goes to the
+    pure loader, so errors (and the files only it accepts) are exactly `load()`'s.
+    """
+    if _HAS_LIBYAML:
+        text = path.read_text(encoding="utf-8")
+        if not _NEEDS_PURE.search(text):
+            # any failure, whatever its type, is re-judged by the pure loader below
+            with suppress(Exception):
+                return YAML(typ="safe", pure=False).load(text)
+    return load(path)
 
 
 def _enforce_style(node: Any) -> None:

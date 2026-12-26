@@ -95,10 +95,64 @@ function renderSidebarSearch() {
 }
 
 function focusSidebarFilter() {
+  setSidebarOpen(true);
   const input = document.getElementById("sidebar-filter-input");
   if (!input) return;
   input.focus();
   input.select();
+}
+
+// ---------------------------------------------------------------------------
+// Collapse / expand. Remembered per browser; a narrow window starts collapsed (unless
+// the user opened it there) and shows it over the editor instead of squeezing it.
+// ---------------------------------------------------------------------------
+
+const SIDEBAR_PREF = "defineyaml.sidebar";
+const narrowWindow = window.matchMedia("(max-width: 900px)");
+
+function sidebarPref() {
+  try {
+    return localStorage.getItem(SIDEBAR_PREF);
+  } catch {
+    return null; // storage blocked
+  }
+}
+
+function setSidebarOpen(open, { remember = false } = {}) {
+  const sidebar = document.getElementById("sidebar");
+  const toggle = document.getElementById("sidebar-toggle");
+  if (!sidebar || !toggle) return;
+  sidebar.classList.toggle("collapsed", !open);
+  const label = open ? "Hide sidebar" : "Show sidebar";
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+  toggle.textContent = open ? "«" : "»";
+  if (!remember) return;
+  try {
+    localStorage.setItem(SIDEBAR_PREF, open ? "open" : "closed");
+  } catch {
+    /* not remembered */
+  }
+}
+
+function initSidebarToggle() {
+  const sidebar = document.getElementById("sidebar");
+  const toggle = el("button", { id: "sidebar-toggle", class: "icon-btn", type: "button", "aria-controls": "sidebar" });
+  toggle.onclick = () => setSidebarOpen(sidebar.classList.contains("collapsed"), { remember: true });
+  sidebar.prepend(toggle);
+  const restore = () => setSidebarOpen(narrowWindow.matches ? sidebarPref() === "open" : sidebarPref() !== "closed");
+  narrowWindow.addEventListener("change", restore);
+  restore();
+  // The overlay gets out of the way once the user turns to the editor.
+  const dismiss = () => { if (narrowWindow.matches) setSidebarOpen(false); };
+  document.getElementById("editor").addEventListener("mousedown", dismiss);
+  sidebar.addEventListener("keydown", (e) => { if (e.key === "Escape" && e.target.id !== "sidebar-filter-input") { dismiss(); toggle.focus(); } });
+}
+
+async function openFromSidebar(kind, key) {
+  await navigateTo(kind, key);
+  if (narrowWindow.matches && isSelected(kind, key)) setSidebarOpen(false);
 }
 
 // Sidebar groups: one "Study" group for the three singleton files, then one group per
@@ -137,9 +191,10 @@ function renderSidebar() {
           continue;
         }
         const selected = state.selection && state.selection.kind === meta.kind;
-        itemsBox.appendChild(el("button", { class: `kind-item${selected ? " selected" : ""}`, type: "button", "data-kind": meta.kind, "data-key": meta.kind, onclick: () => navigateTo(meta.kind, meta.kind) }, itemLabelNode(meta.label, q)));
+        itemsBox.appendChild(el("button", { class: `kind-item${selected ? " selected" : ""}`, type: "button", "data-kind": meta.kind, "data-key": meta.kind, onclick: () => openFromSidebar(meta.kind, meta.kind) }, [itemLabelNode(meta.label, q), itemBadges([findingsBadge(findingsFor(meta.kind, meta.kind))])]));
       }
-      tree.appendChild(el("div", { class: "kind-group" }, [groupHeader(g, null, collapsed), itemsBox]));
+      const groupFindings = rows.flatMap(({ meta }) => findingsFor(meta.kind, meta.kind));
+      tree.appendChild(el("div", { class: "kind-group" }, [groupHeader(g, null, collapsed, groupFindings), itemsBox]));
       continue;
     }
 
@@ -171,8 +226,11 @@ function renderSidebar() {
     let dragFromIdx = null;
     items.forEach((item, idx) => {
       const selected = state.selection && state.selection.kind === meta.kind && state.selection.key === item.key;
-      const label = [itemLabelNode(item.label, q), item.orphan ? el("span", { class: "orphan-badge", title: "Nothing else in the tree references this" }, "unused") : null];
-      const button = el("button", { class: `kind-item${selected ? " selected" : ""}`, type: "button", title: `${meta.kind}/${item.key}.yaml`, "data-kind": meta.kind, "data-key": item.key, onclick: () => navigateTo(meta.kind, item.key) }, label);
+      const label = [itemLabelNode(item.label, q), itemBadges([
+        findingsBadge(itemFindings(meta.kind, item)),
+        item.orphan ? el("span", { class: "orphan-badge", title: "Nothing else in the tree references this" }, "unused") : null,
+      ])];
+      const button = el("button", { class: `kind-item${selected ? " selected" : ""}`, type: "button", title: `${meta.kind}/${item.key}.yaml`, "data-kind": meta.kind, "data-key": item.key, onclick: () => openFromSidebar(meta.kind, item.key) }, label);
       if (!reorderable) {
         itemsBox.appendChild(button);
         return;
@@ -198,13 +256,19 @@ function renderSidebar() {
       );
       itemsBox.appendChild(row);
     });
-    tree.appendChild(el("div", { class: "kind-group", "data-group": meta.kind }, [groupHeader(g, q ? `${items.length}/${all.length}` : all.length, collapsed), itemsBox]));
+    tree.appendChild(el("div", { class: "kind-group", "data-group": meta.kind }, [groupHeader(g, q ? `${items.length}/${all.length}` : all.length, collapsed, all.flatMap((i) => itemFindings(meta.kind, i))), itemsBox]));
   }
   if (q && !shown) tree.appendChild(el("div", { class: "sidebar-no-match" }, `Nothing matches “${sidebarFilter.trim()}”.`));
   tree.scrollTop = scroll;
 }
 
-function groupHeader(g, count, collapsed) {
+function itemBadges(badges) {
+  const shown = badges.filter(Boolean);
+  return shown.length ? el("span", { class: "item-badges" }, shown) : null;
+}
+
+// An open group shows its findings on the rows; a collapsed one sums them on its header.
+function groupHeader(g, count, collapsed, findings) {
   return el(
     "div",
     {
@@ -224,6 +288,7 @@ function groupHeader(g, count, collapsed) {
         el("span", { class: `kind-chevron${collapsed ? " collapsed" : ""}` }, "▼"),
         g.label,
         count !== null && count !== undefined ? el("span", { class: "kind-count" }, String(count)) : null,
+        collapsed ? findingsBadge(findings) : null,
       ]),
       g.meta ? el("button", { class: "kind-add", type: "button", title: `New ${g.meta.label.replace(/s$/, "").toLowerCase()}`, onclick: (e) => { e.stopPropagation(); newItem(g.meta.kind); } }, "+") : null,
     ]
@@ -279,7 +344,10 @@ async function navigateTo(kind, key) {
 }
 
 async function goHome() {
-  if (!state.selection) return renderOverview();
+  if (!state.selection) {
+    setHash(null); // may still name a missing object
+    return renderOverview();
+  }
   if (!(await confirmDiscard())) return;
   resetEditingState();
   state.selection = null;
@@ -312,6 +380,10 @@ window.addEventListener("popstate", async () => {
   await selectItem(target.kind, target.key, { fromHistory: true });
 });
 
+function missingNotice(kind, key) {
+  return `There is no “${kind}/${key}” in this tree - it may have been renamed or deleted, or the address is mistyped.`;
+}
+
 async function selectItem(kind, key, { fromHistory = false, replace = false } = {}) {
   const editorEl = document.getElementById("editor");
   clear(editorEl);
@@ -334,6 +406,17 @@ async function selectItem(kind, key, { fromHistory = false, replace = false } = 
     if (btn) btn.scrollIntoView({ block: "nearest" });
     API.putEditorState({ kind, key }).catch(() => {});
   } catch (err) {
+    if (err.status === 404) {
+      resetEditingState();
+      state.selection = null;
+      state.working = null;
+      state.isNew = false;
+      currentSave = null;
+      if (!fromHistory) setHash(kind, key, { replace });
+      renderSidebar();
+      renderOverview(missingNotice(kind, key));
+      return;
+    }
     showStatus(false, describeError(err));
     // Put the pane back the way it was - the previous object, or the overview.
     if (state.selection) {
@@ -752,7 +835,7 @@ function openRefPicker(cfg, currentText, setValue) {
       },
       [
         el("b", { style: italic ? "font-weight:600;" : "" }, val),
-        label && label !== val ? el("span", { style: "color:var(--text-dim);font-style:normal;" }, `  -  ${label}`) : null,
+        label && label !== val ? el("span", { style: "color:var(--text-dim);font-style:normal;" }, `  -  ${label.startsWith(`${val} - `) ? label.slice(val.length + 3) : label}`) : null,
         snippet ? el("div", { class: "field-hint", style: "font-style:normal;margin-top:1px;" }, `matched: ${snippet}`) : null,
       ]
     );

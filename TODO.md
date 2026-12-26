@@ -36,10 +36,35 @@ What was found and why each fix took its shape:
   rename it; both = error; `test_codelist_is_non_standard.py`). Fixed on the way: CT
   scaffolding marked every extensible CDISC codelist def:IsNonStandard="Yes".
 
+## Done (2026-12-24): audit fixes
+
+- [x] Import: names/OIDs can't leave the tree; objects wanting one file key are all kept;
+  codelists may share a slug; non-ASCII names work; duplicate exact names are errors.
+- [x] XSD-valid output: where clauses follow the last value list; a repeated ItemRef is an
+  error; no illegal default `SASFieldName`/`SASDatasetName`; no empty item descriptions.
+- [x] Kept now: PDFPageRef `Type`, value-level `KeySequence`, shared ItemDefs
+  (`same_as` in value lists), dataset leaf IDs, ARM value-level variables, context-only
+  ProgrammingCode. What can't be kept is reported (XMLYAML.md §1).
+  `test_import_fidelity.py`.
+- [x] `standard: CDISC/NCI ADaM`: a reference can add the publishing set and/or version
+  (`test_standard_ref.py`). The example declares the ADaM CT for DATEFL/TIMEFL. Codelists
+  scaffolded from a CT now get `standard:`.
+- [x] Editor saves lost a row when two shared a name or context (two `CDISC/NCI`
+  standards, two expressions in one context): `tree._merge`, `test_save_layout.py`.
+
+## Done (2026-12-26): ODM, IGs, CDISC rules engine
+
+- [x] ODM 1.3.2 prose read. Lint: repeated `rank:` (was wrongly allowed), coded values
+  that don't fit or repeat as the codelist's type, codelist type ≠ variable type,
+  AsOfDateTime after CreationDateTime.
+- [x] SDTMIG 3.4 / ADaMIG 1.3 rules decidable from metadata (`lint_ig.py`, DEFINEXML.md
+  §3.1). The example broke three: it now has TRT01P and TRTP, and `treatment_n`.
+- [x] `defineyaml/tools/core_check.py`: runs the CDISC rules engine, or compares two
+  define.xml through its reader.
+
 ## Open
 
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.
 - [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).
-- [ ] Not checked: ARM 1.0 and ODM 1.3.2 prose specs; IG-level rules (labels matching the
-  standard, Core → Mandatory, variable order); Pinnacle 21.
+- [ ] Not checked: DEFINEXML.md §4.

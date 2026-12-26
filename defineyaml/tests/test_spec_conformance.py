@@ -158,7 +158,35 @@ def _documentation_two_documents(root):
     doc.append(copy.deepcopy(doc.find(_d("DocumentRef"))))
 
 
+def _programming_code_and_document(root):  # arm-ns.xsd: Code 0..1 + DocumentRef 0..*
+    pc = root.find(f".//{_a('ProgrammingCode')}[{_a('Code')}]")
+    pc.append(copy.deepcopy(root.find(f".//{_a('Documentation')}/{_d('DocumentRef')}")))
+
+
+def _dataset_without_variables(root):  # ARM §5.3.7.2: AnalysisVariable 0..*
+    ad = next(
+        ad
+        for datasets in root.iter(_a("AnalysisDatasets"))
+        if len(datasets) > 1
+        for ad in datasets
+    )
+    for variable in ad.findall(_a("AnalysisVariable")):
+        ad.remove(variable)
+
+
 CASES = [
+    Case(
+        "programming-code-and-document",
+        "adam",
+        _programming_code_and_document,
+        "//a:ProgrammingCode[a:Code]/d:DocumentRef",
+    ),
+    Case(
+        "analysis-dataset-without-variables",
+        "adam",
+        _dataset_without_variables,
+        "//a:AnalysisVariable",
+    ),
     Case(
         "standard-status-provisional",
         "sdtm",

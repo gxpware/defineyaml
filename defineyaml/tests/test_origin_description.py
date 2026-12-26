@@ -8,8 +8,6 @@ Type="Derived" Source="Sponsor" with Description "EDC System".
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from lxml import etree
 from pydantic import ValidationError
@@ -69,14 +67,10 @@ def test_import_non_predecessor_description(tmp_path):
     assert "source" not in result
 
 
-def test_sdtm_fixture_captures_derived_origin_description(tmp_path):
-    from defineyaml.xml_import import import_define_xml
+def test_sdtm_fixture_captures_derived_origin_description(tmp_path, imported_example):
 
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     vs = YAML(typ="safe").load((dest_tree / "datasets" / "vs.yaml").read_text())
     vsstresc = next(v for v in vs["variables"] if v["name"] == "VSSTRESC")
     assert vsstresc["origin"]["type"] == "Derived"

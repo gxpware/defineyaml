@@ -22,6 +22,7 @@ alternatives, evidence); other `.md` files are reader-facing specs.
 ```sh
 uv sync --all-packages
 uv run pytest -q                                      # ~1 min, any cwd
+uv run pytest -q -n auto                              # same, in parallel (pytest-xdist)
 uv run pytest defineyaml/tests/test_roundtrip.py -q   # import→build gate
 uv run pre-commit run --all-files
 ```

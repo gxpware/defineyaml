@@ -13,7 +13,12 @@
   in the browsed location (an existing non-empty one is refused) exactly as
   `define import` does, and shows the importer's report before opening the tree.
 - **Overview** (click the study name): object counts, unused counts, Check / define.html /
-  define.xml.
+  define.xml, and the last check's error and warning counts. Datasets and analysis results
+  need no reference, so they are never "unused".
+- The sidebar collapses (« / », remembered); below 900 px it starts collapsed and opens over
+  the editor. Comments, where clauses and value lists show a description, condition or
+  variable summary after the file name, which the filter matches too.
+- A URL naming an object the tree doesn't have says which one is missing.
 - **Filter** (Ctrl/⌘+K or `/`): narrows the sidebar; Enter opens the first match.
 - The URL holds the open object (`#/datasets/dm`): reload, links and Back/Forward work.
 - **Ctrl/⌘+S** saves; optional autosave. Leaving with unsaved edits asks first.
@@ -28,8 +33,13 @@
   so the browser renders it. Extra self-contained XSLT 1.0 files in
   `src/defineyaml/stylesheets/` add a stylesheet picker.
 - **Check define.xml** saves, then reports build errors, XSD errors (with the object's
-  OID) and lint findings, each linking to the object. XSDs are found in a checkout,
+  OID) and lint findings, each linking to the object, grouped by severity and rule, with a
+  filter for long lists. XSDs are found in a checkout,
   otherwise set `DEFINEYAML_SCHEMA_DIR`; without them it says validation didn't run.
+- The last result stays until another tree is opened or the page reloads: count badges in
+  the sidebar (red = errors, amber = warnings), a **Problems** panel on each object (a
+  finding about a variable jumps to its row) and counts on the Check button. After a save,
+  rename or delete it says it predates the change. It is never re-run automatically.
 
 ## Editing
 
@@ -62,7 +72,8 @@
   (which keeps the values).
 - **Where clauses**: *Applies when* = a named where clause or conditions on the entry
   (AND), or on a value-list entry **any of several alternatives** (OR - one
-  `def:WhereClauseRef` each). Value lists have a Description.
+  `def:WhereClauseRef` each). Value lists have a Description, and each value's item a
+  **Key Sequence** and *Same As* (reuse another item's definition).
 - **Where clause builder**: a condition's Values are chips with an input that suggests
   the variable's codes and decodes - from its codelist in the tree (a linked one's source
   decodes), else from the CT codelist its attached standard names for it, else free
@@ -71,9 +82,12 @@
   under the conditions reads the clause back, with decodes. Using more than one dataset turns **Join comment** red until set; the same
   goes for named clauses and multi-dataset analysis results.
 - **Analysis results**: output documents (one or more), datasets (variables; all records /
-  named clause / conditions), join comment, documentation, programming code (inline or
-  program files). Any document reference can hold several page references (**+ several**). Reason and
+  named clause / conditions), join comment, documentation, programming code (inline,
+  program files, or both). Any document reference can hold several page references (**+ several**). Reason and
   Purpose suggest the ARM values.
+- **Page type**: *auto* follows the pages (numbers and ranges are PhysicalRef, names
+  NamedDestination); set it only for the exception. A literal item reference in a
+  Variables list reads `oid:…`.
 - **References**: variable fields suggest saved `DATASET.VARIABLE` names and flag unknown
   ones amber. Comment and where-clause fields double-click to search or create. Each
   object lists what uses it.

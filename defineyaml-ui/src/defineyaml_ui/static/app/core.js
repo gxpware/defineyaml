@@ -19,6 +19,9 @@
 // than one file per item - no "new"/"delete", and "used by/orphan" isn't a meaningful
 // question at that granularity (see usages.py's own note on this).
 const SINGLETON_KINDS = { study: true, standards: true, documents: true };
+// Submission content in its own right: nothing has to reference these, so "unused" (and
+// an empty "Used by") means nothing for them.
+const TOP_LEVEL_KINDS = new Set(["datasets", "analysis_results"]);
 // Kinds whose references resolve by `name:` (the rest by file path) - a Name edit is a rename.
 const NAME_KINDS = new Set(["datasets", "codelists"]);
 
@@ -116,6 +119,8 @@ async function apiSend(method, url, data) {
     });
     const body = await r.json();
     if (!r.ok) throw { status: r.status, body };
+    // Everything sent this way except editor preferences and opening a tree writes files.
+    if (url !== "/api/state" && !url.startsWith("/api/setup/")) markCheckStale();
     return body;
   } finally {
     requestFinished();

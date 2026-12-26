@@ -64,7 +64,11 @@ def by_rule(findings: list[LintFinding], rule: str) -> list[LintFinding]:
 
 def test_clean_minimal_tree_has_no_errors(tmp_path):
     _minimal_tree(tmp_path)
-    _minimal_dataset(tmp_path, "DM")
+    ids = ", ".join(
+        f"{{name: {n}, label: {n}, type: text, length: 20}}"
+        for n in ("STUDYID", "USUBJID")
+    )
+    _minimal_dataset(tmp_path, "DM", variables=f"[{ids}]")
     findings = run_lint(tmp_path)
     assert not [f for f in findings if f.severity == "error"]
 
@@ -395,6 +399,7 @@ variables:
     comment: {oid: "COM.LEGACY"}
 """,
     )
+    _write(tmp_path / "comments" / "old.yaml", 'oid: "COM.LEGACY"\ndescription: d\n')
     findings = run_lint(tmp_path)
     overrides = by_rule(findings, "oid-override")
     literal_refs = by_rule(findings, "literal-oid-ref")

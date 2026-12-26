@@ -1009,12 +1009,46 @@ details.advanced[open] > summary { margin-bottom: 6px; }
 .check-verdict.ok { background: var(--ok-bg); color: var(--ok); }
 .check-verdict.warn { background: var(--warn-bg); color: var(--warn); }
 .check-verdict.error { background: var(--danger-bg); color: var(--danger); }
-.check-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+.check-list { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .check-row { padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; border-left: 3px solid transparent; }
 .check-row:last-child { border-bottom: none; }
 .check-row.error { border-left-color: var(--danger); }
 .check-row.warning { border-left-color: var(--warn); }
 .check-row.info { border-left-color: var(--border); }
+.check-group > summary { cursor: pointer; padding: 5px 10px; font-size: 12px; font-weight: 600; background: var(--bg-alt); border-bottom: 1px solid var(--border); }
+.check-filter { position: sticky; top: -16px; z-index: 1; background: var(--bg); padding: 8px 0; margin: 0; }
+.check-filter select { width: auto; padding: 4px 8px; font-size: 12px; }
+.check-verdict .link-btn, .check-verdict .check-stale { margin-left: 12px; }
+.check-stale { font-size: 11px; font-weight: 400; color: var(--text-dim); }
+
+/* Findings kept from the last check (check.js). */
+.item-badges { display: inline-flex; flex: none; gap: 4px; margin-left: auto; }
+.item-badges .orphan-badge { margin-left: 0; }
+.check-badge { display: inline-block; flex: none; min-width: 17px; padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; letter-spacing: 0; vertical-align: middle; }
+.check-badge.error { background: var(--danger-bg); color: var(--danger); }
+.check-badge.warning { background: var(--warn-bg); color: var(--warn); }
+.check-badge.stale { opacity: 0.6; }
+.problems-panel { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; font-size: 12px; background: var(--bg-alt); max-height: 240px; overflow-y: auto; }
+.problems-panel > summary { cursor: pointer; padding: 8px 14px; list-style-position: inside; }
+.problems-panel .usages-title { margin-right: 10px; }
+.problems-panel .check-row { border-top: 1px solid var(--border); border-bottom: none; }
+.problems-panel .problem-jump { margin-left: 8px; }
+table.rows tr.row-flash > td, .table-list table.rows tr.row-flash > td { background: var(--accent-bg); }
+.table-list table.rows tr.array-item.row-flash > td.row-table-handle,
+.table-list table.rows tr.array-item.row-flash > td[data-col="name"] { background: var(--accent-bg); }
+
+/* Sidebar collapse; over the editor on a narrow window. */
+#sidebar { position: relative; }
+#sidebar-toggle { position: absolute; top: 10px; right: 8px; z-index: 2; font-size: 15px; }
+#sidebar-header { padding-right: 38px; }
+#sidebar.collapsed { width: 40px; }
+#sidebar.collapsed > :not(#sidebar-toggle) { display: none; }
+@media (max-width: 900px) {
+  #sidebar:not(.collapsed) { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; box-shadow: var(--shadow-lg); }
+  #sidebar:not(.collapsed) + #editor { margin-left: 40px; }
+  #editor { padding: 0 16px 80px; }
+  .editor-header { margin: 0 -16px 20px; padding: 10px 16px; flex-wrap: wrap; }
+}
 
 /* uiAlert / uiConfirm / uiPrompt (smallDialog in app.js) - in-page replacements for the
    browser's native dialogs. */
@@ -1026,7 +1060,7 @@ details.advanced[open] > summary { margin-bottom: 6px; }
 
 /* Overview (nothing open) ---------------------------------------------------- */
 .overview { max-width: 920px; padding-top: 32px; }
-.overview-notice { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bg-alt); border: 1px solid var(--border); margin-bottom: 18px; color: var(--text-dim); }
+.overview-notice { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--warn-bg); border: 1px solid var(--warn); margin-bottom: 18px; color: var(--warn); overflow-wrap: anywhere; }
 .overview-title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 .overview-path { font-family: var(--mono); font-size: 12px; color: var(--text-dim); margin-top: 4px; overflow-wrap: anywhere; }
 .overview-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 8px; }

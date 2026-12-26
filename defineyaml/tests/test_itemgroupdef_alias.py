@@ -9,14 +9,11 @@ schema itself places no such restriction.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from lxml import etree
 from ruamel.yaml import YAML
 
 from defineyaml.models.common import Alias
 from defineyaml.xml_emit import ODM_NS, write_define_xml
-from defineyaml.xml_import import import_define_xml
 
 _NS = {"odm": ODM_NS}
 
@@ -30,12 +27,9 @@ def test_dataset_aliases_defaults_to_empty_list():
     assert ds.aliases == []
 
 
-def test_sdtm_fixture_imports_suppdm_alias(tmp_path):
+def test_sdtm_fixture_imports_suppdm_alias(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     suppdm = YAML(typ="safe").load((dest_tree / "datasets" / "suppdm.yaml").read_text())
     assert suppdm["aliases"] == [
         {"context": "DomainDescription", "name": "Demographics"}
@@ -47,23 +41,17 @@ def test_sdtm_fixture_imports_suppdm_alias(tmp_path):
     ]
 
 
-def test_regular_dataset_has_no_aliases(tmp_path):
+def test_regular_dataset_has_no_aliases(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     dm = YAML(typ="safe").load((dest_tree / "datasets" / "dm.yaml").read_text())
     assert "aliases" not in dm
 
 
-def test_alias_roundtrips_through_emit(tmp_path):
+def test_alias_roundtrips_through_emit(tmp_path, imported_example):
 
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     rebuilt_xml = tmp_path / "define.xml"
     write_define_xml(dest_tree, rebuilt_xml)
     rebuilt = etree.parse(str(rebuilt_xml))

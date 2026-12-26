@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from defineyaml import oid as oidmod
+from defineyaml import standard_ref
 from defineyaml import tree as treemod
 
 from . import codelist_links
@@ -167,29 +168,32 @@ def set_folder(root: Path, value: str | None) -> dict:
 
 
 def _resolve(root: Path, standard_name: str) -> tuple[dict, str]:
-    for entry in _standards(root):
-        if entry.get("name") == standard_name:
-            relpath = entry.get("standards_file")
-            if not relpath:
-                raise ValueError(
-                    f"standard {standard_name!r} has no standards_file: set"
-                )
-            return entry, relpath
-    raise treemod.NotFoundError(
-        f"no standard named {standard_name!r} in standards.yaml"
-    )
+    """The entry a `standard:` reference (see standards_with_files) means, and its file."""
+    found = standard_ref.matching(_standards(root), standard_name or "")
+    if not found:
+        raise treemod.NotFoundError(
+            f"no standard named {standard_name!r} in standards.yaml"
+        )
+    if len(found) > 1:
+        raise ValueError(f"several standards are named {standard_name!r}")
+    relpath = found[0].get("standards_file")
+    if not relpath:
+        raise ValueError(f"standard {standard_name!r} has no standards_file: set")
+    return found[0], relpath
 
 
 def standards_with_files(root: Path) -> list[dict]:
     """Every standards.yaml entry carrying a standards_file, annotated with the file's
-    kind ("ig" / "ct" / "other") so the frontend can offer the right action.
+    kind ("ig" / "ct" / "other") so the frontend can offer the right action. `name` is
+    the shortest `standard:` reference to it (`CDISC/NCI ADaM` if the name is shared).
     """
     try:
         folder = _folder(root)
     except local_standards.LocalStandardsError:
         return []
     out = []
-    for entry in _standards(root):
+    standards = _standards(root)
+    for entry in standards:
         relpath = entry.get("standards_file")
         if not relpath:
             continue
@@ -199,7 +203,7 @@ def standards_with_files(root: Path) -> list[dict]:
             kind = "other"
         out.append(
             {
-                "name": entry.get("name"),
+                "name": standard_ref.shortest(standards, entry) or entry.get("name"),
                 "type": entry.get("type"),
                 "file": relpath,
                 "kind": kind,
@@ -731,6 +735,7 @@ def create_codelists(root: Path, standard_name: str, values: list) -> dict:
             skipped.append({"value": value, "reason": str(exc)})
             continue
         detail["name"] = target  # honour a rename (label stays the standard's)
+        detail["standard"] = standard_name  # def:StandardOID, a subset's too
         key = (
             _unique_key(root, "codelists", slug.lower())
             if slug.lower() in existing_keys

@@ -552,6 +552,16 @@ function tableListEditor(list, fields, opts) {
   return container;
 }
 
+// A clipped table cell (a long path such as Local CSV) shows its full text on hover.
+document.addEventListener("mouseover", (e) => {
+  const c = e.target.closest && e.target.closest(".table-list td input[type=text]");
+  if (!c || (c.title && !c.dataset.autoTitle)) return;
+  if (c.scrollWidth > c.clientWidth) {
+    c.title = c.value;
+    c.dataset.autoTitle = "1";
+  } else if (c.dataset.autoTitle) c.removeAttribute("title");
+});
+
 // spec: {key, label, kind: 'text'|'number'|'checkbox'|'select'|'ref'|'stringlist', options?, hint?, validate?}
 // `validate(value, item)` -> null | "error" | {msg, warn:true}; wired through attachValidation.
 function buildFieldFromSpec(spec, item, ctx = {}) {

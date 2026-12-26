@@ -6,7 +6,7 @@ from pydantic import ConfigDict, Field, model_validator
 
 from ..ct import ODM_DATA_TYPES, ORIGIN_SOURCES, ORIGIN_TYPES
 from .common import Alias, DefineBaseModel, Ref
-from .documents import DocumentRef, Pages, single_or_list
+from .documents import DocumentRef, Pages, PageType, single_or_list
 
 OriginType = Literal[ORIGIN_TYPES]
 OriginSource = Literal[ORIGIN_SOURCES]
@@ -33,6 +33,7 @@ class Origin(DefineBaseModel):
     document: Ref | None = None
     pages: Pages | None = None
     pages_title: str | None = None  # -> def:PDFPageRef/@Title
+    pages_type: PageType | None = None  # -> @Type; inferred from pages: if absent
     # -> def:DocumentRef* (maxOccurs="unbounded"). document:/pages:/pages_title: is the
     # one-reference shorthand; documents: is for two or more (or several page refs).
     documents: list[DocumentRef] = Field(default_factory=list)
@@ -42,7 +43,12 @@ class Origin(DefineBaseModel):
         if self.document is None:
             return list(self.documents)
         return [
-            DocumentRef(ref=self.document, pages=self.pages, title=self.pages_title)
+            DocumentRef(
+                ref=self.document,
+                pages=self.pages,
+                title=self.pages_title,
+                type=self.pages_type,
+            )
         ]
 
     @model_validator(mode="after")
@@ -78,6 +84,7 @@ class SubClass(DefineBaseModel):
 class Leaf(DefineBaseModel):
     href: str
     title: str | None = None  # defaults to basename(href) if omitted
+    oid: str | None = None  # -> def:leaf/@ID, else LF.<DATASET>
 
 
 class Variable(DefineBaseModel):

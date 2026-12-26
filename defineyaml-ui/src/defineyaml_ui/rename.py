@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from defineyaml import oid as oidmod
+from defineyaml import standard_ref
 from defineyaml import tree as treemod
 from defineyaml.io.yaml_io import LOAD_ERRORS, dump, load
 
@@ -389,8 +390,7 @@ def rename_entry(root: Path, kind: str, old_name: str, new_name: str) -> dict:
     if slugs.count(old) == 0:
         raise RenameError(f"no saved {kind[:-1]} {old_name!r} - save first")
     if slugs.count(old) > 1:
-        # Two same-named standards (e.g. two CT versions) are only reachable by {oid:};
-        # a bare-name reference doesn't say which one it meant.
+        # Two same-named standards (e.g. two CT versions): which one isn't said.
         raise RenameError(
             f"{slugs.count(old)} {kind} are named {old_name!r} - rename them in the form"
         )
@@ -399,8 +399,17 @@ def rename_entry(root: Path, kind: str, old_name: str, new_name: str) -> dict:
 
     field = "document" if kind == "documents" else "standard"
 
+    before = [dict(e) for e in entries]
+    renamed = before[slugs.index(old)]
+
     def scalar(k: str, v: str, ctx: dict) -> str | None:
-        return new_name if k == field and _slug(v) == old else None
+        if k != field:
+            return None
+        if kind == "standards":  # a reference may add its publishing set or version
+            if [s for s in standard_ref.matching(before, v) if s is renamed]:
+                return standard_ref.renamed(renamed, v, new_name)
+            return None
+        return new_name if _slug(v) == old else None
 
     def mapping(node: dict, ctx: dict) -> int:
         n = 0

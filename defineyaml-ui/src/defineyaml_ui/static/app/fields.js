@@ -232,8 +232,8 @@ function commitOnEdit(scope, commit) {
 }
 
 // An analysis result's `documentation:` (where the method is described) and
-// `programming_code:` (the program that produced it - code pasted here, or a reference
-// to a submitted program file; the model takes exactly one).
+// `programming_code:` (the program that produced it - code pasted here, references to
+// submitted program files, or both: ARM 1.0 §5.3.9 "and/or").
 function armDocumentationFields(result) {
   const { obj, commit } = lazyObject(result, "documentation");
   const box = el("fieldset", {}, [
@@ -246,41 +246,14 @@ function armDocumentationFields(result) {
 }
 function armProgrammingCodeFields(result) {
   const { obj, commit } = lazyObject(result, "programming_code");
-  const kept = { code: obj.code, document: obj.document, documents: obj.documents };
-  const group = `pc-mode-${Math.random().toString(36).slice(2)}`;
-  const modeOf = () => (obj.document || obj.documents ? "document" : "code");
-  let mode = modeOf();
-  const body = el("div", {});
-  const render = () => {
-    clear(body);
-    if (mode === "code") {
-      body.appendChild(textareaField("Code", obj.code, (v) => (obj.code = v), { code: true }));
-    } else {
-      body.appendChild(documentRefsField(obj, "analysis_results.programming_code.documents", { hint: "The submitted program files, from documents.yaml, by name." }));
-    }
-  };
-  const radio = (m, label) =>
-    el("label", { class: "radio" }, [
-      el("input", { type: "radio", name: group, value: m, ...(mode === m ? { checked: "" } : {}), onchange: () => {
-        if (mode === "code") kept.code = obj.code;
-        else { kept.document = obj.document; kept.documents = obj.documents; }
-        delete obj.code; delete obj.document; delete obj.documents;
-        mode = m;
-        if (m === "code" && kept.code) obj.code = kept.code;
-        if (m === "document" && kept.document) obj.document = kept.document;
-        if (m === "document" && kept.documents) obj.documents = kept.documents;
-        notifyDirty();
-        render();
-      } }),
-      label,
-    ]);
   const box = el("fieldset", {}, [
     el("legend", {}, "Programming code"),
+    el("div", { class: "field-hint", style: "margin-bottom:8px;" }, "The code itself, the submitted program file(s), or both."),
     textField("Context", obj.context, (v) => (obj.context = v), { hint: "Language and version, e.g. SAS 9.4 or R 4.4." }),
-    el("div", { class: "field-row" }, [el("label", {}, "Code is"), el("div", { class: "radio-group" }, [radio("code", "written here"), radio("document", "in a submitted program file")])]),
-    body,
+    textareaField("Code", obj.code, (v) => (obj.code = v), { code: true }),
+    el("h4", { class: "sub-heading" }, "Program files"),
+    documentRefsField(obj, "analysis_results.programming_code.documents", { hint: "The submitted program files, from documents.yaml, by name." }),
   ]);
-  render();
   commitOnEdit(box, commit);
   return box;
 }
@@ -299,10 +272,12 @@ function armResultDetails(result) {
       [
         { key: "dataset", label: "Dataset", kind: "ref", hint: "Dataset name, e.g. ADLB.", validate: requiredField("Dataset"), suggest: () => datasetNameList() },
         {
-          key: "variables", label: "Variables", kind: "stringlist", hint: "Comma-separated variables of this dataset used in the analysis, e.g. AVAL, CHG.",
+          key: "variables", label: "Variables", kind: "stringlist", hint: "Comma-separated variables of this dataset used in the analysis, e.g. AVAL, CHG. May be left empty.",
           validate: (v, ds) => {
             const known = variablesOf(refToText(ds.dataset));
-            const missing = known.length ? splitList(v).filter((n) => !known.includes(n)) : [];
+            // {oid: ...} entries (value-level or shared items) aren't names to check
+            const names = splitList(v).map(refToText).filter((n) => !n.startsWith("oid:"));
+            const missing = known.length ? names.filter((n) => !known.includes(n)) : [];
             return missing.length ? { warn: true, msg: `Not variables of ${refToText(ds.dataset)}: ${missing.join(", ")}` } : null;
           },
         },
@@ -310,7 +285,7 @@ function armResultDetails(result) {
       {
         newItem: () => ({ dataset: "", variables: [] }),
         addLabel: "+ Add analysis dataset",
-        summary: (ds) => `${refToText(ds.dataset) || "?"}: ${(ds.variables || []).map(refToText).join(", ")}`,
+        summary: (ds) => [refToText(ds.dataset) || "?", (ds.variables || []).map(refToText).join(", ")].filter(Boolean).join(": "),
         extra: (ds) => whereEditor(ds, { viewKey: "analysis_results.datasets.where", optional: true, label: "Records used" }),
       }
     )

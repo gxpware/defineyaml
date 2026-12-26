@@ -1,7 +1,7 @@
 name: "SEX"
 label: Sex
 type: text
-standard: CDISC/NCI
+standard: CDISC/NCI SDTM
 terms:
 - code: "F"
   nci_code: "C16576"

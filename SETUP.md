@@ -37,7 +37,17 @@ Tests are self-contained: CDISC examples + XSDs in `define-xml/`, an example tre
 `defineyaml/examples/define/`, trimmed CSV exports in `defineyaml-ui/tests/fixtures/cl-dsb/`.
 The CDISC prose specs aren't vendored; nothing depends on them.
 
-Browser UAT (112 cases, ~15 min, system Chromium, not in pytest):
+**CDISC rules engine** (optional; needs a set-up checkout of
+[cdisc-rules-engine](https://github.com/cdisc-org/cdisc-rules-engine)). Runs offline. What
+it does and doesn't cover: [`DEFINEXML.md`](define-xml/DEFINEXML.md) §4.
+
+```sh
+E="--engine ~/cdisc-rules-engine"
+uv run python defineyaml/tools/core_check.py $E --data sdtm/ define.xml        # its rules, on the data
+uv run python defineyaml/tools/core_check.py $E original.xml rebuilt.xml       # same metadata in both?
+```
+
+Browser UAT (120 cases, ~15 min, system Chromium, not in pytest):
 `uv run --with playwright python -I defineyaml-ui/uat/run_all.py /tmp/uat-out` - see
 [`defineyaml-ui/uat/README.md`](defineyaml-ui/uat/README.md).
 
@@ -57,7 +67,7 @@ Python. PyInstaller doesn't cross-compile: build on each target OS.
 ```sh
 uv sync --all-packages                    # PyInstaller must see every dependency
 uv run pyinstaller packaging/define.spec  # from the repo root -> dist/define
-./dist/define edit --source some/define   # the real smoke test (static assets + XSLT)
+uv run python packaging/smoke_test.py dist/define  # import, build, serve
 ```
 
 [`packaging/define.spec`](packaging/define.spec) bundles both packages' data files
@@ -72,15 +82,27 @@ submodules. No XSD is bundled.
 
 ### CI/CD (`.github/workflows/`)
 
-- **`ci.yml`** (push to `main`, PRs): pre-commit, then pytest on Linux, macOS, Windows.
-- **`release.yml`** (published Release; `workflow_dispatch` = dry run):
+- **`ci.yml`** (push to `main`, PRs): pre-commit (incl. `actionlint` and `zizmor` over the
+  workflows), then pytest on Linux, macOS, Windows, plus Python 3.11 and 3.14 on Linux.
+  Require the single `ci-ok` check in branch protection.
+- **`release.yml`** (a `v*` tag; manual runs and PRs touching packaging = dry run):
 
 | Job | Produces |
 |---|---|
 | `linux` x86_64/aarch64 (`debian:12` container) | `define-linux-<arch>.tar.gz`, `.deb`, Arch `.pkg.tar.zst` |
-| `macos` arm64/x86_64 | `define-macos-<arch>.tar.gz` |
+| `macos` arm64 | `define-macos-arm64.tar.gz` |
 | `windows` | `define-windows-x86_64.zip`, `DefineYAML-<v>-x64.msi` |
-| `release` | `SHA256SUMS`, attaches everything |
+| `release` | `SHA256SUMS`, build provenance, attaches everything to a draft release |
+
+**To release**: `git tag v0.2.0 && git push origin v0.2.0`, wait for the run, then review and
+publish the draft on the Releases page. A tag with a suffix (`v0.2.0-rc.1`) makes a
+pre-release. Check a download with `sha256sum -c SHA256SUMS --ignore-missing` or
+`gh attestation verify <file> --repo gxpware/defineyaml`.
+
+Every binary runs [`packaging/smoke_test.py`](packaging/smoke_test.py) before it is
+packaged. Actions are pinned to commit SHAs; `.github/dependabot.yml` proposes updates
+weekly. Not covered by Dependabot, bump by hand in `release.yml`: nfpm (version and both
+checksums), the `debian:12` digest, WiX (6+ needs its maintenance-fee EULA).
 
 aarch64 uses the free `ubuntu-24.04-arm` runner (public repos only). The MSI installs to
 `%ProgramFiles%\DefineYAML` and adds it to `PATH`; pre-release suffixes are stripped from

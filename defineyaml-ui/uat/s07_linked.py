@@ -11,7 +11,7 @@ def ct_dialog(s, values):
     s.go("")
     pg.click("button.kind-add[title='New codelist']")
     pg.wait_for_timeout(500)
-    pg.locator(".modal-body select").first.select_option("CDISC/NCI")
+    pg.locator(".modal-body select").first.select_option("CDISC/NCI SDTM")
     pg.wait_for_timeout(300)
     for v in values:
         pg.fill(".modal-body input[placeholder^='Filter codelists']", v)

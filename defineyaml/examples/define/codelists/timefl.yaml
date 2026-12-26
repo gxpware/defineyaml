@@ -1,6 +1,7 @@
 name: "TIMEFL"
 label: Time Imputation Flag
 type: text
+standard: CDISC/NCI ADaM
 terms:
 - code: "H"
   nci_code: "C81213"

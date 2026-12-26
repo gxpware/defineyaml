@@ -20,6 +20,7 @@ def run(s):
     @s.case("C-01", "Codelist kind offers the four shapes", "codelists")
     def _(ev):
         s.open("codelists", "sex")
+        kind_select(s).wait_for()  # the first page load can outlast open()'s pause
         opts = kind_select(s).locator("option").all_inner_texts()
         ev.append(f"options: {opts}; current: {kind_select(s).input_value()}")
         expect(opts == [DEC, ENUM, EXT, LINK], "four kinds")

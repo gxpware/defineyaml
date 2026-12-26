@@ -8,14 +8,11 @@ proving the two flags are genuinely independent, not one derived from the other.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from lxml import etree
 from ruamel.yaml import YAML
 
 from defineyaml.models.codelist import Term
 from defineyaml.xml_emit import DEF_NS, ODM_NS, write_define_xml
-from defineyaml.xml_import import import_define_xml
 
 _NS = {"odm": ODM_NS, "def": DEF_NS}
 
@@ -25,12 +22,9 @@ def test_term_extended_defaults_to_false():
     assert term.extended is False
 
 
-def test_sdtm_fixture_imports_extended_value_on_terms(tmp_path):
+def test_sdtm_fixture_imports_extended_value_on_terms(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     lbresu = YAML(typ="safe").load(
         (dest_tree / "codelists" / "unit (lbresu).yaml").read_text()
     )
@@ -43,13 +37,10 @@ def test_sdtm_fixture_imports_extended_value_on_terms(tmp_path):
     assert "extended" not in lbresu or lbresu["extended"] is False
 
 
-def test_extended_value_roundtrips_through_emit(tmp_path):
+def test_extended_value_roundtrips_through_emit(tmp_path, imported_example):
 
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     rebuilt_xml = tmp_path / "define.xml"
     write_define_xml(dest_tree, rebuilt_xml)
     rebuilt = etree.parse(str(rebuilt_xml))

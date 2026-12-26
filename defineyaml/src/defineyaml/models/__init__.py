@@ -17,7 +17,13 @@ from .codelist import (
 from .comment import CommentDef
 from .common import Alias, Ref, RefByOid, ref_name, ref_oid
 from .dataset import Dataset, Leaf, Origin, SubClass, Variable
-from .documents import Document, DocumentRef, PageRange, PageRef
+from .documents import (
+    Document,
+    DocumentRef,
+    PageRange,
+    PageRef,
+    inferred_page_type,
+)
 from .method import Expression, MethodDef
 from .study import (
     DocumentsFile,
@@ -28,7 +34,7 @@ from .study import (
     Study,
     StudyFile,
 )
-from .valuelist import ValueListDef, ValueListEntry
+from .valuelist import ValueItem, ValueListDef, ValueListEntry
 from .whereclause import RangeCheck, WhereAny, WhereClauseDef
 
 __all__ = [
@@ -63,12 +69,14 @@ __all__ = [
     "StudyFile",
     "SubClass",
     "Term",
+    "ValueItem",
     "ValueListDef",
     "ValueListEntry",
     "Variable",
     "WhereAny",
     "WhereClauseDef",
     "derive_linked_terms",
+    "inferred_page_type",
     "parse_codelist",
     "ref_name",
     "ref_oid",

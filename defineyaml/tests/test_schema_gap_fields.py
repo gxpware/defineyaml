@@ -31,9 +31,9 @@ def _first_enumerated_codelist(root: Path) -> str:
     raise AssertionError("no enumerated codelist in the fixture")
 
 
-def test_schema_gap_fields_build_valid_and_round_trip(tmp_path):
+def test_schema_gap_fields_build_valid_and_round_trip(tmp_path, imported_example):
     src = tmp_path / "src"
-    import_define_xml(ADAM, src)
+    imported_example("adam", src)
 
     study = tree.read_object(src, "study", "study")
     study["odm"]["context"] = "Other"
@@ -79,9 +79,9 @@ def test_schema_gap_fields_build_valid_and_round_trip(tmp_path):
     assert cl_back["terms"][0]["description"] == "What this value means."
 
 
-def test_single_origin_stays_a_mapping_on_import(tmp_path):
+def test_single_origin_stays_a_mapping_on_import(tmp_path, imported_example):
     dest = tmp_path / "tree"
-    import_define_xml(ADAM, dest)
+    imported_example("adam", dest)
     ds = tree.read_object(dest, "datasets", "adsl")
     assert all(
         not isinstance(v.get("origin"), list) for v in ds["variables"]

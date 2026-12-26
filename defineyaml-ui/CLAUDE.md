@@ -10,7 +10,8 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **A save sends the whole object; `tree._merge` folds it into the file's ruamel node.**
   Untouched keys and items keep their comments and style. Items are matched by
   `name`/`code`/`context`, or by content when they have no identity (conditions,
-  document refs). Fields with no widget survive because nothing removes them.
+  document refs). Each saved node is used once: rows may share a name (two `CDISC/NCI`
+  standards), and merging both into one node saved one row twice. Fields with no widget survive because nothing removes them.
 - **Blank keys on disk stay** (`state.loaded` baseline). Pruning every null deleted
   `standard:  # explanatory comment` lines on unrelated saves.
 - **Indent style is kept** (`yaml_io.uses_indented_sequences`): ruamel has one sequence
@@ -87,9 +88,24 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **Trap**: re-rendering inside a `change` event drops focus to `<body>`.
   `rerenderKeepingFocus` defers and restores it.
 
+### Check results
+
+- **Kept in client state, never re-run automatically** (`check.js`): the check builds and
+  validates the whole tree, too slow to repeat per edit. Any write (`apiSend`) marks the
+  result stale rather than dropping it; opening another tree reloads the page.
+- **Row jumps need the server's `variable`**: `/api/check` matches a finding's
+  `DATASET.VARIABLE:` prefix against the dataset's real names, so the client parses nothing.
+
+### Unused, and the sidebar
+
+- **Datasets and result displays are never "unused"** (top-level content): orphan kinds
+  are those lint reports, plus value lists.
+- **A missing object keeps its URL**, so a reload says again what's missing.
+- **Narrow windows overlay the sidebar**; squeezing left the variables table unusable.
+
 ### Testing
 
-`uat/` - 112 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 120 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser

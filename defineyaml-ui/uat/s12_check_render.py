@@ -96,3 +96,106 @@ def run(s):
         badge = s.sidebar_item("codelists", "acn").locator(".orphan-badge").count()
         ev.append(f"ACN unused badge: {badge}")
         expect(badge == 1, "unused badge")
+
+    def check():
+        pg.click("#check-button")
+        pg.wait_for_selector(".modal .check-verdict", timeout=60000)
+
+    @s.case(
+        "K-06",
+        "Check findings persist: badges, Problems panel with row jump, overview; a save marks them stale",
+        "check",
+    )
+    def _(ev):
+        p = s.tree / "datasets/adsl.yaml"
+        good = p.read_text()
+        p.write_text(good.replace("type: integer", "type: float", 1))
+        try:
+            s.go("")
+            expect(pg.locator(".check-badge").count() == 0, "never run by itself")
+            check()
+            pg.keyboard.press("Escape")
+            summary = pg.locator("#check-summary").inner_text()
+            ev.append(f"summary: {summary!r}")
+            found = [f["severity"] for f in s.srv.get("/api/check")["findings"]]
+            errors = found.count("error")
+            expect(errors >= 1, "the edit is an error")
+            expect(f"{errors} error" in summary, "overview summary")
+            expect(
+                pg.locator("#check-button .check-badge.error").count() == 1, "button"
+            )
+            badge = s.sidebar_item("datasets", "adsl").locator(".check-badge")
+            expect("error" in badge.get_attribute("class"), "red badge")
+            expect("1 error" in badge.get_attribute("title"), "badge title")
+            # ACN is only an orphan: the "unused" badge already says so.
+            acn = s.sidebar_item("codelists", "acn")
+            expect(acn.locator(".check-badge").count() == 0, "no double badge")
+            header = pg.locator(".kind-group[data-group='datasets'] .kind-group-header")
+            header.click()
+            expect(header.locator(".check-badge").count() == 1, "collapsed group")
+            header.click()
+            s.sidebar_item("datasets", "adsl").click()
+            pg.wait_for_timeout(1500)
+            panel = pg.locator(".problems-panel")
+            ev.append(f"panel: {panel.inner_text()[:200]!r}")
+            expect("Problems (" in panel.inner_text().title(), "panel")
+            panel.locator(".problem-jump").first.click()
+            pg.wait_for_timeout(300)
+            row = pg.locator(".variables-host tr.row-flash td[data-col='name'] input")
+            expect(row.count() == 1, "row highlighted")
+            ev.append(f"jumped to {row.input_value()}")
+            pg.click("button.section-collapse")
+            s.field("Structure").fill("One record per subject (UAT)")
+            s.save()
+            expect("before your last save" in panel.inner_text(), "stale, not removed")
+            expect(pg.locator("#check-button .check-badge.stale").count() > 0, "button")
+            pg.click(".sidebar-header-title")
+            pg.wait_for_timeout(500)
+            expect(
+                "before your last save" in pg.locator("#check-summary").inner_text(),
+                "stale on the overview",
+            )
+            pg.click("#check-summary button:has-text('Re-check')")
+            pg.wait_for_selector(".modal .check-verdict", timeout=60000)
+            pg.keyboard.press("Escape")
+            expect(pg.locator(".check-stale").count() == 0, "fresh again")
+        finally:
+            p.write_text(good)
+
+    def filtering(ev):
+        s.go("")
+        check()
+        groups = s.modal().locator(".check-group > summary").all_inner_texts()
+        ev.append(f"groups: {groups}")
+        expect(any("warning · orphan (" in g for g in groups), "grouped with counts")
+        rows = s.modal().locator(".check-row:visible")
+        total = rows.count()
+        ev.append(f"rows: {total}")
+        expect(total > 10, "fixture has more than 10 findings")
+        box = s.modal().locator(".check-filter input")
+        box.fill("acn")
+        expect(rows.count() == 1, "text filter")
+        box.fill("")
+        s.modal().locator(".check-filter select").select_option("error")
+        errors = s.modal().locator(".check-row.error").count()
+        expect(rows.count() == errors, "severity filter")
+        s.modal().locator(".check-filter select").select_option("")
+        box.fill("acn")
+        s.modal().locator("a:has-text('open codelists/acn')").click()
+        pg.wait_for_timeout(1300)
+        expect(pg.url.endswith("#/codelists/acn") and not s.has_modal(), "opened")
+
+    @s.case(
+        "K-07",
+        "Check dialog groups by severity and rule and filters a long list; links open objects",
+        "check",
+    )
+    def _(ev):
+        p = s.tree / "datasets/adsl.yaml"
+        good = p.read_text()
+        # Missing lengths: more than the ten findings the filter appears at.
+        p.write_text(re.sub(r"(?m)^\s+length: .*\n", "", good, count=4))
+        try:
+            filtering(ev)
+        finally:
+            p.write_text(good)

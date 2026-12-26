@@ -16,6 +16,7 @@ function renderUsagesPanel(usagesData) {
     return el("div", { class: "field-hint", style: "margin-bottom:14px;" }, "Usages unavailable.");
   }
   if (usagesData.used_by.length === 0) {
+    if (!usagesData.orphan) return null;
     return el("div", { class: "usages-panel usages-empty" }, [
       el("span", { class: "orphan-badge" }, "unused"),
       " Nothing else in the tree references this - best-effort (a literal {oid: ...} reference wouldn't be detected).",

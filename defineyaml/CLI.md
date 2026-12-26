@@ -76,7 +76,8 @@ Exits 1 only on errors.
 
 - **error** - schema-validation failure, unresolved reference, OID collision, slug
   collision within a kind, stale `dataset_order:` name, a `keys:` name that isn't a
-  variable, and every Define-XML 2.1 rule the spec states as must/shall/required.
+  variable, and every Define-XML 2.1, ODM 1.3.2, SDTMIG or ADaMIG rule that is stated as
+  must/shall/required and needs no data.
 - **warning** - orphan codelist/method/comment/where clause; a name reused across kinds;
   ARM `reason:`/`purpose:` outside CDISC CT; `context:` not in `expression_contexts:`
   (only once declared); two expressions sharing a context; a method with neither
@@ -86,7 +87,7 @@ Exits 1 only on errors.
 - **info** - every `oid:` override and `{oid: …}` reference, for visibility.
 
 The Define-XML rules, their spec sections and rule names:
-[DEFINEXML.md](../define-xml/DEFINEXML.md) §3.
+[DEFINEXML.md](../define-xml/DEFINEXML.md) §3; the implementation guides': §3.1.
 
 ## `define edit [--source PATH] [--host 127.0.0.1] [--port 8765] [--open/--no-open]`
 

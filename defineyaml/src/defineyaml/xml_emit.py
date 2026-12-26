@@ -14,10 +14,13 @@ from pathlib import Path
 from lxml import etree
 
 from . import oid as oidmod
+from .ct import is_sas_name
 from .linker import (
     LinkError,
     LoadedTree,
     SymbolTable,
+    codelist_counts,
+    codelist_lookup_key,
     resolve_item_ref,
     resolve_ref,
     resolve_scoped_item_ref,
@@ -34,6 +37,7 @@ from .models import (
     RefByOid,
     Variable,
     WhereAny,
+    inferred_page_type,
 )
 
 ODM_NS = "http://www.cdisc.org/ns/odm/v1.3"
@@ -73,6 +77,17 @@ def _text_el(parent: etree._Element, tag: str, text: str) -> etree._Element:
     return el
 
 
+def _sas_name_attr(
+    el: etree._Element, attr: str, explicit: str | None, name: str
+) -> None:
+    """The optional SASFieldName / SASDatasetName: as written, else the name where that
+    is a legal sasName; else omitted."""
+    if explicit:
+        el.set(attr, explicit)
+    elif is_sas_name(name):
+        el.set(attr, name)
+
+
 def _document_ref(
     parent: etree._Element, doc_ref: DocumentRef, table: SymbolTable, *, context: str
 ) -> None:
@@ -82,16 +97,12 @@ def _document_ref(
     for page_ref in doc_ref.all_page_refs():
         pages = page_ref.pages
         page_el = etree.SubElement(el, _d("PDFPageRef"))
+        # an explicit type: wins; else it follows from the shape of pages:
+        page_el.set("Type", page_ref.type or inferred_page_type(pages))
         if isinstance(pages, PageRange):
-            page_el.set("Type", "PhysicalRef")
             page_el.set("FirstPage", str(pages.first))
             page_el.set("LastPage", str(pages.last))
         else:
-            # A list of actual page numbers is a PhysicalRef; a list of PDF bookmark
-            # names (Pages' list[str] alternative) is a NamedDestination - inferred from
-            # which one the pages: value parsed as, per Pages' own docstring.
-            is_physical = all(isinstance(p, int) for p in pages)
-            page_el.set("Type", "PhysicalRef" if is_physical else "NamedDestination")
             page_el.set("PageRefs", " ".join(str(p) for p in pages))
         if page_ref.title is not None:
             page_el.set("Title", page_ref.title)
@@ -137,8 +148,10 @@ def _where_clause_def(
     # Define-XML errata: a where clause testing variables in more than one dataset must
     # carry a def:CommentOID describing how the datasets are joined. An {oid: ...}
     # condition pointing outside the tree has no known dataset and doesn't count.
-    datasets = {table.item_dataset(o) for o in item_oids} - {None}
-    if len(datasets) > 1 and comment_oid is None:
+    # No join if one dataset holds them all (split datasets share ItemDefs).
+    owners = [d for d in map(table.item_datasets, item_oids) if d]
+    datasets = set().union(*owners)
+    if owners and not set.intersection(*owners) and comment_oid is None:
         raise LinkError(
             f"where clause {oid_value} tests variables in {len(datasets)} datasets "
             f"({', '.join(sorted(datasets))}) but has no comment: describing the join "
@@ -171,7 +184,7 @@ def _item_def(
     el = etree.SubElement(parent, _o("ItemDef"))
     el.set("OID", oid_value)
     el.set("Name", var.name)
-    el.set("SASFieldName", var.sas_field_name or var.name)
+    _sas_name_attr(el, "SASFieldName", var.sas_field_name, var.name)
     el.set("DataType", var.type)
     if var.length is not None:
         el.set("Length", str(var.length))
@@ -184,7 +197,8 @@ def _item_def(
             _d("CommentOID"),
             resolve_ref(table, "comment", var.comment, context=context),
         )
-    _text_el(el, "Description", var.label)
+    if var.label:  # optional: no empty TranslatedText
+        _text_el(el, "Description", var.label)
     if var.codelist is not None:
         cl_ref = etree.SubElement(el, _o("CodeListRef"))
         cl_ref.set(
@@ -258,10 +272,10 @@ def _role_codelist_oid(
     return resolve_ref(table, "codelist", var.role_codelist, context=context)
 
 
-def _codelist(parent: etree._Element, name: str, cl, table: SymbolTable) -> None:
-    oid_value = table.lookup_own(
-        "codelist", oidmod.slugify(name)
-    ) or oidmod.codelist_oid(name)
+def _codelist(
+    parent: etree._Element, key: str, name: str, cl, table: SymbolTable
+) -> None:
+    oid_value = table.lookup_own("codelist", key) or oidmod.codelist_oid(name)
     el = etree.SubElement(parent, _o("CodeList"))
     el.set("OID", oid_value)
     el.set("Name", cl.name)
@@ -348,7 +362,7 @@ def _comment_def(parent: etree._Element, relpath: str, com, table: SymbolTable) 
 
 def _resolve_where(
     table: SymbolTable,
-    mdv: etree._Element,
+    wheres: etree._Element,
     where,
     inline_oid: str,
     comment_oid: str | None,
@@ -359,7 +373,9 @@ def _resolve_where(
     if where is None:
         return None
     if isinstance(where, list):
-        _where_clause_def(mdv, inline_oid, where, comment_oid, table, context=context)
+        _where_clause_def(
+            wheres, inline_oid, where, comment_oid, table, context=context
+        )
         return inline_oid
     return resolve_ref(table, "whereclause", where, context=context)
 
@@ -449,7 +465,9 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                 context=f"documents.supplemental_docs[{i}]",
             )
 
-    # def:ValueListDef* and def:WhereClauseDef* (named + inline), before any ItemGroupDef.
+    # def:ValueListDef* then every def:WhereClauseDef (inline, named, and ARM's inline
+    # ones, met last), before any ItemGroupDef: collected aside, moved in at the end.
+    wheres = etree.Element(_d("holder"), nsmap=NSMAP)
     for key, (path, vl) in tree.valuelists.items():
         vl_oid = table.lookup_own(
             "valuelist", f"{oidmod.slugify(vl.dataset)}.{oidmod.slugify(vl.variable)}"
@@ -460,10 +478,20 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
             _text_el(el, "Description", vl.description)
         for i, entry in enumerate(vl.entries, start=1):
             context = f"{vl.dataset}.{vl.variable}.{entry.name}"
-            item_oid_value = table.lookup_own(
-                "item",
-                f"{oidmod.slugify(vl.dataset)}.{oidmod.slugify(vl.variable)}.{oidmod.slugify(entry.name)}",
-            ) or oidmod.item_value_level_oid(vl.dataset, vl.variable, entry.name)
+            if entry.item.same_as is not None:  # no ItemDef of its own
+                item_oid_value = resolve_item_ref(
+                    table, entry.item.same_as, context=context
+                )
+            else:
+                item_oid_value = table.lookup_own(
+                    "item",
+                    f"{oidmod.slugify(vl.dataset)}.{oidmod.slugify(vl.variable)}.{oidmod.slugify(entry.name)}",
+                ) or oidmod.item_value_level_oid(vl.dataset, vl.variable, entry.name)
+            if item_oid_value in {c.get("ItemOID") for c in el}:
+                raise LinkError(
+                    f"same_as: {entry.item.same_as!r} is already in value list "
+                    f"{vl.dataset}.{vl.variable} - one ItemRef per definition ({context})"
+                )
             method_oid_value = (
                 resolve_ref(table, "method", entry.item.method, context=context)
                 if entry.item.method
@@ -481,12 +509,12 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
             branches = (
                 [(b, f"{entry.name}.{n}") for n, b in enumerate(entry.where.any, 1)]
                 if isinstance(entry.where, WhereAny)
-                else [(entry.where, entry.name)]
+                else [(entry.where or None, entry.name)]  # [] = no where clause
             )
             where_clause_oids = [
                 _resolve_where(
                     table,
-                    mdv,
+                    wheres,
                     branch,
                     oidmod.whereclause_inline_oid(vl.dataset, vl.variable, entry_key),
                     comment_oid_value,
@@ -499,6 +527,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                 item_oid_value,
                 order=i,
                 mandatory=entry.item.mandatory,
+                key_sequence=entry.item.key_sequence,
                 method_oid_value=method_oid_value,
                 where_clause_oids=[o for o in where_clause_oids if o is not None],
                 role=entry.item.role,
@@ -519,19 +548,20 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
             else None
         )
         _where_clause_def(
-            mdv, wc_oid, wc.conditions, comment_oid_value, table, context=relpath
+            wheres, wc_oid, wc.conditions, comment_oid_value, table, context=relpath
         )
+    wheres_at = len(mdv)
 
     # ItemGroupDef* (datasets)
     for name, (path, ds) in tree.datasets.items():
         ig_oid = table.lookup_own(
             "dataset", oidmod.slugify(name)
         ) or oidmod.itemgroup_oid(name)
-        leaf_id = oidmod.leaf_dataset_oid(name)
+        leaf_id = (ds.leaf and ds.leaf.oid) or oidmod.leaf_dataset_oid(name)
         el = etree.SubElement(mdv, _o("ItemGroupDef"))
         el.set("OID", ig_oid)
         el.set("Name", ds.name)
-        el.set("SASDatasetName", ds.sas_dataset_name or ds.name)
+        _sas_name_attr(el, "SASDatasetName", ds.sas_dataset_name, ds.name)
         el.set("Repeating", _yn(ds.repeating))
         el.set("IsReferenceData", _yn(ds.is_reference_data))
         if ds.domain is not None:
@@ -554,12 +584,14 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
         el.set(_d("Structure"), ds.structure)
         if ds.leaf is not None:
             el.set(_d("ArchiveLocationID"), leaf_id)
-        _text_el(el, "Description", ds.label)
+        if ds.label:
+            _text_el(el, "Description", ds.label)
         unknown_keys = [k for k in ds.keys if k not in {v.name for v in ds.variables}]
         if unknown_keys:
             raise LinkError(
                 f"keys: {', '.join(unknown_keys)} not a variable of {name} ({path})"
             )
+        referenced: set[str] = set()
         for i, var in enumerate(ds.variables, start=1):
             context = f"{name}.{var.name}"
             if var.same_as is not None:
@@ -570,6 +602,12 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                 item_oid_value = table.lookup_own(
                     "item", f"{oidmod.slugify(name)}.{oidmod.slugify(var.name)}"
                 ) or oidmod.item_oid(name, var.name)
+            if item_oid_value in referenced:
+                raise LinkError(
+                    f"{context}: same_as: {var.same_as!r} - a dataset can't list one "
+                    f"definition twice (XSD: one ItemRef per ItemDef) ({path})"
+                )
+            referenced.add(item_oid_value)
             key_sequence = ds.keys.index(var.name) + 1 if var.name in ds.keys else None
             method_oid_value = (
                 resolve_ref(table, "method", var.method, context=context)
@@ -611,6 +649,8 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
             _item_def(mdv, item_oid_value, var, table, context=f"{name}.{var.name}")
     for key, (path, vl) in tree.valuelists.items():
         for entry in vl.entries:
+            if entry.item.same_as is not None:
+                continue
             item_oid_value = table.lookup_own(
                 "item",
                 f"{oidmod.slugify(vl.dataset)}.{oidmod.slugify(vl.variable)}.{oidmod.slugify(entry.name)}",
@@ -624,8 +664,9 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
             )
 
     # CodeList*
+    cl_counts = codelist_counts(tree)
     for name, (path, cl) in tree.codelists.items():
-        _codelist(mdv, name, cl, table)
+        _codelist(mdv, codelist_lookup_key(cl_counts, name), name, cl, table)
 
     # MethodDef*
     for relpath, (path, md) in tree.methods.items():
@@ -682,7 +723,7 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                 for ds_index, analysis_dataset in enumerate(result.datasets):
                     _analysis_dataset(
                         datasets_el,
-                        mdv,
+                        wheres,
                         analysis_dataset,
                         table,
                         relpath=relpath,
@@ -705,12 +746,13 @@ def build_odm(tree: LoadedTree, table: SymbolTable) -> etree._Element:
                     for doc_ref in result.programming_code.document_refs():
                         _document_ref(pc_el, doc_ref, table, context=context)
 
+    mdv[wheres_at:wheres_at] = list(wheres)
     return root
 
 
 def _analysis_dataset(
     parent: etree._Element,
-    mdv: etree._Element,
+    wheres: etree._Element,
     analysis_dataset: AnalysisDataset,
     table: SymbolTable,
     *,
@@ -730,7 +772,12 @@ def _analysis_dataset(
     # against the rest of the tree the way every other derived OID is.
     inline_oid = oidmod.whereclause_named_oid(f"{relpath}.{result_name}.{ds_index}")
     where_clause_oid_value = _resolve_where(
-        table, mdv, analysis_dataset.where, inline_oid, None, context=context
+        table,
+        wheres,
+        analysis_dataset.where or None,
+        inline_oid,
+        None,
+        context=context,
     )
     if where_clause_oid_value is not None:
         wc_ref = etree.SubElement(el, _d("WhereClauseRef"))

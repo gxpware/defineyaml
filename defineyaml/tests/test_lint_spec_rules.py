@@ -56,6 +56,11 @@ variables:
   type: text
   length: 12
   origin: {type: Predecessor, source: DM.STUDYID}
+- name: "USUBJID"
+  label: Unique Subject Identifier
+  type: text
+  length: 20
+  origin: {type: Predecessor, source: DM.USUBJID}
 - name: "AGE"
   label: Age
   type: float
@@ -271,7 +276,7 @@ CASES = [
         "has-no-data-comment",
         _replace(ADSL_Y, "structure:", "has_no_data: true\nstructure:"),
         "has-no-data-comment",
-        "warning",
+        "error",
     ),
     (
         "unknown-key",
@@ -329,7 +334,7 @@ CASES = [
         "codelist-standard",
         _replace("codelists/sex.yaml", "standard: CDISC/NCI\n", ""),
         "codelist-standard",
-        "warning",
+        "error",
     ),
     (
         "sas-format",
@@ -390,3 +395,564 @@ def test_other_context_skips_submission_rules(tree):
     )
     _replace(ADSL_Y, "leaf: {href: adsl.xpt}\n", "")(tree)
     assert _spec_findings(tree) == []
+
+
+SUPPDM = """\
+name: "SUPPDM"
+label: Supplemental Qualifiers for DM
+class: RELATIONSHIP
+structure: One record per qualifier
+purpose: Tabulation
+domain: DM
+standard: SDTMIG
+leaf: {href: suppdm.xpt}
+keys: [QNAM]
+aliases:
+- {context: DomainDescription, name: Demographics}
+variables:
+- name: "QNAM"
+  label: Qualifier Variable Name
+  type: text
+  length: 8
+  origin: {type: Assigned, data_source: Sponsor}
+- name: "QVAL"
+  label: Data Value
+  type: text
+  length: 20
+  valuelist: QVAL
+"""
+QVAL_VL = """\
+dataset: SUPPDM
+variable: QVAL
+entries:
+- name: RACEOTH
+  where:
+  - {variable: SUPPDM.QNAM, comparator: EQ, values: [RACEOTH]}
+  item:
+    name: RACEOTH
+    label: Other Race
+    type: text
+    length: 20
+    origin: {type: Assigned, data_source: Sponsor}
+"""
+VL_Y = "valuelists/suppdm__qval.yaml"
+SUPP_Y = "datasets/suppdm.yaml"
+AGE_Y = "methods/age.yaml"
+SEX_Y = "codelists/sex.yaml"
+
+
+def _files(**files: str):
+    def edit(root: Path) -> None:
+        for rel, text in files.items():
+            _write(root, rel, text)
+
+    return edit
+
+
+def _add(rel: str, text: str):
+    return _files(**{rel: text})
+
+
+SUPP = _files(**{SUPP_Y: SUPPDM, VL_Y: QVAL_VL})
+
+
+def _chain(*edits):
+    def edit(root: Path) -> None:
+        for one in edits:
+            one(root)
+
+    return edit
+
+
+def test_supp_tree_is_clean(tree):
+    SUPP(tree)
+    assert _spec_findings(tree) == []
+
+
+SEX_VAR = "  codelist: sex\n"
+SEX_ORIGIN = "  origin: {type: Predecessor, source: DM.SEX}\n"
+STUDYID_ORIGIN = "  origin: {type: Predecessor, source: DM.STUDYID}\n"
+ALIAS_VAR = (
+    '- name: "AGE2"\n  label: Age again\n  type: float\n  length: 8\n'
+    "  significant_digits: 1\n  same_as: ADSL.AGE\n"
+)
+OTHER = _replace(
+    "study.yaml", '  file_oid: "F"\n', '  file_oid: "F"\n  context: Other\n'
+)
+NO_STD = _replace(ADSL_Y, "standard: ADaMIG\n", "is_non_standard: true\n")
+NO_CLASS = _replace(ADSL_Y, "class: SUBJECT LEVEL ANALYSIS DATASET\n", "")
+CT_ONLY = _files(
+    **{
+        "standards.yaml": "standards:\n- {name: CDISC/NCI, type: CT, "
+        "publishing_set: ADaM, version: x}\n"
+    }
+)
+BIMO = _chain(
+    _replace(
+        "standards.yaml",
+        "standards:\n",
+        "standards:\n- {name: BIMO, type: IG, version: '1'}\n",
+    ),
+    _replace(ADSL_Y, "standard: ADaMIG\n", "standard: BIMO\n"),
+    NO_CLASS,
+)
+ARM = """\
+name: T1
+title: Table 1
+results:
+- name: R1
+  description: d
+  reason: SPECIFIED IN SAP
+  purpose: PRIMARY OUTCOME MEASURE
+  datasets:
+  - dataset: ADSL
+    variables: [AGE]
+"""
+ARM_Y = "analysis-results/t1.yaml"
+NAMED_WC = "conditions:\n- {variable: DM.USUBJID, comparator: EQ, values: [x]}\n"
+
+
+def _arm(extra: str = "", variables: str = "[AGE]"):
+    return _add(ARM_Y, ARM.replace("[AGE]", variables) + extra)
+
+
+JOIN_WHERE = _replace(VL_Y, "{variable: SUPPDM.QNAM", "{variable: DM.USUBJID")
+
+MORE_CASES = [
+    # (id, edit, rule, severity)
+    (
+        "method-no-description",
+        _replace(AGE_Y, "description: Age at informed consent.\n", ""),
+        "undocumented-method",
+        "error",
+    ),
+    (
+        "collected-no-document",
+        _replace(DM_Y, ", document: acrf, pages: [1]", ""),
+        "collected-origin-page-ref",
+        "warning",
+    ),
+    (
+        "legacy-no-source",
+        _chain(NO_STD, NO_CLASS, _replace(ADSL_Y, ", data_source: Sponsor", "")),
+        "origin-source",
+        "warning",
+    ),
+    (
+        "same-as-derived",
+        _replace(DM_Y, "variables:\n", "variables:\n" + ALIAS_VAR),
+        "derived-method",
+        "error",
+    ),
+    (
+        "ct-only-standards",
+        _chain(CT_ONLY, _replace(ADSL_Y, "standard: ADaMIG\n", "")),
+        "dataset-standard",
+        "error",
+    ),
+    (
+        "codelist-standard-other-context",
+        _chain(OTHER, _replace(SEX_Y, "standard: CDISC/NCI\n", "")),
+        "codelist-standard",
+        "error",
+    ),
+    (
+        "codelist-standard-both",
+        _replace(SEX_Y, "type: text\n", "type: text\nis_non_standard: true\n"),
+        "codelist-standard",
+        "warning",
+    ),
+    (
+        "valuelist-origin-other-context",
+        _chain(
+            SUPP,
+            OTHER,
+            _replace(
+                SUPP_Y,
+                "  valuelist: QVAL\n",
+                "  valuelist: QVAL\n  origin: {type: Assigned, data_source: Sponsor}\n",
+            ),
+        ),
+        "valuelist-origin",
+        "warning",
+    ),
+    (
+        "supp-alias-other-context",
+        _chain(
+            SUPP,
+            OTHER,
+            _replace(SUPP_Y, "context: DomainDescription", "context: SAS"),
+        ),
+        "supp-alias",
+        "warning",
+    ),
+    (
+        "split-alias",
+        _replace(DM_Y, 'name: "DM"', 'name: "DMX"'),
+        "supp-alias",
+        "warning",
+    ),
+    (
+        "supp-valuelist",
+        _chain(
+            SUPP,
+            _replace(SUPP_Y, "  valuelist: QVAL\n", ""),
+            lambda root: (root / VL_Y).unlink(),
+        ),
+        "supp-valuelist",
+        "error",
+    ),
+    (
+        "supp-domain",
+        _chain(SUPP, _replace(SUPP_Y, "domain: DM\n", "domain: AE\n")),
+        "supp-domain",
+        "error",
+    ),
+    (
+        "value-non-standard-adam",
+        _chain(
+            SUPP,
+            _replace(SUPP_Y, "purpose: Tabulation", "purpose: Analysis"),
+            _replace(SUPP_Y, "standard: SDTMIG", "standard: ADaMIG"),
+            _replace(
+                VL_Y, "    length: 20\n", "    length: 20\n    is_non_standard: true\n"
+            ),
+        ),
+        "adam-variable-non-standard",
+        "error",
+    ),
+    (
+        "value-non-standard-supp",
+        _chain(
+            SUPP,
+            _replace(
+                VL_Y, "    length: 20\n", "    length: 20\n    is_non_standard: true\n"
+            ),
+        ),
+        "supp-value-non-standard",
+        "warning",
+    ),
+    (
+        "adam-role",
+        _replace(ADSL_Y, SEX_VAR, SEX_VAR + "  role: Topic\n"),
+        "adam-role",
+        "warning",
+    ),
+    (
+        "valuelist-no-where",
+        _chain(
+            SUPP,
+            _replace(
+                VL_Y,
+                "  where:\n  - {variable: SUPPDM.QNAM, comparator: EQ, values: [RACEOTH]}\n",
+                "  where: []\n",
+            ),
+        ),
+        "valuelist-where",
+        "error",
+    ),
+    (
+        "empty-comment",
+        _add("comments/c.yaml", 'description: " "\n'),
+        "comment-description",
+        "error",
+    ),
+    (
+        "unresolved-oid",
+        _replace(ADSL_Y, "codelist: sex", "codelist: {oid: CL.NOPE}"),
+        "unresolved-oid-ref",
+        "error",
+    ),
+    (
+        "adam-collected",
+        _replace(
+            ADSL_Y,
+            "{type: Derived, data_source: Sponsor}",
+            "{type: Protocol, data_source: Sponsor}",
+        ),
+        "origin-type",
+        "warning",
+    ),
+    (
+        "adam-protocol-source",
+        _replace(
+            ADSL_Y,
+            "{type: Derived, data_source: Sponsor}",
+            "{type: Protocol, data_source: Vendor}",
+        ),
+        "origin-source",
+        "warning",
+    ),
+    (
+        "predecessor-format",
+        _replace(ADSL_Y, "source: DM.SEX", "source: the DM sex"),
+        "predecessor-format",
+        "warning",
+    ),
+    ("where-join", _chain(SUPP, JOIN_WHERE), "where-join", "warning"),
+    (
+        "where-join-named",
+        _chain(_add("whereclauses/w.yaml", NAMED_WC), _arm("    where: w\n")),
+        "where-join",
+        "warning",
+    ),
+    (
+        "variable-label",
+        _replace(ADSL_Y, "label: Age\n", 'label: ""\n'),
+        "label",
+        "warning",
+    ),
+    (
+        "dataset-label",
+        _replace(ADSL_Y, "label: Subject-Level Analysis Dataset", 'label: ""'),
+        "label",
+        "warning",
+    ),
+    (
+        "structure",
+        _replace(ADSL_Y, "structure: One record per subject", 'structure: ""'),
+        "structure",
+        "warning",
+    ),
+    (
+        "sas-dataset-lowercase",
+        _replace(ADSL_Y, "structure:", "sas_dataset_name: adsl\nstructure:"),
+        "sas-dataset-name",
+        "warning",
+    ),
+    (
+        "sas-dataset-long",
+        _replace(ADSL_Y, "structure:", "sas_dataset_name: ADSLLONGNAME\nstructure:"),
+        "sas-name",
+        "error",
+    ),
+    (
+        "sas-field-illegal",
+        _replace(ADSL_Y, SEX_VAR, SEX_VAR + "  sas_field_name: 1SEX\n"),
+        "sas-name",
+        "error",
+    ),
+    ("zero-length", _replace(ADSL_Y, "length: 12", "length: 0"), "length", "error"),
+    (
+        "negative-digits",
+        _replace(ADSL_Y, "significant_digits: 1", "significant_digits: -1"),
+        "significant-digits",
+        "error",
+    ),
+    (
+        "class-name",
+        _replace(DM_Y, "class: SPECIAL PURPOSE", "class: SPECIAL"),
+        "class-name",
+        "error",
+    ),
+    (
+        "publishing-set-name",
+        _replace("standards.yaml", "publishing_set: ADaM", "publishing_set: ADAM"),
+        "standard-publishing-set",
+        "error",
+    ),
+    (
+        "standard-name",
+        _replace("standards.yaml", '"CDISC/NCI"\n', '"NCI"\n'),
+        "standard-name",
+        "error",
+    ),
+    (
+        "leaf-oid",
+        _replace(
+            "documents.yaml", "  href: acrf.pdf\n", "  href: acrf.pdf\n  oid: 1acrf\n"
+        ),
+        "leaf-oid",
+        "error",
+    ),
+    (
+        "empty-conditions",
+        _add("whereclauses/w.yaml", "conditions: []\n"),
+        "where-clause-empty",
+        "error",
+    ),
+    (
+        "empty-values",
+        _chain(SUPP, _replace(VL_Y, "values: [RACEOTH]", "values: []")),
+        "where-clause-empty",
+        "error",
+    ),
+    (
+        "empty-valuelist",
+        _chain(SUPP, _add(VL_Y, "dataset: SUPPDM\nvariable: QVAL\nentries: []\n")),
+        "empty-valuelist",
+        "error",
+    ),
+    (
+        "empty-codelist",
+        _add("codelists/empty.yaml", "name: EMPTY\nis_non_standard: true\nterms: []\n"),
+        "empty-codelist",
+        "error",
+    ),
+    ("arm-no-variable", _arm(variables="[]"), "analysis-variable", "error"),
+]
+
+
+@pytest.mark.parametrize(
+    "edit,rule,severity",
+    [c[1:] for c in MORE_CASES],
+    ids=[c[0] for c in MORE_CASES],
+)
+def test_more_spec_rules(tree, edit, rule, severity):
+    test_spec_rule(tree, edit, rule, severity)
+
+
+NEGATIVES = [
+    # (id, near-miss edit, rule that must stay quiet)
+    (
+        "method-described",
+        _replace(AGE_Y, "Age at informed consent.", "Other."),
+        "undocumented-method",
+    ),
+    (
+        "collected-documents-list",
+        _replace(
+            DM_Y,
+            "document: acrf, pages: [1]",
+            "documents: [{ref: acrf, pages: [1]}]",
+        ),
+        "collected-origin-page-ref",
+    ),
+    (
+        "bimo-is-not-adam",
+        BIMO,
+        "dataset-class",
+    ),
+    (
+        "same-as-with-method",
+        _replace(DM_Y, "variables:\n", "variables:\n" + ALIAS_VAR + "  method: age\n"),
+        "derived-method",
+    ),
+    (
+        "ct-only-with-flag",
+        _chain(
+            CT_ONLY,
+            NO_STD,
+            NO_CLASS,
+            _replace(DM_Y, "standard: SDTMIG\n", "is_non_standard: true\n"),
+        ),
+        "dataset-standard",
+    ),
+    (
+        "external-codelist",
+        _add(
+            "codelists/x.yaml",
+            "name: X\nexternal: {dictionary: MedDRA, version: '1'}\n",
+        ),
+        "codelist-standard",
+    ),
+    ("valuelist-origin-values-only", SUPP, "valuelist-origin"),
+    ("supp-alias-present", SUPP, "supp-alias"),
+    (
+        "adam-name-is-no-split",
+        _replace(ADSL_Y, "structure:", "domain: XX\nstructure:"),
+        "supp-alias",
+    ),
+    ("supp-valuelist-present", SUPP, "supp-valuelist"),
+    ("supp-domain-parent", SUPP, "supp-domain"),
+    (
+        "sdtm-non-standard",
+        _replace(DM_Y, "  length: 20\n", "  length: 20\n  is_non_standard: true\n"),
+        "adam-variable-non-standard",
+    ),
+    (
+        "sdtm-role",
+        _replace(DM_Y, "  length: 20\n", "  length: 20\n  role: Identifier\n"),
+        "adam-role",
+    ),
+    ("where-present", SUPP, "valuelist-where"),
+    (
+        "comment-with-document",
+        _add("comments/c.yaml", 'description: ""\ndocuments: [{ref: acrf}]\n'),
+        "comment-description",
+    ),
+    (
+        "resolving-oid",
+        _replace(ADSL_Y, "codelist: sex", "codelist: {oid: CL.SEX}"),
+        "unresolved-oid-ref",
+    ),
+    (
+        "overridden-oid",
+        _chain(
+            _replace(SEX_Y, "type: text\n", "type: text\noid: CL.OTHER\n"),
+            _replace(ADSL_Y, "codelist: sex", "codelist: {oid: CL.OTHER}"),
+        ),
+        "unresolved-oid-ref",
+    ),
+    (
+        "value-item-and-leaf-oids",
+        _chain(
+            SUPP,
+            _replace(
+                SUPP_Y,
+                "  valuelist: QVAL\n",
+                "  valuelist: QVAL\n  codelist: {oid: LF.ACRF}\n",
+            ),
+            _replace(SEX_Y, "standard: CDISC/NCI", "standard: {oid: STD.CDISC.NCI}"),
+            _add(
+                "whereclauses/w.yaml",
+                "conditions:\n- {variable: {oid: IT.SUPPDM.QVAL.RACEOTH}, "
+                "comparator: EQ, values: [x]}\n",
+            ),
+        ),
+        "unresolved-oid-ref",
+    ),
+    ("sdtm-collected", SUPP, "origin-type"),
+    (
+        "predecessor-supp-qnam",
+        _replace(ADSL_Y, "source: DM.SEX", 'source: SUPPDM.QVAL where QNAM="X"'),
+        "predecessor-format",
+    ),
+    (
+        "where-join-commented",
+        _chain(
+            SUPP,
+            JOIN_WHERE,
+            _add("comments/j.yaml", "description: join on USUBJID\n"),
+            _replace(VL_Y, "- name: RACEOTH\n", "- name: RACEOTH\n  comment: j\n"),
+        ),
+        "where-join",
+    ),
+    ("labels-present", SUPP, "label"),
+    ("structure-present", SUPP, "structure"),
+    (
+        "sas-names-legal",
+        _replace(ADSL_Y, "structure:", "sas_dataset_name: ADSL_1\nstructure:"),
+        "sas-name",
+    ),
+    ("upper-sas-dataset", SUPP, "sas-dataset-name"),
+    ("class-listed", SUPP, "class-name"),
+    ("standard-listed", SUPP, "standard-name"),
+    (
+        "leaf-oid-ncname",
+        _replace(
+            "documents.yaml", "  href: acrf.pdf\n", "  href: acrf.pdf\n  oid: LF.a-1\n"
+        ),
+        "leaf-oid",
+    ),
+    ("conditions-present", SUPP, "where-clause-empty"),
+    ("valuelist-filled", SUPP, "empty-valuelist"),
+    (
+        "linked-codelist-has-no-own-terms",
+        _add(
+            "codelists/sexl.yaml",
+            "name: SEXL\nlinked_to: SEX\nis_non_standard: true\n",
+        ),
+        "empty-codelist",
+    ),
+    ("arm-with-variable", _arm(), "analysis-variable"),
+]
+
+
+@pytest.mark.parametrize(
+    "edit,rule", [c[1:] for c in NEGATIVES], ids=[c[0] for c in NEGATIVES]
+)
+def test_rule_stays_quiet(tree, edit, rule):
+    edit(tree)
+    findings = run_lint(tree)
+    assert not [str(f) for f in findings if f.rule in (rule, "xref", "schema")]

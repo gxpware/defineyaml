@@ -1,6 +1,7 @@
 name: "DATEFL"
 label: Date Imputation Flag
 type: text
+standard: CDISC/NCI ADaM
 terms:
 - code: "D"
   nci_code: "C81212"

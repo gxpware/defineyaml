@@ -103,7 +103,7 @@ def test_enumerated_codelist_rejects_partial_ranks():
         EnumeratedCodeList.model_validate(data)
 
 
-def test_enumerated_codelist_rejects_duplicate_ranks():
+def test_enumerated_codelist_accepts_tied_ranks():
     data = {
         "name": "D",
         "label": "D",
@@ -112,8 +112,8 @@ def test_enumerated_codelist_rejects_duplicate_ranks():
             {"code": "B", "decode": "B", "rank": 1},
         ],
     }
-    with pytest.raises(ValidationError, match="distinct"):
-        EnumeratedCodeList.model_validate(data)
+    # spec §5.3.13.1-2 asks only for all-or-none
+    assert [t.rank for t in EnumeratedCodeList.model_validate(data).terms] == [1, 1]
 
 
 def test_meddra_codelist_is_external():

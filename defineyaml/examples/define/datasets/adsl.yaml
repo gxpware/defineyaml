@@ -61,15 +61,20 @@ variables:
   codelist: NY                            # -> CL.NY
   origin: {type: Derived, data_source: Sponsor}
   method: adsl/popfl
-- name: "TRT01PN"
-  label: Planned Treatment (N)
+- name: "TRT01P"
+  label: Planned Treatment for Period 01
+  type: text
+  length: 20
+  mandatory: false
+  origin: {type: Predecessor, source: DM.ARM}
+  codelist: treatment
+- name: "TRT01PN"                         # the number for TRT01P, so it needs TRT01P too
+  label: Planned Treatment for Period 01 (N)
   type: integer
   length: 5
   mandatory: false
-  origin:
-    type: Predecessor
-    source: ADSL.TRT01PN
-  codelist: treatment
+  origin: {type: Assigned, data_source: Sponsor}
+  codelist: treatment_n
 - name: "FASFL"
   label: Full Analysis Set Population Flag
   type: text
