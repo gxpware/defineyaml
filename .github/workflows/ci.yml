@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, native-window]   # native-window: until its pull request is open
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
