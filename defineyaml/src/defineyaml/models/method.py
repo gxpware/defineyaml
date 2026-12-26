@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
 from ..ct import ODM_METHOD_TYPES
-from .common import DefineBaseModel
+from .common import DefineBaseModel, TranslatableModel, Translations
 from .documents import DocumentRef
 
 
@@ -14,7 +14,9 @@ class Expression(DefineBaseModel):
     code: str
 
 
-class MethodDef(DefineBaseModel):
+class MethodDef(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("description",)
+
     name: str
     # ODM MethodType; Define-XML 2.1 §5.3.14 allows only Computation/Imputation (lint).
     type: Literal[ODM_METHOD_TYPES] = "Computation"
@@ -25,6 +27,7 @@ class MethodDef(DefineBaseModel):
     # maxOccurs="unbounded", as CommentDef.documents; the XSD puts it last in MethodDef's
     # child sequence (Description, FormalExpression*, Alias*, def:DocumentRef*).
     documents: list[DocumentRef] = Field(default_factory=list)
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None
 
     @model_validator(mode="after")

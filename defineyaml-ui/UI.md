@@ -2,7 +2,8 @@
 
 `define` / `define edit` start a local editor over a define/ tree (options:
 [CLI.md](../defineyaml/CLI.md); CT subsystem: [LOCALCT.md](LOCALCT.md); why:
-[design log](CLAUDE.md)). Localhost only, no auth.
+[design log](CLAUDE.md)). Localhost only; each run is reachable
+only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
 
 ## Basics
 
@@ -24,6 +25,11 @@
 - **Ctrl/⌘+S** saves; optional autosave. Leaving with unsaved edits asks first.
 - Tables with 12+ rows get **Filter rows**. Name and row actions stay visible when
   scrolling sideways. Follows the system light/dark setting.
+
+- **Helpers**: at the foot of the sidebar a 🦡 badger (rules) or 🦝 raccoon (mess, next
+  steps) gives a tip about what's open; **Next tip** cycles. The Check dialog adds one
+  line above its results. **Hide** turns both off (remembered per tree); **Show
+  helpers** on the overview brings them back. They never change or replace a message.
 
 ## Checking and output
 
@@ -58,6 +64,10 @@
   (it goes back to the single form on close when one plain reference is left). Hidden
   columns add **Aliases** (e.g. a long SAS name) and **Role Codelist**.
 - **Datasets**: Class may be blank only for a non-standard ADaM dataset (amber otherwise).
+- **Translations** ([XMLYAML.md](../defineyaml/XMLYAML.md) §7): under each text (in the
+  variable's **⤢** form, the origin dialog, a term's card) a **Translations** list of
+  field, language and text; closed while empty. A row missing a language or text isn't
+  saved, and says so. Study has **Language** (of the plain texts) and **Schema Location**.
 - **Reordering** (▲/▼ or drag) changes OrderNumber / term order. Dragging datasets in the
   sidebar sets `dataset_order:`.
 - **Codelists**: kind = with Decode / without Decode / external dictionary / linked. The

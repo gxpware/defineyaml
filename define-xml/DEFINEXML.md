@@ -113,7 +113,8 @@ where it says should, or where the rule applies only in a submission
 | `MethodDef/@Type` is Computation or Imputation | spec §5.3.14 p.88 | lint warning [method-type] |
 | An `ItemDef/@DataType` outside the spec's list | spec §4.3.1 pp.29-30 | lint warning [data-type] |
 | The `<?xml-stylesheet type="text/xsl" href="..."?>` processing instruction precedes `<ODM>` | spec §5.3.2 p.61 | emitter |
-| `TranslatedText/@xml:lang` is optional when there is only one `TranslatedText` (default "en"); FDA submissions are English | spec §5.3.9.1.1 p.71 | importer takes `en-*` as English (p.71 samples `en-GB`), refuses other languages (`--force-lang-en`) |
+| `TranslatedText/@xml:lang` is optional when there is only one `TranslatedText` (default "en") and unique within the parent: one per language | spec §5.3.9.1.1 p.71 | model (`translations:`, one tag once); build: error (a tag equal to `odm.language`); importer |
+| FDA submissions are English | spec §5.3.9.1.1 p.71 | lint warning [submission-language] |
 | Every reference matches an OID (or leaf ID) defined in the document - also a literal `{oid: ...}` one | spec §3.5 | lint error [unresolved-oid-ref] (when the tree builds) |
 | `keys:` names variables of the dataset | DefineYAML (KeySequence is per ItemRef) | build: error; lint error [keys] |
 

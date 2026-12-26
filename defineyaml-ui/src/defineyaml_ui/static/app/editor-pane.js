@@ -81,8 +81,11 @@ function renderOverview(notice) {
     [["Alt", "←"], "Back to the previous object"],
     [["Esc"], "Close a dialog / clear the filter"],
   ].map(([keys, what]) => el("div", { class: "shortcut" }, [el("span", {}, keys.map((k) => el("kbd", {}, k))), el("span", {}, what)]))));
+  wrap.appendChild(el("div", { id: "helpers-restore" }));
   editorEl.appendChild(wrap);
   renderCheckSummary();
+  renderHelpersRestore();
+  scheduleHelpers();
 }
 
 function revealGroup(kind) {
@@ -310,7 +313,7 @@ async function renderSetup() {
     el("div", { class: "setup-create" }, [
       fieldRow("define.xml", iFile),
       fieldRow("New folder name", iFolder),
-      el("label", { class: "toggle", title: "Otherwise a non-English or duplicate TranslatedText stops the import" }, [iLang, "Drop non-English TranslatedText"]),
+      el("label", { class: "toggle", title: "Otherwise a text missing from the file's language, or a repeated language, stops the import" }, [iLang, "Drop TranslatedText that stops the import"]),
       iHint,
       iBtn,
       iReport,
@@ -554,6 +557,7 @@ function renderEditor() {
   }
 
   currentSave = doSave;
+  scheduleHelpers();
 }
 
 function renderErrors(box, err) {

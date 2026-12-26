@@ -45,7 +45,8 @@ then writes XML.
 ## `define import DEFINE_XML [--destination PATH]`
 
 Explodes an existing define.xml v2.1 into a tree, writing `oid:` overrides only where the
-OID differs from the derived one. Refuses non-`en` text unless `--force-lang-en`.
+OID differs from the derived one. Other languages become `translations:`; text that would
+be lost stops the import unless `--force-lang-en` ([XMLYAML.md](XMLYAML.md) §7).
 
 ## `define fmt [--source PATH] [--check]`
 
@@ -89,7 +90,24 @@ Exits 1 only on errors.
 The Define-XML rules, their spec sections and rule names:
 [DEFINEXML.md](../define-xml/DEFINEXML.md) §3; the implementation guides': §3.1.
 
-## `define edit [--source PATH] [--host 127.0.0.1] [--port 8765] [--open/--no-open]`
+## `define gui [--source PATH]`
+
+Opens the native desktop editor ([README](../defineyaml-qt/README.md)): no browser, no
+server, no port. Without `--source` it shows the start screen. Needs the `defineyaml-qt`
+package and, on Linux, a desktop session (`DISPLAY` or `WAYLAND_DISPLAY`); without one it
+says so and exits 1. Not included in the released binaries.
+
+## `define edit [--source PATH] [--host 127.0.0.1] [--port N] [--open/--no-open]`
 
 Starts the web editor ([UI.md](../defineyaml-ui/UI.md)). A `--source` that isn't a
 directory opens the launcher.
+
+- **Link.** It prints `open http://127.0.0.1:8765/?token=…` and opens the browser on it.
+  The token is new on every start and is the only way in: other users of the machine and
+  other web pages are refused. The link works until the editor stops; don't share it.
+- **Port.** 8765, or any free port if that is taken, so several users (or trees) can run
+  editors side by side. With `--port` it uses that port or exits with an error.
+- **Over SSH**: `define edit --no-open --port 8800`, then
+  `ssh -L 8800:127.0.0.1:8800 host` and open the printed link on your own machine.
+- **`--host`** other than localhost sends everything, the token included, as unencrypted
+  HTTP. Prefer the tunnel.

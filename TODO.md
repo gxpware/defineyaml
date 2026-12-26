@@ -62,9 +62,47 @@ What was found and why each fix took its shape:
 - [x] `defineyaml/tools/core_check.py`: runs the CDISC rules engine, or compares two
   define.xml through its reader.
 
+## Done (2026-12-26): editor on a shared machine
+
+- [x] A secret per run, a `Host` check, and a free port when 8765 is taken (`access.py`,
+  `serve.py`, `test_access.py`). Before, a second user got the first user's editor.
+
+## Done (2026-12-26): editor helpers
+
+- [x] Badger / raccoon tips in the web editor and Check dialog, texts in
+  `defineyaml_ui/helpers.py` (design log §1 "Helpers").
+
+## Next: git / svn built in (requested 2026-12-26)
+
+For a tree under git or svn, in both editors. All settings per user and tree, off by default.
+
+- [ ] Auto-commit after a save, rename, delete, ...: only the files that action changed, with
+  an automatic message (what was done, to which object and fields, by whom).
+- [ ] Automatic pull and push, each on/off. Fast-forward only, or merge too.
+- [ ] Conflicts: ask (mine / theirs per file), or always mine / theirs. Never leave conflict
+  markers in the tree, never force-push.
+- [ ] History per object (YAML file) and for the tree: who, when, which fields; restore an
+  old version.
+- [ ] Test against real git remotes and a real svn repository.
+
 ## Open
 
+- [ ] Two people editing one tree in the web editor: the last save silently wins. Refuse a
+  save if the file changed since it was opened (the desktop editor does).
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.
 - [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).
 - [ ] Not checked: DEFINEXML.md §4.
+
+# Desktop editor (defineyaml-qt)
+
+Every model field is editable through widgets (2026-12-26). Still web-editor only, or
+missing:
+
+- [ ] Standards / CT browser; scaffolding datasets, codelists and variables from standards.
+- [ ] Autosave.
+- [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
+- [ ] Split the shared logic out of `defineyaml-ui` so the desktop editor doesn't
+  install a web server.
+- [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
+  Dragging datasets with a real mouse is untested.

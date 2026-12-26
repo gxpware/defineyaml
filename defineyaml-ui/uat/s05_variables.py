@@ -256,3 +256,49 @@ def run(s):
         ev.append(f"auto: {page_ref()}")
         expect("pages_type" not in s.file("datasets/dm.yaml"), "no key for auto")
         expect('Type="PhysicalRef"' in page_ref(), "type follows the page number")
+
+    @s.case(
+        "V-09",
+        "Translations of a variable label and a term decode reach the YAML",
+        "variables",
+    )
+    def _(ev):
+        s.open("datasets", "adsl")
+        row_of(s, "STUDYID").locator("button[title^='Edit every field']").click()
+        pg.wait_for_timeout(500)
+        box = s.modal().locator(".row-details-grid details.translations").first
+        box.locator("summary").click()
+        box.locator("button:has-text('+ Add translation')").click()
+        box.get_by_label("Translation 1 language").fill("lt")
+        box.get_by_label("Translation 1 text").fill("Tyrimo numeris")
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(300)
+        s.save()
+        t = s.file("datasets/adsl.yaml")
+        blk = t[t.index('- name: "STUDYID"') : t.index('- name: "USUBJID"')]
+        ev.append(blk.replace("\n", " | ")[:400])
+        expect(
+            re.search(r"translations:\n\s+label:\n\s+lt: .?Tyrimo numeris", blk),
+            "variable label translation saved",
+        )
+
+        s.open("codelists", "trt01pn")
+        pg.locator("button:has-text('Card view')").click()
+        pg.wait_for_timeout(500)
+        card = pg.locator(".card-list .expr-block").first
+        card.locator("details.translations summary").click()
+        card.locator("button:has-text('+ Add translation')").click()
+        card.get_by_label("Translation 1 language").fill("lt")
+        card.get_by_label("Translation 1 text").fill("Placebas")
+        s.save()
+        t = s.file("codelists/trt01pn.yaml")
+        ev.append(t.replace("\n", " | ")[:400])
+        expect(
+            re.search(r"translations:\n\s+decode:\n\s+lt: .?Placebas", t),
+            "term decode translation saved",
+        )
+        xml = s.srv.get("/api/render/xml", raw=True)
+        expect("Tyrimo numeris" in xml and "Placebas" in xml, "both in define.xml")
+        # back to the default view for the areas that follow
+        pg.locator("button:has-text('Table view')").click()
+        pg.wait_for_timeout(300)

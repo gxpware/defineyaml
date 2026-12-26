@@ -159,6 +159,7 @@ async function boot() {
   try {
     const saved = await API.getEditorState();
     state.autosave = !!saved.autosave;
+    helpersOn = saved.helpers !== false;
     Object.assign(listViewState, saved.list_views || {});
     Object.assign(listColumnState, saved.list_columns || {});
     // The URL wins (a reload, a bookmark, Back into this page); otherwise reopen the
@@ -170,6 +171,8 @@ async function boot() {
   } catch {
     // no saved state yet - nothing to restore
   }
+  if (helpersOn === null) helpersOn = true;
+  scheduleHelpers();
   if (state.selection) return;
   // A link or reload naming an object the tree doesn't have keeps its URL (a reload
   // says so again) and says what's missing.

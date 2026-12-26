@@ -683,6 +683,15 @@ def _rules_study(ctx: _Ctx, study, path: Path) -> None:
             "must be 2.1.n (§5.3.5)",
             path,
         )
+    language = study.odm.language
+    if ctx.submission and language.lower().split("-")[0] != "en":
+        ctx.add(
+            "warning",
+            "submission-language",
+            f"odm.language is {language!r} - FDA submissions must be in English "
+            "(§5.3.9.1.1)",
+            path,
+        )
     if not (study.study.description or "").strip():
         ctx.add(
             "warning",

@@ -98,3 +98,64 @@ def test_a_new_row_may_repeat_a_saved_name(tmp_path):
     for _ in range(2):  # the second save finds both on disk
         tree.save_object(root, "methods", "labaval", data)
         assert tree.read_object(root, "methods", "labaval") == data
+
+
+def test_an_edited_row_keeps_quotes_flow_style_and_comments(tmp_path):
+    path = tmp_path / "codelists" / "yn.yaml"
+    path.parent.mkdir()
+    before = (
+        'name: "YN"\n'
+        "label: 'Yes or no'\n"
+        "terms:\n"
+        '- {code: "Y", decode: "Yes"}   # flow\n'
+        '- {code: "N", decode: "No"}\n'
+    )
+    path.write_text(before, encoding="utf-8")
+    data = tree.read_object(tmp_path, "codelists", "yn")
+    data["terms"][0]["code"] = "Y1"  # the row's identity changes
+    data["label"] = "Yes / no"
+    tree.save_object(tmp_path, "codelists", "yn", data)
+    # the comment stays in its column, so the gap shrinks with the longer code
+    assert path.read_text(encoding="utf-8") == before.replace(
+        "'Yes or no'", "'Yes / no'"
+    ).replace('code: "Y"', 'code: "Y1"').replace("}   # flow", "}  # flow")
+
+
+def test_row_comments_survive_save_and_move_with_their_row(tmp_path):
+    path = tmp_path / "codelists" / "yn.yaml"
+    path.parent.mkdir()
+    rows = ['- {code: "Y", decode: "Yes"}   # yes\n', '- {code: "N", decode: "No"}\n']
+    head = 'name: "YN"\nterms:\n'
+    path.write_text(head + "".join(rows), encoding="utf-8")
+    data = tree.read_object(tmp_path, "codelists", "yn")
+    tree.save_object(tmp_path, "codelists", "yn", data)
+    assert path.read_text(encoding="utf-8") == head + "".join(rows)
+    data["terms"].reverse()
+    tree.save_object(tmp_path, "codelists", "yn", data)
+    assert path.read_text(encoding="utf-8") == head + "".join(reversed(rows))
+
+
+def test_emptying_a_list_under_a_commented_key_stays_readable(tmp_path):
+    path = tmp_path / "methods" / "m.yaml"
+    path.parent.mkdir()
+    path.write_text(
+        'name: "M"\ndescription: d\nexpressions:  # why\n- context: R  # x\n  code: a\n'
+        "type: Computation\n",
+        encoding="utf-8",
+    )
+    data = tree.read_object(tmp_path, "methods", "m")
+    data["expressions"] = []
+    tree.save_object(tmp_path, "methods", "m", data)
+    assert tree.read_object(tmp_path, "methods", "m") == data
+    assert "expressions: [] # why\n" in path.read_text(encoding="utf-8")
+
+
+def test_a_save_that_would_not_read_back_leaves_the_file_alone(tmp_path, monkeypatch):
+    path = tmp_path / "comments" / "c.yaml"
+    path.parent.mkdir()
+    path.write_text("description: old\n", encoding="utf-8")
+    for broken in ("description:  # c\n[]\nx: 1\n", "description: other\n"):
+        monkeypatch.setattr(tree, "dumps", lambda *_a, _t=broken, **_k: _t)
+        with pytest.raises(ValueError, match="was not saved"):
+            tree.save_object(tmp_path, "comments", "c", {"description": "new"})
+        assert path.read_text(encoding="utf-8") == "description: old\n"

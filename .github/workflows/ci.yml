@@ -63,6 +63,12 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
           cache-suffix: ${{ matrix.python }}
+      # PySide6 (desktop editor tests, offscreen) loads these; runners don't have all.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
       - run: uv sync --all-packages
       - run: uv run --no-sync pytest -q -n auto
 

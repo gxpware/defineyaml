@@ -4,7 +4,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import Field, model_validator
 
-from .common import Alias, DefineBaseModel, Ref
+from .common import Alias, DefineBaseModel, Ref, TranslatableModel, Translations
 
 CodeListDataType = Literal["text", "integer", "float"]
 
@@ -69,7 +69,9 @@ def _check_no_nci_alias(aliases: list[Alias], *, where: str) -> None:
             )
 
 
-class Term(DefineBaseModel):
+class Term(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("decode", "description")
+
     code: str
     decode: str | None = None
     # -> CodeListItem|EnumeratedItem/@Rank (xs:float in ODM; kept as int when the value is
@@ -94,6 +96,7 @@ class Term(DefineBaseModel):
     # -> CodeListItem|EnumeratedItem/Description (Define-XML 2.1 extension): a longer
     # explanation of the term than its Decode, e.g. what a sponsor-extended value means.
     description: str | None = None
+    translations: Translations = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_aliases(self) -> Term:
@@ -108,7 +111,9 @@ class ExternalCodeList(DefineBaseModel):
     ref: str | None = None  # -> @ref: reference to a local instance of the dictionary
 
 
-class EnumeratedCodeList(DefineBaseModel):
+class EnumeratedCodeList(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("description",)
+
     name: str
     label: str | None = None  # editor-only display label, never emitted
     type: CodeListDataType = "text"
@@ -133,6 +138,7 @@ class EnumeratedCodeList(DefineBaseModel):
     # above). Confirmed real on the bundled SDTM submission, e.g. CL.XSRESU carries a
     # codelist-level Context="Sponsor" alias alongside its per-term NCI aliases.
     aliases: list[Alias] = Field(default_factory=list)
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None
 
     legacy_keys: ClassVar[dict[str, str]] = CODELIST_LEGACY_KEYS
@@ -203,7 +209,9 @@ def derive_linked_terms(source: EnumeratedCodeList) -> list[Term]:
     ]
 
 
-class ExternalCodeListDef(DefineBaseModel):
+class ExternalCodeListDef(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("description",)
+
     """A CodeList whose content is an ExternalCodeList. Every CodeList-level attribute,
     Description and Alias applies here too (§5.3.13) - only the terms are replaced."""
 
@@ -218,6 +226,7 @@ class ExternalCodeListDef(DefineBaseModel):
     sas_format_name: str | None = None  # -> CodeList/@SASFormatName
     comment: Ref | None = None  # -> def:CommentOID
     aliases: list[Alias] = Field(default_factory=list)  # -> CodeList/Alias*
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None
 
     legacy_keys: ClassVar[dict[str, str]] = CODELIST_LEGACY_KEYS

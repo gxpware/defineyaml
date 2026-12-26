@@ -187,6 +187,7 @@ function renderCheckResult(body, close) {
   else if (!r.xsd_available) verdict = ["warn", "define.xml builds, but schema validation didn't run: the Define-XML schemas weren't found (set DEFINEYAML_SCHEMA_DIR to the define-xml/schema folder)."];
   else if (xsdErrors.length) verdict = ["error", `define.xml builds but is not schema-valid: ${xsdErrors.length} error(s).`];
   else verdict = ["ok", "define.xml builds and is valid against the Define-XML 2.1 / ARM 1.0 schema."];
+  body.appendChild(helperCheckLine());
   body.appendChild(el("div", { class: `check-verdict ${verdict[0]}` }, verdict[1]));
   if (verdict[0] === "ok" && errors.length) body.appendChild(el("div", { class: "field-hint" }, "Lint still reports errors below - rules the schema can't express."));
   if (checkResult.stale) body.appendChild(el("div", { class: "field-hint" }, "Checked before your last save."));

@@ -159,6 +159,7 @@ def run(s):
     def _(ev):
         srv = Server(s.out, home, 8899, s.out / "does-not-exist")
         try:
+            srv.sign_in(s.ctx)
             pg.goto(srv.base + "/")
             pg.wait_for_timeout(1500)
             t = pg.locator(".setup-title").inner_text()

@@ -11,7 +11,7 @@
 ## Development
 
 ```sh
-uv sync --all-packages        # venv + both packages + dev tools
+uv sync --all-packages        # venv + all packages + dev tools
 uv run pre-commit install     # once per clone: run the hooks on every commit
 ```
 
@@ -23,6 +23,7 @@ The hooks (ruff, formatting, file checks, workflow linters) are what CI's `lint`
 | `define-xml/` | - (data) | - |
 | `defineyaml/` | `defineyaml` | `ruamel.yaml`, `pydantic`, `lxml`, `typer` |
 | `defineyaml-ui/` | `defineyaml-ui` | `defineyaml`, `fastapi`, `uvicorn`, `duckdb` |
+| `defineyaml-qt/` | `defineyaml-qt` | `defineyaml`, `defineyaml-ui`, `PySide6-Essentials` |
 | root `dev` group | - | `pytest`, `pyinstaller`, `pre-commit` |
 
 `uv sync --package defineyaml` installs core only (`define edit` then says how to add
@@ -30,11 +31,14 @@ the editor).
 
 ```sh
 uv run define                                  # editor launcher
-uv run define edit --source path/to/define     # editor on a tree, 127.0.0.1:8765
-uv run pytest                                  # both packages, ~1.5 min
+uv run define edit --source path/to/define     # editor on a tree; opens the link it prints
+uv run pytest                                  # all packages, ~1.5 min
 uv run pytest defineyaml/tests/test_roundtrip.py -q   # import→build gate
 uv run pre-commit run --all-files
 ```
+
+`uv run define gui` starts the desktop editor. Its tests run Qt offscreen; on a minimal
+Linux they need `libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`.
 
 Tests are self-contained: CDISC examples + XSDs in `define-xml/`, an example tree in
 `defineyaml/examples/define/`, trimmed CSV exports in `defineyaml-ui/tests/fixtures/cl-dsb/`.
@@ -50,7 +54,7 @@ uv run python defineyaml/tools/core_check.py $E --data sdtm/ define.xml        #
 uv run python defineyaml/tools/core_check.py $E original.xml rebuilt.xml       # same metadata in both?
 ```
 
-Browser UAT (120 cases, ~15 min, system Chromium, not in pytest):
+Browser UAT (124 cases, ~15 min, system Chromium, not in pytest):
 `uv run --with playwright python -I defineyaml-ui/uat/run_all.py /tmp/uat-out` - see
 [`defineyaml-ui/uat/README.md`](defineyaml-ui/uat/README.md).
 

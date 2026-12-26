@@ -10,7 +10,10 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **A save sends the whole object; `tree._merge` folds it into the file's ruamel node.**
   Untouched keys and items keep their comments and style. Items are matched by
   `name`/`code`/`context`, or by content when they have no identity (conditions,
-  document refs). Each saved node is used once: rows may share a name (two `CDISC/NCI`
+  document refs). A row nothing matches (renamed) is merged into the row at its position
+  when the list length is unchanged, and unchanged strings keep their quotes (2026-12-26:
+  editing one value rewrote its row in block style and unquoted its neighbours). Each saved
+  node is used once: rows may share a name (two `CDISC/NCI`
   standards), and merging both into one node saved one row twice. Fields with no widget survive because nothing removes them.
 - **Blank keys on disk stay** (`state.loaded` baseline). Pruning every null deleted
   `standard:  # explanatory comment` lines on unrelated saves.
@@ -36,9 +39,24 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
   raw body (no multipart dependency). The importer `rmtree`s its destination, so the
   route refuses an existing non-empty folder; its printed report is captured
   (`redirect_stdout`, acceptable on a single-user server) and shown before opening.
-- **Cross-origin writes are refused** (`same_origin_writes` middleware): the port is
-  fixed and the launcher writes to any folder by design, so any open web page could
-  fire a no-preflight POST (text/plain body, query params) at `/api/setup/import`.
+- **A run has a secret** (`access.py`, `serve.py`, 2026-12-26). On a shared machine the
+  second user's `define` failed on the fixed port and then opened the *first* user's
+  editor, writing files as them. A free port alone would only have hidden that any local
+  user can call the server, and that DNS rebinding let web pages in.
+  - *Socket bound before the browser opens*, so the browser can't reach someone else's.
+  - *Cookie, not a header*: define.xml / define.html and the CT window are plain links.
+    Browsers share cookies between ports, so the name has the port. For the same reason
+    another program on localhost that you visit receives the cookie (Jupyter has the
+    same limit); it dies with the run.
+  - *The browser gets a private redirect file*: other users can read command lines. On
+    Linux it's in the home folder because snap browsers can't read /tmp or hidden folders.
+  - *`Host`*: loopback names, `--host`, this machine's name and any IP address; not the
+    port, which differs through an SSH tunnel.
+  - **Rejected**: Unix socket (browsers can't open one), accounts in the app (one shared
+    process would bypass file permissions; use JupyterHub or similar per user).
+- **Cross-origin writes are refused** (`same_origin_writes` middleware): the launcher
+  writes to any folder by design, and a page on another localhost port is same-site, so
+  the browser adds the cookie to its no-preflight POST (text/plain body, query params).
   Non-GET requests with a foreign `Origin` or `Sec-Fetch-Site: cross-site` get 403.
   CodeQL's path-injection alert on `_new_tree_dir` stays: arbitrary local paths are
   the feature; it is dismissed as "won't fix", not sanitised away.
@@ -53,6 +71,26 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
   unsaved edits silently.
 - **In-page dialogs** instead of `alert`/`confirm`/`prompt`: native ones block, and can't
   validate inline.
+
+### Helpers
+
+- **One UI-independent module** (`helpers.py`: `tips_for(context)`, no web imports): a
+  second front end shows the same advice instead of growing its own copy. The caller
+  sends what it already knows (object, unsaved, unused, check counts), so the function is
+  pure and `POST /api/helpers` reads and writes nothing (POST only for the body size).
+- **Rules**: every tip names the repo document its claim rests on (`source`); at most
+  160 characters; emoji and text only. Tips never replace or
+  reword a real message, never appear in confirm or delete dialogs, never block, and
+  never reach YAML, define.xml or define.html.
+- **Voice**: sarcastic, ironic, darkly humorous, with film quotes, because this should not
+  be another boring corporate app. The fact comes first and must stay true without the
+  joke. Never joke about trial subjects, adverse events or self-harm, never blame the user, never
+  suggest hiding anything from a reviewer.
+- **Random start** among the general tips, so a page doesn't repeat its joke on every
+  visit; a tip about the object's current state always goes first.
+- **Not per keystroke**: asked after navigation, save and check, and once when the object
+  turns unsaved; an unchanged context isn't sent again. No `aria-live`, so navigation
+  isn't narrated.
 
 ### References and renames
 
@@ -105,7 +143,7 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 
 ### Testing
 
-`uat/` - 120 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 124 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser
