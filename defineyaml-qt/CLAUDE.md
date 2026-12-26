@@ -101,7 +101,6 @@ The logic is `defineyaml_editor.versioning` (engine: `defineyaml.vcs`, defineyam
 - **An automatic sync never opens a dialog**: it marks the status button. It doesn't
   start while a question is on screen.
 - New trees and imports are not recorded: their settings can't be on yet.
-- Not offered: restoring a deleted object (the engine lists no files per commit).
 
 ## Autosave
 

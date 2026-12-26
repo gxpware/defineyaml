@@ -1,5 +1,6 @@
 """Who changed what and when: one object's commits (across renames) with field-level
-changes and restore, or the whole tree's commit list.
+changes and restore, or the whole tree's commits with the files of each, from which a
+deleted object is brought back.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTabWidget,
     QTreeWidget,
@@ -112,7 +114,30 @@ class HistoryDialog(QDialog):
         self.message.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
-        column.addWidget(self.message, 0 if kind else 1)
+        if kind:
+            column.addWidget(self.message)
+        else:  # a long commit message scrolls, so the files keep their room
+            scroll = QScrollArea()
+            scroll.setAccessibleName("The commit message")
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(self.message)
+            column.addWidget(scroll, 1)
+        self.files = QTreeWidget()
+        self.files.setAccessibleName("Files of this commit")
+        self.files.setHeaderLabels(["Change", "Object"])
+        self.files.setRootIsDecorated(False)
+        self.files.header().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.files.currentItemChanged.connect(lambda *_: self._file_chosen())
+        self.files.itemActivated.connect(lambda *_: self._activate_file())
+        self.files_note = QLabel()
+        self.files_note.setTextFormat(Qt.TextFormat.PlainText)
+        self.files_note.setWordWrap(True)
+        self.files_note.hide()
+        column.addWidget(self.files_note)
+        column.addWidget(self.files, 1)
+        self.files.setVisible(kind is None)
         self.changes = change_table("Changes: where, before, after")
         self.text = QPlainTextEdit()
         self.text.setAccessibleName("The whole file in this version")
@@ -125,9 +150,9 @@ class HistoryDialog(QDialog):
         column.addWidget(self.tabs, 1)
         self.tabs.setVisible(kind is not None)
         split.addWidget(right)
-        split.setStretchFactor(0, 1 if kind else 2)
+        split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 1)
-        split.setSizes([520, 500] if kind else [700, 320])
+        split.setSizes([520, 500])
 
         row = QHBoxLayout()
         box.addLayout(row)
@@ -138,7 +163,17 @@ class HistoryDialog(QDialog):
         self.restore_button.setEnabled(False)
         row.addWidget(self.restore_button)
         row.addStretch()
+        self.object_button = QPushButton("History")
+        self.object_button.clicked.connect(lambda _=False: self.open_history())
+        self.undelete_button = QPushButton("Restore...")
+        self.undelete_button.clicked.connect(lambda _=False: self.undelete())
+        for button in (self.object_button, self.undelete_button):
+            button.setAutoDefault(False)
+            button.setVisible(kind is None)
+            button.setEnabled(False)
+            row.addWidget(button)
         close = QPushButton("Close")
+        close.setAutoDefault(False)  # Enter in a list must not close the window
         close.clicked.connect(lambda _=False: self.close())
         row.addWidget(close)
         self.reload()
@@ -207,6 +242,7 @@ class HistoryDialog(QDialog):
             body = f"\n\n{commit.body}" if commit.body else ""
             self.message.setText(f"{head}{commit.short}{body}")
         if not self.kind:
+            self._read_files(commit)
             return
         try:
             if commit is None:
@@ -225,6 +261,83 @@ class HistoryDialog(QDialog):
                 self.message.setText(f"{head}{commit.short}")
         fill_changes(self.changes, changes)
         self.text.setPlainText("The file is not there." if text is None else text)
+
+    # -- the files of a commit (tree history) ------------------------------------------
+    def _read_files(self, commit: vcs.Commit) -> None:
+        """Off the GUI thread; an answer for a commit no longer selected is dropped."""
+        self.files.clear()
+        self._file_chosen()
+        self._note("Reading the files...")
+        version = self.version
+
+        def current() -> bool:
+            selected = self.selected()
+            return selected is not None and selected.rev == commit.rev
+
+        def done(found: list[dict]) -> None:
+            if current():
+                self._show_files(found)
+
+        def failed(exc: Exception) -> None:
+            if current():
+                self._note(f"Can't list the files: {exc}")
+
+        background(self, lambda: version.files(commit.rev), done, failed)
+
+    def _note(self, text: str) -> None:
+        self.files_note.setText(text)
+        self.files_note.setVisible(bool(text))
+
+    def _show_files(self, found: list[dict]) -> None:
+        self.files.clear()
+        for file in found:
+            name = f"{file['kind']}/{file['key']}" if file["kind"] else file["path"]
+            if file["old_path"]:
+                name = f"{file['old_path']} → {file['path']}"
+            if not file["exists"] and file["what"] != "deleted":
+                name += " (no longer in the tree)"
+            item = QTreeWidgetItem([file["what"], name])
+            item.setData(0, Qt.ItemDataRole.UserRole, file)
+            item.setToolTip(1, name)
+            self.files.addTopLevelItem(item)
+        self._note("" if found else "No file of the tree changed.")
+        if found:
+            self.files.setCurrentItem(self.files.topLevelItem(0))
+
+    def selected_file(self) -> dict | None:
+        item = self.files.currentItem()
+        return item.data(0, Qt.ItemDataRole.UserRole) if item else None
+
+    def _file_chosen(self) -> None:
+        file = self.selected_file()
+        object_ = file if file and file["kind"] else None
+        there = bool(object_) and object_["exists"]
+        gone = bool(object_) and not there and object_["what"] == "deleted"
+        about = f" {object_['kind']}/{object_['key']}" if object_ else ""
+        for button, usable, name in (
+            (self.object_button, there, f"History of{about}"),
+            (self.undelete_button, gone, f"Restore{about}"),
+        ):
+            button.setEnabled(usable)
+            button.setAccessibleName(name)
+
+    def _activate_file(self) -> None:
+        if self.object_button.isEnabled():
+            self.open_history()
+        elif self.undelete_button.isEnabled():
+            self.undelete()
+
+    def open_history(self) -> None:
+        file = self.selected_file()
+        if file and self.object_button.isEnabled():
+            self.window_._history(file["kind"], file["key"])
+
+    def undelete(self) -> None:
+        commit, file = self.selected(), self.selected_file()
+        if commit and file and self.undelete_button.isEnabled():
+            self.window_.restore_deleted(
+                file["kind"], file["key"], file["path"], commit, self._restored
+            )
 
     def restore(self) -> None:
         commit = self.selected()

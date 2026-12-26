@@ -285,3 +285,46 @@ def test_leaving_commits_the_autosaves(qapp, repo, leave):  # noqa: F811
     assert log(repo)[0] == "Edit method labaval: description"
     clean(repo)
     window.close()
+
+
+@needs_git
+def test_waiting_autosaves_are_committed_before_a_restore(versioned, qapp, repo):  # noqa: F811
+    window = versioned
+    switch_on(window)
+    window.open_object("comments", "studyid_com")
+    window.answers["confirm"] = [True]
+    window.delete_current()
+    wait(window, qapp)
+    window.tree_history()
+    wait(window, qapp)
+    dialog = window.history_dialogs[-1]
+    autosave(window, qapp, *METHOD, "waiting")
+    assert window._waiting
+    window.answers["confirm"] = [True]
+    dialog.undelete()
+    wait(window, qapp)
+    assert [c.message for c in dialog.commits[:3]] == [
+        "Restore deleted comments/studyid_com",
+        "Edit method labaval: description",
+        "Delete comment studyid_com",
+    ]
+
+
+@needs_git
+def test_a_restore_without_automatic_commits(versioned, qapp, repo):  # noqa: F811
+    window = versioned
+    window.open_object("comments", "studyid_com")
+    window.answers["confirm"] = [True]
+    window.delete_current()
+    wait(window, qapp)
+    window.versioning.update_settings({"auto_commit": False})
+    window.tree_history()
+    wait(window, qapp)
+    dialog = window.history_dialogs[-1]
+    before = [c.rev for c in dialog.commits]
+    window.answers["confirm"] = [True]
+    dialog.undelete()
+    wait(window, qapp)
+    assert (repo / "comments/studyid_com.yaml").is_file()
+    assert ("comments", "studyid_com") in window.editors
+    assert [c.rev for c in dialog.commits] == before

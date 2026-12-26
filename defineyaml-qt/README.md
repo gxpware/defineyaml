@@ -65,7 +65,8 @@ separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)
   - pull and push automatically, in the background; fast-forward only or merge;
   - *History of this object* (Ctrl+Shift+H): who changed what and when, field by field,
     the whole file of any version, *Restore this version*. *History of the tree* lists
-    all commits;
+    all commits with the files of each: *History* opens an object's own, *Restore...*
+    (or Enter) brings a deleted one back, after asking;
   - conflicts: both sides of each file, who made them, *Keep mine* or *Take theirs*.
     Nothing changes until every file has a choice;
   - a pull rereads open objects without unsaved edits; the others get the "changed on
@@ -98,4 +99,4 @@ stack.
 
 Use `define edit` for the web editor's standard hints: Codelist and Role suggestions, the
 ⓘ Standard details, the codelist-vs-IG warning, CT autocomplete on terms and the menu of
-external dictionary names. Restoring a deleted object is done with git or svn.
+external dictionary names.
