@@ -39,9 +39,14 @@ def snapshot(root: Path) -> dict[str, bytes]:
     }
 
 
+# else git starts a process of its own after a commit or push, whose lock file came and
+# went while a fixture copied the repository
+GITCONFIG = "[maintenance]\nauto=false\n"
+
+
 def isolate(monkeypatch, home: Path) -> None:
     home.mkdir(exist_ok=True)
-    (home / "gitconfig").touch()
+    (home / "gitconfig").write_text(GITCONFIG, encoding="utf-8")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "gitconfig"))
@@ -168,7 +173,7 @@ def test_odd_names_in_a_subfolder(tmp_path):
     assert backend.history(names[0])[0].path == names[0]
     assert backend.content(names[0], backend.history(None)[0].rev) == "name: a\n"
     assert git(repo, "log", "--format=%an <%ae>").count("@") == 1
-    assert (tmp_path / "home/gitconfig").read_text() == ""
+    assert (tmp_path / "home/gitconfig").read_text() == GITCONFIG
 
 
 def test_failing_hook_leaves_everything(pair):

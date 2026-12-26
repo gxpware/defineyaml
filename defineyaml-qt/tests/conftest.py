@@ -44,7 +44,10 @@ def _isolated_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setattr(config, "CONFIG_PATH", home / "config.json")
     monkeypatch.setattr(state, "STATE_PATH", home / "editor-state.json")
-    (home / "gitconfig").write_text("[user]\nname=Anna\nemail=a@example.invalid\n")
+    (home / "gitconfig").write_text(
+        "[user]\nname=Anna\nemail=a@example.invalid\n"
+        "[maintenance]\nauto=false\n"  # else a process of its own, after the commit
+    )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "gitconfig"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
