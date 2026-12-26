@@ -22,7 +22,10 @@ def git(cwd: Path, *args: str) -> str:
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    (tmp_path / "gitconfig").write_text("[user]\nname=Anna\nemail=a@example.invalid\n")
+    (tmp_path / "gitconfig").write_text(
+        "[user]\nname=Anna\nemail=a@example.invalid\n"
+        "[maintenance]\nauto=false\n"  # else a process of its own, after the commit
+    )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setattr(state, "STATE_PATH", tmp_path / "state.json")
