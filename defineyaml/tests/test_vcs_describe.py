@@ -77,3 +77,8 @@ def test_messages():
     assert "and 10 more" in text
     wide = OLD + "".join(f"- name: VARIABLE{i}\n" for i in range(30))
     assert len(subject({"datasets/ADSL.yaml": (OLD, wide)})) <= 72
+
+
+def test_line_endings_are_no_change():
+    crlf = OLD.replace("\n", "\r\n")
+    assert describe.changes(OLD, crlf) == describe.changes(crlf, OLD) == []

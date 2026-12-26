@@ -146,6 +146,8 @@ def _data(text: str) -> Any:
 
 def changes(old: str | None, new: str | None) -> list[Change]:
     """What happened to one file. None means it doesn't exist on that side."""
+    # git and svn may convert line endings on checkout; that is no edit
+    old, new = (text and text.replace("\r\n", "\n") for text in (old, new))
     if old == new:
         return []
     try:

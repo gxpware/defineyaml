@@ -38,6 +38,7 @@ from ruamel.yaml.resolver import VersionedResolver
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 from ruamel.yaml.tokens import CommentToken
 
+from .io import yaml_io
 from .io.yaml_io import dumps, load
 from .models import (
     CommentDef,
@@ -167,7 +168,7 @@ def format_tree(root: Path, *, check: bool = False) -> FmtResult:
             continue
         result.changed.append(path)
         if not check:
-            path.write_text(formatted, encoding="utf-8")
+            yaml_io.write_text(path, formatted)
     return result
 
 
