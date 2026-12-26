@@ -140,9 +140,13 @@ jobs:
   # `xattr -dr com.apple.quarantine ./define` on a downloaded copy.
   # The oldest image GitHub still offers, so the binary runs on more versions.
   # --------------------------------------------------------------------------
+  # Both programs in one job: GitHub has few Macs, and a job that gets none is dropped.
   macos:
     runs-on: macos-15
     timeout-minutes: 30
+    env:
+      # as in the gui job: the interpreter whose licences packaging/licenses/ covers
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -168,6 +172,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: define-macos-arm64.tar.gz
+      - name: Build the desktop editor
+        run: uv run --no-sync pyinstaller packaging/define-gui.spec
+      - name: Smoke test the desktop editor
+        run: uv run --no-sync python packaging/smoke_test_gui.py dist/DefineYAML.app/Contents/MacOS/define-gui
+      - name: Stage the desktop archive
+        run: |
+          mkdir gui
+          cp -R dist/DefineYAML.app LICENSE build/define-gui/THIRD_PARTY_NOTICES gui/
+          tar czf define-gui-macos-arm64.tar.gz -C gui .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gui-macos-arm64
+          if-no-files-found: error
+          retention-days: 7
+          path: define-gui-macos-arm64.tar.gz
 
   # --------------------------------------------------------------------------
   # Windows x86_64 - a standalone define.exe (zipped) and a WiX MSI installer
@@ -221,7 +240,7 @@ jobs:
 
   # --------------------------------------------------------------------------
   # The desktop editor (`define gui`): a folder, so Qt stays replaceable (LGPL),
-  # in a .tar.gz / .zip per platform. Unsigned; no installers or packages.
+  # in a .tar.gz / .zip per platform. Unsigned; no installers or packages. macOS: above.
   # aarch64 builds on Ubuntu 24.04: Qt's wheel for it needs glibc 2.39.
   # --------------------------------------------------------------------------
   gui:
@@ -237,9 +256,6 @@ jobs:
             runner: ubuntu-24.04-arm
             container: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
             program: dist/define-gui/define-gui
-          - name: macos-arm64
-            runner: macos-15
-            program: dist/DefineYAML.app/Contents/MacOS/define-gui
           - name: windows-x86_64
             runner: windows-latest
             program: dist/define-gui/define-gui.exe
@@ -292,10 +308,6 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Linux) tar czf "$ARCHIVE.tar.gz" -C dist define-gui ;;
-            macOS)
-              mkdir out
-              cp -R dist/DefineYAML.app LICENSE build/define-gui/THIRD_PARTY_NOTICES out/
-              tar czf "$ARCHIVE.tar.gz" -C out . ;;
             Windows) 7z a "$ARCHIVE.zip" ./dist/define-gui ;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
