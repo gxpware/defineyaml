@@ -89,7 +89,7 @@ have. No repository, no such command? Everything else works the same.*
 Turn it on once. After that:
 
 - **Auto-commit.** Save an object, and the change is committed with a message written for
-  you: `Edit dataset ADSL: label, variables AGE, SEX`. Never write "updates" again.
+  you: `Edit dataset adsl: label, variables AGE, SEX`. Never write "updates" again.
 - **Who did what, when, to what.** Open any object and press **History**: every version,
   every author, every date, and the *actual fields* that changed, not a wall of `+` and `-`.
   Works on a dataset. Works on one lonely comment.
