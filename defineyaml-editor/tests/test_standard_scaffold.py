@@ -1,6 +1,6 @@
 """webui.standard_scaffold - "new dataset / codelists from a standard's local CSV".
 Run against a scratch copy of the defineyaml/examples/define tree plus the trimmed CDISC
-CSV exports under defineyaml-ui/tests/fixtures/cl-dsb (real headers and rows for the SDTM DM/AE
+CSV exports under defineyaml-editor/tests/fixtures/cl-dsb (real headers and rows for the SDTM DM/AE
 domains, the ADaMIG BDS/ADSL structures, and a handful of CT codelists - enough to
 exercise the SDTMIG / CT column handling on real data without vendoring the full
 ~50k-row exports).
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from defineyaml import tree
-from defineyaml_ui import standard_scaffold as ss
+from defineyaml_editor import standard_scaffold as ss
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DEFINE_TREE = Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"
@@ -23,7 +23,7 @@ CL_DSB = FIXTURES / "cl-dsb"
 # Committed fixtures - the guard only trips if one is deleted, degrading to a skip
 # rather than a collection error.
 pytestmark = pytest.mark.skipif(
-    not CL_DSB.is_dir(), reason="defineyaml-ui/tests/fixtures/cl-dsb not present"
+    not CL_DSB.is_dir(), reason="defineyaml-editor/tests/fixtures/cl-dsb not present"
 )
 
 

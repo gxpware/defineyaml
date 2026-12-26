@@ -16,6 +16,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 
 from defineyaml import tree
+from defineyaml_editor.cdisc import csv_db, nci_evs
+from defineyaml_editor.versioning import save_settings
 from defineyaml_qt import operations
 from defineyaml_qt.standards_dialogs import (
     AddVariablesDialog,
@@ -24,11 +26,11 @@ from defineyaml_qt.standards_dialogs import (
     StandardFileDialog,
 )
 from defineyaml_qt.theme import theme
-from defineyaml_ui.cdisc import csv_db, nci_evs
-from defineyaml_ui.versioning import save_settings
 
-UI_TESTS = Path(__file__).resolve().parents[2] / "defineyaml-ui" / "tests"
-_spec = importlib.util.spec_from_file_location("evs_fake", UI_TESTS / "test_nci_evs.py")
+SHARED_TESTS = Path(__file__).resolve().parents[2] / "defineyaml-editor" / "tests"
+_spec = importlib.util.spec_from_file_location(
+    "evs_fake", SHARED_TESTS / "test_nci_evs.py"
+)
 evs_fake = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evs_fake)
 
@@ -100,7 +102,9 @@ def _standards(root: Path, folder) -> None:
 @pytest.fixture
 def std(window, tmp_path):
     """The window on a tree with no datasets or codelists and a standards folder."""
-    folder = Path(shutil.copytree(UI_TESTS / "fixtures" / "cl-dsb", tmp_path / "csv"))
+    folder = Path(
+        shutil.copytree(SHARED_TESTS / "fixtures" / "cl-dsb", tmp_path / "csv")
+    )
     for sub in ("datasets", "codelists"):
         for path in (window.root / sub).glob("*.yaml"):
             path.unlink()

@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QApplication, QStyle
 
-from defineyaml_ui import standard_scaffold
+from defineyaml_editor import standard_scaffold
 
 from . import quips
 from .effects import toast

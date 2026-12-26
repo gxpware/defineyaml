@@ -2,8 +2,11 @@
 
 import subprocess
 import sys
+from importlib import metadata
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 from typer.testing import CliRunner
 
 from defineyaml.cli import app
@@ -45,14 +48,13 @@ listening = []
 socket.socket.listen = lambda *a: listening.append(a)
 socket.socket.bind = lambda *a: listening.append(a)
 from defineyaml_qt import app
-from defineyaml_ui import config
+from defineyaml_editor import config
 config.CONFIG_PATH = Path(sys.argv[2])
 application = app.create_application()
 window = app.open_window(Path(sys.argv[1]))
 window.open_object("datasets", "adsl")
 application.processEvents()
-banned = ("fastapi", "uvicorn", "starlette", "defineyaml_ui.server",
-          "defineyaml_ui.serve", "defineyaml_ui.access", "PySide6.QtNetwork",
+banned = ("fastapi", "uvicorn", "starlette", "defineyaml_ui", "PySide6.QtNetwork",
           "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets")
 print([m for m in banned if m in sys.modules], listening)
 """
@@ -67,3 +69,43 @@ def test_no_server_modules_and_no_listening_socket(tree_dir, tmp_path):
         check=True,
     )
     assert out.stdout.strip() == "[] []"
+
+
+_IMPORT_ALL = """
+import importlib, pkgutil, sys
+for name in ("defineyaml_qt", "defineyaml_editor"):
+    package = importlib.import_module(name)
+    for module in pkgutil.walk_packages(package.__path__, name + "."):
+        if not module.name.endswith("__main__"):
+            importlib.import_module(module.name)
+web = {"fastapi", "uvicorn", "starlette", "defineyaml_ui"}
+print(sorted(web & sys.modules.keys()))
+"""
+
+
+def test_no_module_imports_the_web_editor_or_its_server():
+    out = subprocess.run(
+        [sys.executable, "-c", _IMPORT_ALL],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    assert out.stdout.strip() == "[]"
+
+
+def test_installing_the_desktop_editor_installs_no_web_server():
+    seen, todo = set(), [("defineyaml-qt", "")]
+    while todo:
+        name, extra = todo.pop()
+        if (name, extra) in seen:
+            continue
+        seen.add((name, extra))
+        for line in metadata.requires(name) or []:
+            need = Requirement(line)
+            if need.marker is None or need.marker.evaluate({"extra": extra}):
+                child = canonicalize_name(need.name)
+                todo += [(child, e) for e in ("", *need.extras)]
+    names = {name for name, _ in seen}
+    assert "defineyaml-editor" in names
+    assert not names & {"fastapi", "uvicorn", "starlette", "defineyaml-ui"}

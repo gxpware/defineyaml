@@ -11,10 +11,13 @@ import pytest
 
 from defineyaml import tree
 from defineyaml.xml_emit import render_xml_bytes
-from defineyaml_ui import codelist_links, rename, usages
+from defineyaml_editor import codelist_links, rename, usages
 from defineyaml_ui.server import create_app
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"
+EDITOR_FIXTURES = (
+    Path(__file__).resolve().parents[2] / "defineyaml-editor/tests/fixtures"
+)
 
 TRT01PN = """\
 name: TRT01PN
@@ -174,10 +177,10 @@ PAIR_ROWS = """\
 
 
 def test_ct_pair_created_together_is_linked_with_submission_values(root, tmp_path):
-    from defineyaml_ui import standard_scaffold
+    from defineyaml_editor import standard_scaffold
 
     folder = tmp_path / "ct"
-    shutil.copytree(Path(__file__).parent / "fixtures" / "cl-dsb", folder)
+    shutil.copytree(EDITOR_FIXTURES / "cl-dsb", folder)
     csv = folder / "terminology" / "sdtm" / "SDTM_CT_2026-03-27.csv"
     csv.write_text(csv.read_text().rstrip("\n") + "\n" + PAIR_ROWS)
     std = tree.read_object(root, "standards", "standards")

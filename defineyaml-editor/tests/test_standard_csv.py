@@ -1,4 +1,4 @@
-"""defineyaml_ui.cdisc.standard_csv - mapping a CDISC standards CSV export into dataset/
+"""defineyaml_editor.cdisc.standard_csv - mapping a CDISC standards CSV export into dataset/
 variable and codelist shapes. Small synthetic CSVs in a tmp Standards folder.
 """
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from defineyaml_ui.cdisc import standard_csv
+from defineyaml_editor.cdisc import standard_csv
 
 _SDTMIG = (
     '"Version","Variable Order","Class","Dataset Name","Variable Name","Variable Label","Type",'
@@ -53,6 +53,10 @@ def test_file_kind(folder):
     assert standard_csv.file_kind(folder, "data_tabulation/SDTMIG_v3.4.csv") == "ig"
     assert standard_csv.file_kind(folder, "data_analysis/ADaMIG_v1.3.csv") == "ig"
     assert standard_csv.file_kind(folder, "terminology/CT.csv") == "ct"
+    (folder / "latin.csv").write_bytes("Größe\n".encode("latin-1"))
+    for bad in ("nope.csv", "../outside.csv", "latin.csv"):
+        with pytest.raises(standard_csv.StandardCsvError):
+            standard_csv.file_kind(folder, bad)
 
 
 def test_list_units_sdtmig(folder):

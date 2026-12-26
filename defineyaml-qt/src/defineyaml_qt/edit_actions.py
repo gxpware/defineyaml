@@ -8,7 +8,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QDialog
 
 from defineyaml import tree
-from defineyaml_ui import codelist_links, copy_variables
+from defineyaml_editor import codelist_links, copy_variables
 
 from . import operations
 from .dialogs import CopyDialog, LinkDialog

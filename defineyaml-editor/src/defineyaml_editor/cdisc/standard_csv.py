@@ -16,12 +16,13 @@ Two families of file, told apart by their columns:
   value, `Codelist Name` = label, `Codelist Extensible (Yes/No)`); every following row whose
   `Codelist Code` equals that header's `Code` is one of its terms.
 
-Everything here is pure: it reads a file and returns plain dicts. `webui/standard_scaffold.py`
+Everything here is pure: it reads a file and returns plain dicts. `defineyaml_editor/standard_scaffold.py`
 turns those into validated tree objects.
 """
 
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 from typing import Any
 
@@ -115,16 +116,21 @@ def is_ct_file(columns: list[str]) -> bool:
     )
 
 
-def file_kind(
-    folder: Path, relpath: str, *, cache_root: str | Path | None = None
-) -> str:
-    """ "ig", "ct", or "other" (nothing this module can scaffold from)."""
-    columns, rows = _rows(folder, relpath, cache_root=cache_root)
-    if is_ct_file(columns):
-        return "ct"
-    layout = _ig_layout(columns)
-    if layout and any((r.get(layout["unit"]) or "").strip() for r in rows):
-        return "ig"
+def file_kind(folder: Path, relpath: str) -> str:
+    """ "ig", "ct", or "other" (nothing this module can scaffold from). Reads no more of
+    the file than that takes: a CT has tens of thousands of rows."""
+    try:
+        target = local_standards._safe_csv(folder, relpath)
+        with target.open(newline="", encoding="utf-8-sig") as handle:
+            reader = csv.DictReader(handle)
+            columns = list(reader.fieldnames or [])
+            if is_ct_file(columns):
+                return "ct"
+            layout = _ig_layout(columns)
+            if layout and any(_clean(row.get(layout["unit"])) for row in reader):
+                return "ig"
+    except (local_standards.LocalStandardsError, OSError, ValueError, csv.Error) as exc:
+        raise StandardCsvError(str(exc)) from exc
     return "other"
 
 

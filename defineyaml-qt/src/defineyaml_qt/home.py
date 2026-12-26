@@ -10,8 +10,8 @@ from PySide6.QtGui import QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QGridLayout, QScrollArea, QVBoxLayout, QWidget
 
 from defineyaml import tree
-from defineyaml_ui import usages
-from defineyaml_ui.setup_tree import tree_label
+from defineyaml_editor import usages
+from defineyaml_editor.setup_tree import tree_label
 
 from . import quips
 from .cards import Card, Hero, section

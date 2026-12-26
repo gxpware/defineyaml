@@ -11,9 +11,9 @@ import pytest
 from PySide6.QtCore import QEvent, QSettings, QThreadPool
 
 from defineyaml.xml_import import import_define_xml
+from defineyaml_editor import config, state
 from defineyaml_qt.app import create_application
 from defineyaml_qt.mainwindow import MainWindow
-from defineyaml_ui import config, state
 
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO / "defineyaml" / "examples" / "define"

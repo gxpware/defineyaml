@@ -1,4 +1,4 @@
-"""The badger / raccoon tips. Texts and conditions are in defineyaml_ui.helpers, shared
+"""The badger / raccoon tips. Texts and conditions are in defineyaml_editor.helpers, shared
 with the web editor; this only shows them.
 """
 
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from defineyaml_ui.helpers import desktop_tips_for
+from defineyaml_editor.helpers import desktop_tips_for
 
 from .theme import theme
 

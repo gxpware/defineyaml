@@ -1,4 +1,4 @@
-"""Helper tips: texts and conditions (`defineyaml_ui.helpers`) and their route."""
+"""Helper tips: texts and conditions (`defineyaml_editor.helpers`) and their route."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from defineyaml import tree
-from defineyaml_ui.helpers import (
+from defineyaml_editor.helpers import (
     BADGER,
     DESKTOP_WORDS,
     GENERAL,

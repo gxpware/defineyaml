@@ -338,7 +338,7 @@ const STANDARD_FIELDS = [
 // Table vs card view, per list-of-objects editor. Table is the default; a key is only
 // present here once the user has toggled that list, and holds `false` when they picked
 // card. Persisted the same way as the autosave preference - server.py's /api/state,
-// ~/.config/defineyaml/editor-state.json (webui/state.py) - restored in boot() and
+// ~/.config/defineyaml/editor-state.json (defineyaml_editor/state.py) - restored in boot() and
 // re-saved on every toggle, so it survives a reload the same way autosave and the
 // last-opened object already do. Keyed by a short string naming which list this is
 // ("codelists.terms", "datasets.variables", ...), not by object kind alone, since one
@@ -382,7 +382,7 @@ function toggleableListEditor(viewKey, list, fields, opts) {
     listViewState[viewKey] = listViewState[viewKey] === false; // flip, defaulting from table
     render();
     // Persisted like the autosave preference (server.py's /api/state ->
-    // ~/.config/defineyaml/editor-state.json, webui/state.py) - an ordinary per-machine
+    // ~/.config/defineyaml/editor-state.json, defineyaml_editor/state.py) - an ordinary per-machine
     // UI preference, not submission content, so it doesn't belong in the tree itself.
     API.putEditorState({ list_views: listViewState }).catch(() => {});
   };

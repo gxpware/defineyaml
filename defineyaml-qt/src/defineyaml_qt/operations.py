@@ -13,9 +13,9 @@ from lxml import etree
 from defineyaml import tree
 from defineyaml.scaffold import scaffold_tree
 from defineyaml.xml_import import ImportError_, import_define_xml
-from defineyaml_ui import rename as renaming
-from defineyaml_ui import usages
-from defineyaml_ui.setup_tree import new_tree_dir, study_fields
+from defineyaml_editor import rename as renaming
+from defineyaml_editor import usages
+from defineyaml_editor.setup_tree import new_tree_dir, study_fields
 
 
 def create_tree(

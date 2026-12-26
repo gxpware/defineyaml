@@ -22,8 +22,9 @@ The hooks (ruff, formatting, file checks, workflow linters) are what CI's `lint`
 |---|---|---|
 | `define-xml/` | - (data) | - |
 | `defineyaml/` | `defineyaml` | `ruamel.yaml`, `pydantic`, `lxml`, `typer` |
-| `defineyaml-ui/` | `defineyaml-ui` | `defineyaml`, `fastapi`, `uvicorn`, `duckdb` |
-| `defineyaml-qt/` | `defineyaml-qt` | `defineyaml`, `defineyaml-ui`, `PySide6-Essentials` |
+| `defineyaml-editor/` | `defineyaml-editor` | `defineyaml`, `duckdb` |
+| `defineyaml-ui/` | `defineyaml-ui` | `defineyaml`, `defineyaml-editor`, `fastapi`, `uvicorn` |
+| `defineyaml-qt/` | `defineyaml-qt` | `defineyaml`, `defineyaml-editor`, `PySide6-Essentials` |
 | root `dev` group | - | `pytest`, `pyinstaller`, `pre-commit` |
 
 `uv sync --package defineyaml` installs core only (`define edit` then says how to add
@@ -41,7 +42,7 @@ uv run pre-commit run --all-files
 Linux they need `libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`.
 
 Tests are self-contained: CDISC examples + XSDs in `define-xml/`, an example tree in
-`defineyaml/examples/define/`, trimmed CSV exports in `defineyaml-ui/tests/fixtures/cl-dsb/`.
+`defineyaml/examples/define/`, trimmed CSV exports in `defineyaml-editor/tests/fixtures/cl-dsb/`.
 The CDISC prose specs aren't vendored; nothing depends on them.
 
 **CDISC rules engine** (optional; needs a set-up checkout of
@@ -126,7 +127,7 @@ VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist/
 ```
 
 **Alpine**: not packaged (glibc binary; no guaranteed musl `duckdb` wheel). Use
-`pipx install ./defineyaml && pipx inject defineyaml ./defineyaml-ui`, or the glibc binary
+`pipx install ./defineyaml && pipx inject defineyaml ./defineyaml-editor ./defineyaml-ui`, or the glibc binary
 under `gcompat`.
 
 ### Troubleshooting

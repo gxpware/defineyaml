@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
-from defineyaml_ui import standard_scaffold
-from defineyaml_ui.cdisc import local_standards
+from defineyaml_editor import standard_scaffold
+from defineyaml_editor.cdisc import local_standards
 
 from .standards_window import button, quiet
 

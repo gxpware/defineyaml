@@ -27,8 +27,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from defineyaml_ui import standard_scaffold
-from defineyaml_ui.cdisc import csv_db, local_standards, nci_evs
+from defineyaml_editor import standard_scaffold
+from defineyaml_editor.cdisc import csv_db, local_standards, nci_evs
 
 from .standards_model import RowsFilter, RowsModel, fit, table
 from .tasks import background
@@ -703,6 +703,7 @@ class StandardsWindow(QDialog):
         box = QVBoxLayout(self)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setDrawBase(False)  # document mode draws a white line
         self.ct = CtTab(window)
         self.folder = FolderTab(window)
         self.tabs.addTab(self.ct, "Controlled Terminology")

@@ -11,11 +11,9 @@ and add a browser engine. Widgets read and write the files in the user's own pro
   and a way to relink against another Qt), which a PyInstaller onefile makes awkward.
   So `packaging/define.spec` excludes Qt; settle the licence question before shipping GUI
   binaries. Not reviewed by a lawyer.
-- `defineyaml_ui` is used for logic only (`rename`, `usages`, `config`, `findings`,
-  `setup_tree`, `codelist_links`, `copy_variables`, `where_values`, `standard_scaffold`,
-  `cdisc`), never `server` / `serve` / `access`; `test_qt_app.py` checks that no
-  server module is loaded and nothing binds or listens. The dependency still installs
-  fastapi and uvicorn: splitting the logic out of `defineyaml-ui` would remove that.
+- Logic shared with the web editor comes from `defineyaml_editor`; nothing from
+  `defineyaml_ui`, so no web server is installed. `test_qt_app.py` checks the imports and
+  the declared dependencies, and that nothing binds or listens.
 
 ## Shape
 
@@ -65,7 +63,7 @@ linkable pair) is in `operations.py`.
 
 ## Version control
 
-The logic is `defineyaml_ui.versioning` (engine: `defineyaml.vcs`, defineyaml/CLAUDE.md §9).
+The logic is `defineyaml_editor.versioning` (engine: `defineyaml.vcs`, defineyaml/CLAUDE.md §9).
 
 - **Every write goes through `MainWindow.recorded()`**; nested uses belong to the outer
   action, so Save all, or a save that renames, is one commit. A step that fails inside

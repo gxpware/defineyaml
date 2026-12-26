@@ -1,7 +1,9 @@
 # defineyaml-ui - design log
 
 Why the editor and the CT browser work the way they do. What they do: [UI.md](UI.md),
-[LOCALCT.md](LOCALCT.md). "Core §N" = [core design log](../defineyaml/CLAUDE.md).
+[LOCALCT.md](LOCALCT.md). "Core §N" = [core design log](../defineyaml/CLAUDE.md). The modules named here other than
+`server`, `serve`, `access` and `vcs_web` are in
+[`defineyaml_editor`](../defineyaml-editor/CLAUDE.md), shared with the desktop editor.
 
 ## 1. Editor
 

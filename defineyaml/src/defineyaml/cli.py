@@ -40,7 +40,7 @@ def _serve_editor(
     the launcher offers it next time.
     """
     try:
-        from defineyaml_ui import config as editor_config
+        from defineyaml_editor import config as editor_config
         from defineyaml_ui.serve import PortUnavailableError, serve
     except ModuleNotFoundError as exc:
         typer.echo(

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from defineyaml import tree
 from defineyaml.io.yaml_io import LOAD_ERRORS
-from defineyaml_ui import codelist_links
+from defineyaml_editor import codelist_links
 
 
 def _buttons(dialog: QDialog, box: QVBoxLayout, ok: str) -> QDialogButtonBox:

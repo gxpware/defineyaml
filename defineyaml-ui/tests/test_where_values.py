@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
+from defineyaml_editor.where_values import value_options
 from defineyaml_ui.server import create_app
-from defineyaml_ui.where_values import value_options
 
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO / "defineyaml" / "examples" / "define"
-CT_FIXTURE = REPO / "defineyaml-ui" / "tests" / "fixtures" / "cl-dsb"
+CT_FIXTURE = REPO / "defineyaml-editor" / "tests" / "fixtures" / "cl-dsb"
 
 
 @pytest.fixture

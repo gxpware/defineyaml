@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from defineyaml import tree
-from defineyaml_ui import standard_scaffold
-from defineyaml_ui.cdisc import local_standards, standard_csv
+from defineyaml_editor import standard_scaffold
+from defineyaml_editor.cdisc import local_standards, standard_csv
 
 from . import operations
 from .standards_model import RowsFilter, RowsModel, fit, table

@@ -14,13 +14,13 @@ from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QDialog, QLabel
 
 from defineyaml import vcs
+from defineyaml_editor.versioning import save_settings
 from defineyaml_qt import tasks, version_actions
 from defineyaml_qt.conflicts import ConflictDialog
 from defineyaml_qt.editor import SetValue
 from defineyaml_qt.history import HistoryDialog
 from defineyaml_qt.theme import MANAGER, theme
 from defineyaml_qt.version_settings import SettingsDialog
-from defineyaml_ui.versioning import save_settings
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="git not installed")
 METHOD = ("methods", "labaval")
@@ -546,7 +546,7 @@ def slow(monkeypatch):
         calls.append(1)
         release.wait(10)
 
-    monkeypatch.setattr("defineyaml_ui.versioning.Versioning.sync", sync)
+    monkeypatch.setattr("defineyaml_editor.versioning.Versioning.sync", sync)
     yield release, calls
     release.set()
 

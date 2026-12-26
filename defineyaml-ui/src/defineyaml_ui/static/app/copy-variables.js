@@ -4,7 +4,7 @@
 
 // ---------------------------------------------------------------------------
 // "Copy variables from..." - datasets only, next to the variables list's own
-// "+ Add variable". Orchestrated server-side (webui/copy_variables.py): one copy can
+// "+ Add variable". Orchestrated server-side (defineyaml_editor/copy_variables.py): one copy can
 // touch several files (the target dataset, plus any duplicated methods/comments/
 // value lists/where-clauses), which a single POST keeps atomic-ish in a way a
 // sequence of separate frontend calls wouldn't be.
