@@ -92,8 +92,6 @@ What was found and why each fix took its shape:
 Every model field is editable through widgets (2026-12-26). Still web-editor only, or
 missing:
 
-- [ ] Autosave.
-- [ ] Commits run on the GUI thread: a slow hook or svn server freezes the window.
 - [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
   Dragging datasets with a real mouse is untested.

@@ -70,7 +70,10 @@ class StandardsActions:
 
     # -- new objects ----------------------------------------------------------------
     def dataset_from_standard(self) -> None:
-        if self.vcs_busy() or not self._all_saved("New dataset"):
+        again = self.dataset_from_standard
+        if self.vcs_busy() or self.commit_first(again):
+            return
+        if not self._all_saved("New dataset", again):
             return
         dialog = NewDatasetDialog(self.root, self)
         if not self.run_dialog(dialog) or self.vcs_busy():
@@ -95,7 +98,10 @@ class StandardsActions:
         toast(self, random.choice(quips.SAVED))
 
     def codelists_from_standard(self) -> None:
-        if self.vcs_busy() or not self._all_saved("New codelists"):
+        again = self.codelists_from_standard
+        if self.vcs_busy() or self.commit_first(again):
+            return
+        if not self._all_saved("New codelists", again):
             return
         dialog = NewCodelistDialog(self.root, self)
         if not self.run_dialog(dialog) or self.vcs_busy():

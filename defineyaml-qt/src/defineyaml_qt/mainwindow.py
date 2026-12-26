@@ -33,6 +33,7 @@ from defineyaml_editor import config, usages
 
 from . import quips
 from .actions import TreeActions
+from .autosave import AutosaveActions
 from .check_dock import CheckPanel
 from .document import ChangedOnDiskError, Document
 from .edit_actions import EditActions
@@ -50,7 +51,12 @@ from .version_actions import VersionActions
 
 
 class MainWindow(
-    VersionActions, TreeActions, EditActions, StandardsActions, QMainWindow
+    VersionActions,
+    AutosaveActions,
+    TreeActions,
+    EditActions,
+    StandardsActions,
+    QMainWindow,
 ):
     def __init__(self) -> None:
         super().__init__()
@@ -109,6 +115,7 @@ class MainWindow(
         self.init_editing()
         self.init_standards()
         self.init_versioning()
+        self.init_autosave()
         self.statusBar().showMessage("")
 
         settings = QSettings()
@@ -361,6 +368,7 @@ class MainWindow(
     def show_launcher(self) -> None:
         self.close_standards()
         self.close_versioning()
+        self.stop_autosave()
         self.root = self.refs = None
         self.launcher.refresh()
         self.stack.setCurrentWidget(self.launcher)
@@ -405,6 +413,7 @@ class MainWindow(
             action.setEnabled(True)
         self.setWindowTitle(f"DefineYAML - {self.root}[*]")
         self.open_versioning()
+        self.load_autosave()
         return True
 
     def choose_folder(self) -> None:
@@ -442,6 +451,7 @@ class MainWindow(
     def add_editor(self, document: Document) -> ObjectEditor:
         editor = ObjectEditor(document, self.refs)
         editor.changed.connect(lambda: self._edited(editor))
+        editor.undo_stack.indexChanged.connect(lambda _: self.autosave_soon(editor))
         editor.goto_requested.connect(self.open_target)
         editor.message.connect(lambda m: self.statusBar().showMessage(m, 6000))
         editor.rename_row_requested.connect(self.rename_row)
@@ -520,13 +530,17 @@ class MainWindow(
 
     def close_all(self) -> bool:
         """Close every tab, asking once about unsaved ones. False if cancelled."""
+        self.stop_autosave()
+        if self._waiting:
+            self.flush_autosaves()
         self.vcs_settle()
         dirty = self.dirty_editors()
         if dirty:
             answer = self.ask_save_changes([e.display_name() for e in dirty])
-            if answer == "cancel":
-                return False
-            if answer == "save" and not self.save_editors(dirty):
+            if answer == "cancel" or (
+                answer == "save" and not self.save_editors(dirty)
+            ):
+                self.autosave_soon_again()  # staying: carry on
                 return False
         for editor in list(self.editors.values()):
             self.drop_editor(editor)
@@ -565,6 +579,17 @@ class MainWindow(
         reads all open tabs again, so it waits until no tab has unsaved edits."""
         if self.queue_save(editors):
             return False
+        for editor in editors:
+            editor.commit_pending()
+        paths = {e.document.path for e in editors if e.document.dirty}
+        if not paths:  # nothing to write; autosaves get their commit
+            if self._waiting:
+                self.flush_autosaves()
+            return True
+        if self._waiting and not self._waiting & paths:  # another object's autosaves
+            self.flush_autosaves()
+            if self.queue_save(editors):
+                return False
         with self.recorded():  # save all is one commit
             renames: list[tuple[ObjectEditor, str]] = []
             saved = [self._save(e, renames) for e in editors]  # try every tab
@@ -616,13 +641,21 @@ class MainWindow(
             renames.append((editor, new_name))
         return bool(outcome)
 
-    def _renamed_to(self, document: Document) -> str:
-        """The new name: of a dataset or codelist, if references should follow it."""
+    def _new_name(self, document: Document) -> str:
+        """The changed name of a dataset or codelist, which references go by."""
         if document.is_new or document.kind not in ("datasets", "codelists"):
             return ""
         old, new = document.loaded.get("name"), document.data.get("name")
         if not (isinstance(old, str) and isinstance(new, str)) or old == new:
             return ""
+        return new
+
+    def _renamed_to(self, document: Document) -> str:
+        """The new name, if references should follow it."""
+        new = self._new_name(document)
+        if not new:
+            return ""
+        old = document.loaded["name"]
         if self.confirm(
             "Name changed",
             f"Rename {old} to {new} and update every reference to it?\n"

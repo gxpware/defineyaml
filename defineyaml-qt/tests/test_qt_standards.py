@@ -266,7 +266,8 @@ def test_folder_tab_sets_and_creates_the_folder(std, qapp, tmp_path):
     assert not tab.create_button.isHidden() and "does not exist" in tab.status.text()
     tab.create_button.click()
     assert (tmp_path / "new").is_dir() and tab.create_button.isHidden()
-    tab.use_folder(str(std.std_folder))
+    tab.use_folder(str(std.std_folder))  # the first action may still be committing
+    settle(qapp)
     assert tab.files.topLevelItemCount() == 3
     assert tree.read_object(std.root, "standards", "standards")[
         "standards_folder"

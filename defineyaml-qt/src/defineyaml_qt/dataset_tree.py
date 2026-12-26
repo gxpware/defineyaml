@@ -41,7 +41,13 @@ class DatasetTree(QTreeWidget):
         if target is parent:
             self.move_dataset(key, 0)
         elif target.parent() is parent:
-            self.move_dataset(key, parent.indexOfChild(target))
+            # where the line was drawn: above or below the row under the mouse
+            below = QAbstractItemView.DropIndicatorPosition.BelowItem
+            index = parent.indexOfChild(target) + (
+                self.dropIndicatorPosition() == below
+            )
+            # counted without the one being moved
+            self.move_dataset(key, index - (parent.indexOfChild(source) < index))
 
     def move_dataset(self, key: str, index: int) -> None:
         """Ask for `key` to be at `index` among the datasets."""

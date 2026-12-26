@@ -378,6 +378,8 @@ class CtTab(QWidget):
 
     # -- writing --------------------------------------------------------------------
     def save_to_folder(self) -> None:
+        if self.window_.run_after(self.save_to_folder):
+            return
         if self.loaded is None or self.window_.vcs_busy():
             return
         result = self.window_.save_ct_to_folder(*self.loaded)
@@ -539,6 +541,8 @@ class FolderTab(QWidget):
             top.setHidden(not shown)
 
     def create_folder(self) -> None:
+        if self.window_.run_after(self.create_folder):
+            return
         if self.window_.create_standards_folder():
             self.refresh()
 
@@ -549,6 +553,8 @@ class FolderTab(QWidget):
             self.use_folder(chosen)
 
     def use_folder(self, chosen: str) -> None:
+        if self.window_.run_after(lambda: self.use_folder(chosen)):
+            return
         if self.window_.set_standards_folder(chosen):
             self.path = ""
             self.window().refresh()
