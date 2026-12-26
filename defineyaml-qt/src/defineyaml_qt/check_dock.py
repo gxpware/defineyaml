@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -15,7 +16,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from defineyaml_ui.helpers import tips_for
+
+from . import quips
 from .checks import CheckResult
+from .helper_strip import FACES as HELPERS
+from .helper_strip import helpers_on
+from .theme import theme
 
 _ICONS = {
     "error": QStyle.StandardPixmap.SP_MessageBoxCritical,
@@ -39,11 +46,26 @@ class CheckPanel(QWidget):
         self.stale = False
         box = QVBoxLayout(self)
         box.setContentsMargins(4, 4, 4, 4)
-        top = QHBoxLayout()
-        box.addLayout(top)
+        self.banner = QFrame()
+        self.banner.setObjectName("verdict")
+        top = QHBoxLayout(self.banner)
+        top.setContentsMargins(12, 7, 12, 7)
+        box.addWidget(self.banner)
+        self.face = QLabel()
+        self.face.setObjectName("verdictFace")
+        top.addWidget(self.face)
+        lines = QVBoxLayout()
+        lines.setSpacing(1)
+        top.addLayout(lines, 1)
+        self.title = QLabel()
+        self.title.setObjectName("verdictTitle")
         self.summary = QLabel("Not checked yet (F5)")
         self.summary.setWordWrap(True)
-        top.addWidget(self.summary, 1)
+        self.tip = QLabel()
+        self.tip.setWordWrap(True)
+        for label in (self.title, self.summary, self.tip):
+            lines.addWidget(label)
+        self._verdict = ("", "")
         self.severity = QComboBox()
         self.severity.addItems(list(_FILTERS))
         self.severity.setAccessibleName("Severity filter")
@@ -63,6 +85,9 @@ class CheckPanel(QWidget):
 
     def show_result(self, result: CheckResult | None) -> None:
         self.result, self.stale = result, False
+        totals = self.totals()
+        if totals is not None:
+            self._verdict = quips.verdict(totals["errors"], totals["warnings"])
         self._fill()
 
     def mark_stale(self) -> None:
@@ -70,7 +95,52 @@ class CheckPanel(QWidget):
             self.stale = True
             self._summarise()
 
+    def totals(self) -> dict | None:
+        """What defineyaml_ui.helpers calls `check`."""
+        if self.result is None:
+            return None
+        found = [f.severity for f in self.result.findings]
+        return {
+            "errors": found.count("error"),
+            "warnings": found.count("warning"),
+            "stale": self.stale,
+            "build_error": any(f.rule == "build" for f in self.result.findings),
+            "xsd_available": self.result.xsd_ran,
+        }
+
+    def _decorate(self) -> None:
+        """The verdict line and helper tip: around the counts, never instead of them."""
+        totals = self.totals()
+        level = "none"
+        if totals is not None:
+            level = (
+                "error"
+                if totals["errors"]
+                else "warning"
+                if totals["warnings"]
+                else "clean"
+            )
+        shown = theme.fun and totals is not None and not self.stale
+        self.face.setText(self._verdict[0])
+        self.title.setText(self._verdict[1])
+        self.face.setVisible(shown)
+        self.title.setVisible(shown)
+        tips = tips_for({"kind": "check", "check": totals}) if totals else []
+        self.tip.setVisible(
+            bool(tips) and theme.fun and helpers_on() and not self.stale
+        )
+        if tips:
+            self.tip.setText(f"{HELPERS[tips[0].who]} {tips[0].text}")
+        if self.banner.property("level") != level:
+            self.banner.setProperty("level", level)
+            self.banner.style().unpolish(self.banner)
+            self.banner.style().polish(self.banner)
+
+    def refresh_look(self) -> None:
+        self._decorate()
+
     def _summarise(self) -> None:
+        self._decorate()
         if self.result is None:
             self.summary.setText("Not checked yet (F5)")
             return

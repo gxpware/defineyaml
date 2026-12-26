@@ -12,6 +12,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .mainwindow import MainWindow
+from .theme import theme
 
 
 class NoDisplayError(RuntimeError):
@@ -36,6 +37,8 @@ def create_application() -> QApplication:
     QCoreApplication.setOrganizationName("defineyaml")
     QCoreApplication.setApplicationName("defineyaml-qt")
     app.setApplicationDisplayName("DefineYAML")
+    if not theme.name:
+        theme.start(app)
     return app
 
 

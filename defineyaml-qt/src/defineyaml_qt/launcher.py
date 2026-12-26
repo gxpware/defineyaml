@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -24,6 +25,10 @@ from PySide6.QtWidgets import (
 from defineyaml_ui import config
 from defineyaml_ui.setup_tree import tree_label
 
+from . import quips
+from .cards import Card, Hero
+from .theme import theme
+
 
 class Launcher(QWidget):
     open_tree = Signal(object)  # Path
@@ -33,32 +38,31 @@ class Launcher(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.cards: list[Card] = []
         outer = QHBoxLayout(self)
         outer.addStretch(1)
         column = QVBoxLayout()
         outer.addLayout(column, 3)
         outer.addStretch(1)
         column.addSpacing(40)
-        title = QLabel("DefineYAML")
-        font = title.font()
-        font.setPointSizeF(font.pointSizeF() * 2)
-        font.setBold(True)
-        title.setFont(font)
-        column.addWidget(title)
-        column.addSpacing(8)
+        self.hero = Hero("🦝", "DefineYAML")
+        column.addWidget(self.hero)
+        column.addSpacing(16)
         buttons = QHBoxLayout()
         column.addLayout(buttons)
-        for text, signal in (
-            ("&Open folder...", self.open_folder),
-            ("&New tree...", self.new_tree),
-            ("&Import define.xml...", self.import_tree),
+        buttons.setSpacing(12)
+        for face, text, note, signal in (
+            ("📂", "Open folder", "A tree you already regret", self.open_folder),
+            ("🌱", "New tree", "Innocent. For now", self.new_tree),
+            ("☣️", "Import define.xml", "Someone else's mess", self.import_tree),
         ):
-            button = QPushButton(text)
-            button.clicked.connect(lambda _=False, s=signal: s.emit())
-            buttons.addWidget(button)
-        buttons.addStretch()
-        column.addSpacing(12)
+            card = Card(face, text, note)
+            card.clicked.connect(lambda _=False, s=signal: s.emit())
+            buttons.addWidget(card)
+            self.cards.append(card)
+        column.addSpacing(16)
         label = QLabel("&Recent trees")
+        label.setObjectName("section")
         column.addWidget(label)
         self.recent = QListWidget()
         self.recent.setAccessibleName("Recent trees")
@@ -71,6 +75,10 @@ class Launcher(QWidget):
         column.addSpacing(40)
 
     def refresh(self) -> None:
+        self.hero.face.setText("🦝" if theme.fun else "")
+        self.hero.line.setText(random.choice(quips.STARTS) if theme.fun else "")
+        for card in self.cards:
+            card.note.setVisible(theme.fun)
         self.recent.clear()
         for path in config.get_recent_trees():
             info = tree_label(path)
@@ -81,7 +89,11 @@ class Launcher(QWidget):
         if self.recent.count():
             self.recent.setCurrentRow(0)
         else:
-            self.recent.addItem("No trees opened yet")
+            self.recent.addItem(
+                "No trees opened yet. A clean record. Enjoy it."
+                if theme.fun
+                else "No trees opened yet"
+            )
             self.recent.item(0).setFlags(Qt.ItemFlag.NoItemFlags)
 
 

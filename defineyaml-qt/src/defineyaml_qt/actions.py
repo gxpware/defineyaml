@@ -4,6 +4,7 @@ rename, check, export and preview.
 
 from __future__ import annotations
 
+import random
 import shutil
 from pathlib import Path
 
@@ -22,8 +23,9 @@ from defineyaml import tree
 from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.scaffold import ScaffoldError
 
-from . import checks, operations
+from . import checks, operations, quips
 from .document import Document
+from .effects import rain, toast
 from .launcher import FormDialog, PathRow, default_parent
 from .tasks import Task
 
@@ -202,6 +204,7 @@ class TreeActions:
         if editor:
             self.drop_editor(editor)
         self.tree_changed()
+        toast(self, random.choice(quips.DELETED))
 
     def _all_saved(self, why: str) -> bool:
         dirty = self.dirty_editors()
@@ -280,6 +283,7 @@ class TreeActions:
         self.statusBar().showMessage(
             f"Renamed; updated references in {len(updated)} file(s)", 8000
         )
+        toast(self, random.choice(quips.RENAMED))
 
     # -- check, export, preview -----------------------------------------------------------
     def run_check(self) -> None:
@@ -298,6 +302,13 @@ class TreeActions:
             self.checks.show_result(result)
             if self.dirty_editors():
                 self.checks.mark_stale()
+            totals = self.checks.totals()
+            if totals["errors"] >= quips.MANY_ERRORS:
+                rain(self, "🔥")
+            elif not totals["errors"] and not totals["warnings"]:
+                rain(self, "🦝🦡🎉✨")
+            self.refresh_home()
+            self.update_helper()
 
         def failed(exc) -> None:
             self.checks.show_result(None)
@@ -322,8 +333,12 @@ class TreeActions:
         self.run_task(
             "Export",
             lambda: checks.export_xml(root, path),
-            lambda _: self.statusBar().showMessage(f"Wrote {path}", 8000),
+            lambda _: self._exported(path),
         )
+
+    def _exported(self, path: Path) -> None:
+        self.statusBar().showMessage(f"Wrote {path}", 8000)
+        toast(self, random.choice(quips.EXPORTED))
 
     def preview(self) -> None:
         if not self._all_saved("Preview"):

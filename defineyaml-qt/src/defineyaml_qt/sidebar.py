@@ -16,6 +16,10 @@ from PySide6.QtWidgets import (
 
 from defineyaml import tree
 
+from .helper_strip import HelperStrip
+from .home import FACES
+from .theme import theme
+
 _ROLE = Qt.ItemDataRole.UserRole
 
 
@@ -27,7 +31,7 @@ class Sidebar(QWidget):
         self.root: Path | None = None
         self.menu_actions: list = []
         box = QVBoxLayout(self)
-        box.setContentsMargins(4, 4, 4, 4)
+        box.setContentsMargins(8, 4, 4, 8)
         self.filter = QLineEdit()
         self.filter.setPlaceholderText("Filter (Ctrl+K)")
         self.filter.setAccessibleName("Filter objects")
@@ -42,7 +46,10 @@ class Sidebar(QWidget):
         self.tree.itemActivated.connect(self._activated)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._menu)
-        box.addWidget(self.tree)
+        self.tree.setIndentation(14)
+        box.addWidget(self.tree, 1)
+        self.helper = HelperStrip()
+        box.addWidget(self.helper)
 
     def load(self, root: Path) -> None:
         """(Re)read the file list, keeping what was expanded and selected."""
@@ -57,18 +64,18 @@ class Sidebar(QWidget):
         self.tree.clear()
         for spec in tree.KIND_SPECS.values():
             items = tree.list_items(root, spec.kind)
+            label = f"{FACES[spec.kind]}  {spec.label}" if theme.fun else spec.label
             if spec.singleton:
-                node = QTreeWidgetItem(self.tree, [spec.label])
+                node = QTreeWidgetItem(self.tree, [label])
                 node.setData(0, _ROLE, (spec.kind, spec.kind))
                 if not items and spec.kind != "study":
-                    node.setText(0, f"{spec.label} (none yet)")
+                    node.setText(0, f"{label} (none yet)")
                 node.setDisabled(not items and spec.kind == "study")
                 continue
-            node = QTreeWidgetItem(self.tree, [f"{spec.label} ({len(items)})"])
+            node = QTreeWidgetItem(self.tree, [f"{label} ({len(items)})"])
             node.setData(0, _ROLE, (spec.kind, None))
             for item in items:
-                label = " ".join(item["label"].split())
-                child = QTreeWidgetItem(node, [label])
+                child = QTreeWidgetItem(node, [" ".join(item["label"].split())])
                 child.setToolTip(0, f"{item['label']}\n{item['key']}.yaml")
                 child.setData(0, _ROLE, (spec.kind, item["key"]))
             node.setExpanded(
@@ -90,6 +97,17 @@ class Sidebar(QWidget):
             if tuple(item.data(0, _ROLE)) == (kind, key):
                 self.tree.setCurrentItem(item)
                 return
+
+    def show_kind(self, kind: str) -> None:
+        """Open a group, with its first object current."""
+        self.filter.clear()
+        for i in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(i)
+            if top.data(0, _ROLE)[0] == kind:
+                top.setExpanded(True)
+                self.tree.setCurrentItem(top.child(0) or top)
+                self.tree.scrollToItem(top, QTreeWidget.ScrollHint.PositionAtTop)
+                self.tree.setFocus()
 
     def _all(self):
         for i in range(self.tree.topLevelItemCount()):

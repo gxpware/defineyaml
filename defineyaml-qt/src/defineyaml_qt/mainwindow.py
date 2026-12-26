@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import copy
+import random
 from pathlib import Path
 
 from pydantic import ValidationError
-from PySide6.QtCore import QSettings, Qt, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QUndoGroup
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QDesktopServices,
+    QKeySequence,
+    QUndoGroup,
+)
 from PySide6.QtWidgets import (
     QDockWidget,
     QFileDialog,
     QInputDialog,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QStackedWidget,
     QStyle,
@@ -20,15 +29,21 @@ from PySide6.QtWidgets import (
 
 from defineyaml import tree
 from defineyaml.io.yaml_io import LOAD_ERRORS
-from defineyaml_ui import config
+from defineyaml_ui import config, usages
 
+from . import quips
 from .actions import TreeActions
 from .check_dock import CheckPanel
 from .document import ChangedOnDiskError, Document
 from .editor import ObjectEditor
+from .effects import animations, set_animations, toast
+from .helper_strip import helpers_on
+from .home import FACES, Home, face_icon
 from .launcher import Launcher
+from .palette import Entry, Palette
 from .refs import RefIndex, Target
 from .sidebar import Sidebar
+from .theme import TITLES, theme
 
 
 class MainWindow(TreeActions, QMainWindow):
@@ -39,6 +54,7 @@ class MainWindow(TreeActions, QMainWindow):
         self.editors: dict[tuple[str, str], ObjectEditor] = {}
         self.tasks: set = set()
         self.preview_dirs: list[Path] = []
+        self._helper_dirty = False
         self.setWindowTitle("DefineYAML")
         self.resize(1400, 900)
 
@@ -52,6 +68,14 @@ class MainWindow(TreeActions, QMainWindow):
         self.tabs.currentChanged.connect(self._tab_changed)
         self.stack = QStackedWidget()
         self.stack.addWidget(self.launcher)
+        self.home = Home()
+        self.home.open_kind.connect(self.open_kind)
+        self.home.check_requested.connect(self.run_check)
+        self.stack.addWidget(self.home)
+        self.palette_box = Palette(self)
+        self.helper_timer = QTimer(self)
+        self.helper_timer.setSingleShot(True)
+        self.helper_timer.timeout.connect(self._show_helper)
         self.stack.addWidget(self.tabs)
         self.setCentralWidget(self.stack)
 
@@ -72,7 +96,10 @@ class MainWindow(TreeActions, QMainWindow):
         self.launcher.open_folder.connect(self.choose_folder)
         self.launcher.new_tree.connect(self.new_tree_dialog)
         self.launcher.import_tree.connect(self.import_dialog)
+        self.sidebar.helper.hidden_by_user.connect(self._helpers_switched)
         self._make_actions()
+        theme.changed.connect(self._theme_changed)
+        self._theme_changed()
         self.statusBar().showMessage("")
 
         settings = QSettings()
@@ -140,6 +167,9 @@ class MainWindow(TreeActions, QMainWindow):
         export = a("&Export define.xml...", self.export_dialog, "Ctrl+E")
         preview = a("&Preview define.html", self.preview, "Ctrl+Shift+P")
 
+        overview = a("&Overview", self.show_home, "Ctrl+H")
+        jump = a("&Go to anything...", self.open_palette, "Ctrl+P")
+
         menus = self.menuBar()
         for title, actions in (
             (
@@ -159,7 +189,7 @@ class MainWindow(TreeActions, QMainWindow):
                     quit_,
                 ],
             ),
-            ("&Edit", [undo, redo, None, rename, delete, None, find]),
+            ("&Edit", [undo, redo, None, rename, delete, None, jump, find]),
             ("&Build", [check, export, preview]),
         ):
             menu = menus.addMenu(title)
@@ -168,16 +198,155 @@ class MainWindow(TreeActions, QMainWindow):
         view = menus.addMenu("&View")
         view.addAction(self.side_dock.toggleViewAction())
         view.addAction(self.check_dock.toggleViewAction())
+        view.addAction(overview)
+        view.addSeparator()
+        self._look_menu(view)
 
         bar = self.addToolBar("Main")
         bar.setObjectName("main-toolbar")
-        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        bar.addActions([open_, new, self.save_action])
+        bar.setMovable(False)
+        bar.addActions([overview, open_, new, self.save_action])
         bar.addSeparator()
         bar.addActions([undo, redo])
         bar.addSeparator()
         bar.addActions([check, export, preview])
+        bar.addSeparator()
+        bar.addAction(jump)
+        bar.widgetForAction(check).setObjectName("go")
+        self.toolbar = bar
+        self.faces = {
+            overview: "🦝 Overview",
+            open_: "📂 Open",
+            new: "🌱 New",
+            self.save_action: "💾 Save",
+            check: "🦡 Check",
+            export: "🚀 Export",
+            preview: "👀 Preview",
+            jump: "🔦 Go to",
+        }
         self.sidebar.menu_actions = [new, rename, delete]
+
+    def _look_menu(self, view: QMenu) -> None:
+        group = QActionGroup(self)
+        self.theme_actions = {}
+        for name, title in TITLES.items():
+            action = group.addAction(title)
+            action.setCheckable(True)
+            action.triggered.connect(lambda _=False, n=name: theme.use(n))
+            self.theme_actions[name] = action
+        view.addActions(group.actions())
+        boss = QAction("Boss key", self)
+        boss.setShortcut(QKeySequence("Ctrl+B"))
+        boss.setToolTip("To plain grey and back")
+        boss.triggered.connect(lambda _=False: theme.toggle_manager())
+        view.addAction(boss)
+        view.addSeparator()
+        moving = QAction("&Animations", self, checkable=True, checked=animations())
+        moving.triggered.connect(set_animations)
+        self.helper_action = QAction(
+            "&Badger and raccoon", self, checkable=True, checked=helpers_on()
+        )
+        self.helper_action.triggered.connect(self.sidebar.helper.set_on)
+        self.helper_action.triggered.connect(self._helpers_switched)
+        view.addActions([moving, self.helper_action])
+
+    def _helpers_switched(self, *_) -> None:
+        self.helper_action.setChecked(helpers_on())
+        self.checks.refresh_look()
+        self.update_helper()
+
+    def _theme_changed(self, *_) -> None:
+        self.theme_actions[theme.name].setChecked(True)
+        icons = Qt.ToolButtonStyle
+        self.toolbar.setToolButtonStyle(
+            icons.ToolButtonTextOnly if theme.fun else icons.ToolButtonTextBesideIcon
+        )
+        for action, text in self.faces.items():
+            action.setIconText(text if theme.fun else text.split(" ", 1)[1])
+        self.launcher.refresh()
+        self.checks.refresh_look()
+        self.sidebar.helper.refresh_look()
+        if self.root is not None:
+            self.sidebar.load(self.root)
+            self.refresh_home()
+
+    # -- overview, palette, helpers -------------------------------------------------
+    def show_home(self) -> None:
+        self.refresh_home()
+        self.stack.setCurrentWidget(self.home)
+        self.update_helper()
+
+    def refresh_home(self) -> None:
+        if self.root is not None:
+            self.home.load(self.root, self.checks.totals())
+
+    def open_kind(self, kind: str) -> None:
+        """A card of the overview: the only object, or its group in the sidebar."""
+        if tree.KIND_SPECS[kind].singleton:
+            self.open_object(kind, kind)
+            return
+        self.side_dock.show()
+        self.sidebar.show_kind(kind)
+
+    def open_palette(self) -> None:
+        entries = [
+            Entry(
+                f"{FACES[kind]}  {' '.join(item['label'].split())}  ·  {kind}/{item['key']}",
+                lambda k=kind, key=item["key"]: self.open_object(k, key),
+            )
+            for kind in tree.KIND_SPECS
+            for item in tree.list_items(self.root, kind)
+        ]
+        for menu in self.menuBar().findChildren(QMenu):
+            entries += [
+                Entry(f"⚡  {a.text().replace('&', '')}", a.trigger)
+                for a in menu.actions()
+                if a.text() and a.isEnabled() and not a.menu()
+            ]
+        self.palette_box.open(entries)
+
+    def update_helper(self) -> None:
+        """Soon, once: after navigation, a save or a check - not per keystroke."""
+        self.helper_timer.start(0)
+
+    def _show_helper(self) -> None:
+        if self.root is None:
+            return
+        check = self.checks.totals()
+        editor = self.current()
+        if editor is None:
+            self.sidebar.helper.show_for(
+                {
+                    "kind": "overview",
+                    "counts": dict(self.home.counts),
+                    "unused_total": self.home.unused,
+                    "check": check,
+                }
+            )
+            return
+        document = editor.document
+        found = [
+            f.severity
+            for f in (self.checks.result.findings if self.checks.result else ())
+            if (f.kind, f.key) == (document.kind, document.key) and f.rule != "orphan"
+        ]
+        unused = not document.is_new and document.key in usages.orphan_keys(
+            self.root, document.kind
+        )
+        self.sidebar.helper.show_for(
+            {
+                "kind": document.kind,
+                "data": copy.deepcopy(document.data),
+                "new": document.is_new,
+                "dirty": document.dirty,
+                "unused": unused,
+                "findings": {
+                    "errors": found.count("error"),
+                    "warnings": found.count("warning"),
+                },
+                "check": check,
+            }
+        )
 
     # -- trees --------------------------------------------------------------------
     def show_launcher(self) -> None:
@@ -217,7 +386,7 @@ class MainWindow(TreeActions, QMainWindow):
         self.sidebar.filter.clear()
         self.sidebar.root = None
         self.sidebar.load(self.root)
-        self.stack.setCurrentWidget(self.tabs)
+        self.show_home()
         self.side_dock.show()
         for action in self.tree_actions:
             action.setEnabled(True)
@@ -232,6 +401,9 @@ class MainWindow(TreeActions, QMainWindow):
 
     # -- tabs ----------------------------------------------------------------------
     def current(self) -> ObjectEditor | None:
+        """The tab in view; None on the overview."""
+        if self.stack.currentWidget() is self.home:
+            return None
         return self.tabs.currentWidget()
 
     def open_object(self, kind: str, key: str, path: tuple = ()) -> ObjectEditor | None:
@@ -248,6 +420,7 @@ class MainWindow(TreeActions, QMainWindow):
                 self.show_error(f"Can't open {kind}/{key}", str(exc))
                 return None
             editor = self.add_editor(document)
+        self.stack.setCurrentWidget(self.tabs)
         self.tabs.setCurrentWidget(editor)
         editor.focus_path(tuple(path))
         return editor
@@ -261,6 +434,7 @@ class MainWindow(TreeActions, QMainWindow):
         self.editors[(document.kind, document.key)] = editor
         self.undo_group.addStack(editor.undo_stack)
         self.tabs.addTab(editor, "")
+        self.stack.setCurrentWidget(self.tabs)
         self.tabs.setCurrentWidget(editor)
         self._retitle()
         return editor
@@ -280,8 +454,12 @@ class MainWindow(TreeActions, QMainWindow):
         if editor is not None:
             self.undo_group.setActiveStack(editor.undo_stack)
             self.sidebar.select(editor.document.kind, editor.document.key)
+            self.update_helper()
 
     def _edited(self, editor: ObjectEditor) -> None:
+        if editor.document.dirty != self._helper_dirty:
+            self._helper_dirty = editor.document.dirty
+            self.update_helper()
         self.checks.mark_stale()
         self._retitle()
 
@@ -290,6 +468,8 @@ class MainWindow(TreeActions, QMainWindow):
             editor = self.tabs.widget(i)
             star = "*" if editor.document.dirty else ""
             self.tabs.setTabText(i, editor.display_name() + star)
+            # an icon, so the text stays the object's name
+            self.tabs.setTabIcon(i, face_icon(editor.document.kind))
             self.tabs.setTabToolTip(i, str(editor.document.path))
         self.setWindowModified(any(e.document.dirty for e in self.editors.values()))
 
@@ -305,6 +485,8 @@ class MainWindow(TreeActions, QMainWindow):
         editor.hide()
         editor.deleteLater()
         self._retitle()
+        if not self.tabs.count() and self.root is not None:
+            self.show_home()
 
     def close_tab(self, index: int) -> bool:
         editor = self.tabs.widget(index)
@@ -446,6 +628,9 @@ class MainWindow(TreeActions, QMainWindow):
         self.tree_changed()
         editor.refresh()
         self.statusBar().showMessage(f"Saved {document.path}", 5000)
+        toast(self, random.choice(quips.SAVED))
+        self._helper_dirty = False
+        self.update_helper()
         return "saved"
 
     def tree_changed(self) -> None:
