@@ -123,6 +123,7 @@ def test_over_http_nothing_prompts_and_no_password_shows(tmp_path, monkeypatch):
             stored.write_text(
                 f"http://anna:{password}@{port}\n" if password else "",
                 encoding="utf-8",
+                newline="\n",  # git takes a CR for a part of the host
             )
             if state == "ok":
                 change(ben, "domain: DM", "domain: D2")
