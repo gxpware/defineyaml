@@ -108,3 +108,44 @@ def set_dataset_order(root: Path, names: list[str]) -> None:
     study = tree.read_object(root, "study", "study")
     study["dataset_order"] = names
     tree.save_object(root, "study", "study", study)
+
+
+# -- standards: what the web editor does in JavaScript -----------------------------
+
+
+def variable_from_standard(row: dict) -> dict:
+    """A variable to add from a standard_scaffold.search_ig_variables row."""
+    out = {
+        "name": row["name"],
+        "label": row.get("label") or "",
+        "type": row.get("type") or "text",
+        "mandatory": bool(row.get("mandatory")),
+    }
+    # a templated name (TRTxxP) gets renamed; its SAS name then follows
+    if row["name"] == row["name"].upper():
+        out["sas_field_name"] = row["name"]
+    for key in ("role", "codelist"):
+        if row.get(key):
+            out[key] = row[key]
+    return out
+
+
+def standard_entry(file: dict) -> dict:
+    """A standards.yaml entry for a local_standards.list_files file."""
+    return {
+        "name": (file.get("standard") or Path(file["name"]).stem).strip(),
+        "type": "CT" if file.get("category", "").startswith("terminology") else "IG",
+        "version": (file.get("version") or "").lstrip("vV"),
+        "status": "Final",
+        "standards_file": file["path"],
+    }
+
+
+def paired_source(name: str, names: list[str]) -> str:
+    """The codelist `name` would link to: nameCD or nameN among `names`, else ""."""
+    want = name.strip().upper()
+    if want:
+        for other in names:
+            if other.strip().upper() in (want + "CD", want + "N"):
+                return other
+    return ""

@@ -186,8 +186,7 @@ Native windows. No browser, no server, no port. It comes in 🔥 *Dumpster fire*
 A badger and a raccoon give advice in both editors. It is accurate, it cites the spec, and
 it has a poor attitude. You can turn them off. They'll remember.
 
-*Its own download (`define-gui`, below), not part of the `define` binary. Building datasets
-from standards is in the web editor only.*
+*Its own download (`define-gui`, below), not part of the `define` binary.*
 
 ## DefineYAML vs. The Spreadsheet
 

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
 from defineyaml import vcs
 
@@ -227,5 +228,9 @@ class HistoryDialog(QDialog):
 
     def restore(self) -> None:
         commit = self.selected()
-        if commit and self.window_.restore_version(self.kind, self.key, commit):
+        if commit:
+            self.window_.restore_version(self.kind, self.key, commit, self._restored)
+
+    def _restored(self) -> None:
+        if isValid(self):
             self.reload()

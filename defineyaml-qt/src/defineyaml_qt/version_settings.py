@@ -1,4 +1,4 @@
-"""The "Version control" settings of one tree, for one user."""
+"""The settings of one tree, for one user: autosave and version control."""
 
 from __future__ import annotations
 
@@ -65,9 +65,9 @@ def _note(text: str) -> QLabel:
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, info: dict, parent=None):
+    def __init__(self, info: dict, parent=None, *, autosave=False):
         super().__init__(parent)
-        self.setWindowTitle("Version control")
+        self.setWindowTitle("Settings")
         self.setMinimumWidth(520)
         self.available = info["available"]
         self.switches: dict[str, QCheckBox] = {}
@@ -76,12 +76,20 @@ class SettingsDialog(QDialog):
         box = QVBoxLayout(self)
         # as big as its text: squeezed to the minimum, Qt cuts the notes in half
         box.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        self.autosave = QCheckBox("Save automatically")
+        self.autosave.setChecked(autosave)
+        note = "About a second after each edit. A changed Name waits for Save."
+        self.autosave.setAccessibleDescription(note)
+        box.addWidget(self.autosave)
+        box.addWidget(_note(note))
+        box.addSpacing(8)
         status = info["status"]
         if not self.available:
-            reason = QLabel(f"Not available: {info['reason']}.")
+            reason = QLabel(f"Version control not available: {info['reason']}.")
             reason.setWordWrap(True)
             box.addWidget(reason)
-            self._buttons(box, QDialogButtonBox.StandardButton.Close)
+            buttons = QDialogButtonBox.StandardButton
+            self._buttons(box, buttons.Ok | buttons.Cancel)
             return
         svn = status["system"] == "svn"
         facts = QFormLayout()

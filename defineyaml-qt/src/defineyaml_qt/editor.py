@@ -38,6 +38,7 @@ from .forms import Form
 from .inputs import ConditionsEditor, conditions_accept
 from .refs import RefIndex
 from .schema import MAIN_LIST, FieldSpec, describe
+from .standards_panel import FolderPanel
 from .tables import ListEditor
 from .widgets import ComboBox
 
@@ -123,6 +124,7 @@ class ObjectEditor(QWidget):
     goto_requested = Signal(object)  # refs.Target
     message = Signal(str)
     rename_row_requested = Signal(object, int)  # editor, row
+    standards_requested = Signal(object, str)  # editor, what
 
     def __init__(self, document: Document, refs: RefIndex, parent=None):
         super().__init__(parent)
@@ -173,6 +175,10 @@ class ObjectEditor(QWidget):
         ):
             main = None
         skip = (main,) if main else ()
+        self.folder_panel = None
+        if self.document.kind == "standards":
+            self.folder_panel = FolderPanel(self)
+            self.body.addWidget(self.folder_panel)
         if self.document.kind == "codelists":
             self.body.addWidget(self._codelist_bar(model, linked))
         self.form = Form(self, model, columns=3 if main else 2, skip=skip)
@@ -265,6 +271,9 @@ class ObjectEditor(QWidget):
     def copy_variables(self) -> None:
         self.copy_requested.emit(self)
 
+    def add_from_standards(self) -> None:
+        self.standards_requested.emit(self, "variables")
+
     def value_suggestions(self, variable: str, dataset: str) -> tuple[list, str]:
         """([(code, decode)], a note) for a condition on `variable`."""
         if not variable or variable.startswith("oid:"):
@@ -296,6 +305,8 @@ class ObjectEditor(QWidget):
             self._build()
             return
         self.form.refresh()
+        if self.folder_panel:
+            self.folder_panel.refresh()
         if self.listing:
             self.listing.refresh()
         if self.linked_view is not None:

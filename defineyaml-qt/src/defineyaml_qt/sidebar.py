@@ -62,6 +62,7 @@ class Sidebar(QWidget):
         selected = self.selected()
         first = self.root != root
         self.root = root
+        scrolled = 0 if first else self.tree.verticalScrollBar().value()
         self.tree.clear()
         for spec in tree.KIND_SPECS.values():
             items = tree.list_items(root, spec.kind)
@@ -86,6 +87,9 @@ class Sidebar(QWidget):
         if selected:
             self.select(*selected)
         self._apply_filter()
+        if scrolled:
+            self.tree.doItemsLayout()  # the scroll bar's range is set lazily
+            self.tree.verticalScrollBar().setValue(scrolled)
 
     def selected(self) -> tuple[str, str] | None:
         item = self.tree.currentItem()

@@ -9,9 +9,10 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import Window
-from PySide6.QtCore import QThreadPool
-from PySide6.QtWidgets import QDialog, QLabel
+from PySide6.QtCore import QThreadPool, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog, QLabel, QWidget
+from qt_window import Window
 
 from defineyaml import vcs
 from defineyaml_editor.versioning import save_settings
@@ -624,3 +625,106 @@ def test_svn_saves_are_commits_on_the_server(qapp, tree_dir, tmp_path, monkeypat
     assert "Edit method labaval" in run("svn", "log", url)
     assert not run("svn", "status", str(copy)).strip()
     window.close()
+
+
+# -- commits off the GUI thread ---------------------------------------------------------
+
+
+def slow_hook(repo: Path, seconds: float = 2) -> None:
+    hook = repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text(f"#!/bin/sh\nsleep {seconds}\n")
+    hook.chmod(0o755)
+
+
+def test_a_slow_hook_does_not_freeze_the_window(versioned, qapp, repo):
+    window = versioned
+    slow_hook(repo)
+    editor = set_text(window, *METHOD, "one")
+    ticks = []
+    timer = QTimer(interval=20)
+    timer.timeout.connect(lambda: ticks.append(window._job))
+    timer.start()
+    started = time.monotonic()
+    window.save_current()
+    assert time.monotonic() - started < 1
+    assert not editor.document.dirty and window._job == "committing"
+    assert "committing" not in window.vcs_button.text()  # not for a quick one
+    QTest.qWait(600)
+    assert ticks.count("committing") > 5
+    assert window.vcs_button.text().endswith("committing...")
+
+    put(editor, "description", "two")  # typing goes on
+    assert editor.document.dirty and window.isWindowModified()
+    window.save_current()
+    assert "saving as soon" in window.statusBar().currentMessage()
+    assert editor.document.dirty
+    window.delete_current()
+    assert "Nothing was changed" in window.statusBar().currentMessage()
+    wait(window, qapp)
+    timer.stop()
+    assert not editor.document.dirty
+    assert log(repo)[:2] == ["Edit method labaval: description"] * 2
+    assert not window.asked
+    clean(repo)
+
+
+def test_closing_waits_for_the_commit(qapp, repo):
+    window = open_tree(qapp, repo, auto_commit=True)
+    slow_hook(repo, 1)
+    set_text(window, *METHOD, "last")
+    window.save_current()
+    assert window.close()
+    assert log(repo)[0] == "Edit method labaval: description"
+    clean(repo)
+
+
+def test_status_is_read_again_when_the_window_is_back(versioned, qapp, repo):
+    window = versioned
+    (repo / "comments" / "outside.yaml").write_text("description: x\n")
+    other = QWidget()
+    other.show()
+    other.activateWindow()
+    wait(window, qapp)
+    assert window.vcs_button.text().endswith("all committed")
+    window.activateWindow()
+    qapp.processEvents()
+    wait(window, qapp)
+    assert window.vcs_button.text().endswith("1 uncommitted")
+
+
+def test_load_more_shows_the_next_page(qapp, repo, monkeypatch):
+    monkeypatch.setattr("defineyaml_qt.history.PAGE", 2)
+    for message in ("second", "third"):
+        (repo / "comments" / f"{message}.yaml").write_text("description: x\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", message)
+    window = open_tree(qapp, repo)
+    window.tree_history()
+    dialog = window.history_dialogs[-1]
+    wait(window, qapp)
+    assert [c.message for c in dialog.commits] == ["third", "second"]
+    assert dialog.more_button.isVisible()
+    dialog.more_button.click()
+    assert not dialog.more_button.isEnabled()  # one request at a time
+    wait(window, qapp)
+    assert [c.message for c in dialog.commits] == ["third", "second", "start"]
+    assert dialog.list.topLevelItemCount() == 3
+    assert not dialog.more_button.isVisible()
+    window.close()
+
+
+def test_an_action_that_saves_first_goes_on_after_the_commit(versioned, qapp, repo):
+    window = versioned
+    slow_hook(repo, 0.3)
+    set_text(window, *METHOD, "saved first")
+    editor = window.open_object("datasets", "dm")
+    old = editor.document.data["variables"][2]["name"]
+    window.answers["confirm"] = [True]
+    window.answers["text"] = ["RENAMED"]
+    window.rename_row(editor, 2)
+    assert window._job == "committing" and window.answers["text"]
+    wait(window, qapp)
+    renamed, saved = log(repo)[:2]
+    assert renamed.startswith(f"Rename variable {old} to RENAMED in dm")
+    assert saved == "Edit method labaval: description"
+    clean(repo)

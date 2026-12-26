@@ -89,12 +89,8 @@ What was found and why each fix took its shape:
 
 # Desktop editor (defineyaml-qt)
 
-Every model field is editable through widgets (2026-12-26). Still web-editor only, or
-missing:
+Every model field is editable through widgets (2026-12-26). Open:
 
-- [ ] Standards / CT browser; scaffolding datasets, codelists and variables from standards.
-- [ ] Autosave.
-- [ ] Commits run on the GUI thread: a slow hook or svn server freezes the window.
 - [ ] GUI binaries, never run: the release workflow, the macOS, Windows and aarch64
   builds, and replacing Qt in a built folder.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.

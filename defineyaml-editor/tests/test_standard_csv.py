@@ -53,6 +53,10 @@ def test_file_kind(folder):
     assert standard_csv.file_kind(folder, "data_tabulation/SDTMIG_v3.4.csv") == "ig"
     assert standard_csv.file_kind(folder, "data_analysis/ADaMIG_v1.3.csv") == "ig"
     assert standard_csv.file_kind(folder, "terminology/CT.csv") == "ct"
+    (folder / "latin.csv").write_bytes("Größe\n".encode("latin-1"))
+    for bad in ("nope.csv", "../outside.csv", "latin.csv"):
+        with pytest.raises(standard_csv.StandardCsvError):
+            standard_csv.file_kind(folder, bad)
 
 
 def test_list_units_sdtmig(folder):
