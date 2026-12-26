@@ -10,7 +10,10 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 - **A save sends the whole object; `tree._merge` folds it into the file's ruamel node.**
   Untouched keys and items keep their comments and style. Items are matched by
   `name`/`code`/`context`, or by content when they have no identity (conditions,
-  document refs). Each saved node is used once: rows may share a name (two `CDISC/NCI`
+  document refs). A row nothing matches (renamed) is merged into the row at its position
+  when the list length is unchanged, and unchanged strings keep their quotes (2026-12-26:
+  editing one value rewrote its row in block style and unquoted its neighbours). Each saved
+  node is used once: rows may share a name (two `CDISC/NCI`
   standards), and merging both into one node saved one row twice. Fields with no widget survive because nothing removes them.
 - **Blank keys on disk stay** (`state.loaded` baseline). Pruning every null deleted
   `standard:  # explanatory comment` lines on unrelated saves.

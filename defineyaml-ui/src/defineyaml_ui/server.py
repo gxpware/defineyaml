@@ -18,7 +18,6 @@ from lxml import etree
 from pydantic import ValidationError
 
 from defineyaml import ct, html_render, tree, xsd
-from defineyaml import oid as oidmod
 from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.linker import LinkError
 from defineyaml.lint import run_lint
@@ -33,58 +32,10 @@ from . import rename as rename_module
 from . import state as state_module
 from . import usages as usages_module
 from .cdisc import csv_db, local_standards, nci_evs, standard_csv
+from .findings import finding_dict
+from .setup_tree import new_tree_dir, study_fields, tree_label
 
 STATIC_DIR = Path(__file__).parent / "static"
-
-
-def _object_for_path(root: Path, path: str | None) -> dict:
-    """{kind, key} of the tree object a lint finding's file path names, so the
-    editor can link the finding to it; {} when it names no single object."""
-    if not path:
-        return {}
-    try:
-        rel = Path(path).resolve().relative_to(root.resolve())
-    except ValueError:
-        return {}
-    for spec in tree.KIND_SPECS.values():
-        if spec.singleton and rel.as_posix() == spec.filename:
-            return {"kind": spec.kind, "key": spec.kind}
-        if not spec.singleton and rel.parts[:1] == (spec.subdir,):
-            key = Path(*rel.parts[1:]).with_suffix("").as_posix()
-            return {"kind": spec.kind, "key": key}
-    return {}
-
-
-def _variable_for_finding(data: dict, key: str, message: str) -> str | None:
-    """The variable of one dataset a lint finding is about. Core's per-variable rules
-    open their message with `DATASET.VARIABLE:` (or `file:VARIABLE `); only an exact
-    match against the dataset's own variable names counts."""
-    for var in data.get("variables") or []:
-        name = var.get("name") if isinstance(var, dict) else None
-        if name and message.startswith(
-            (f"{data.get('name')}.{name}:", f"{key}:{name} ")
-        ):
-            return name
-    return None
-
-
-def _finding(root: Path, f, datasets: dict[str, object]) -> dict:
-    """One lint finding as JSON. `datasets` caches the datasets read across findings."""
-    out = {"severity": f.severity, "rule": f.rule, "message": f.message}
-    out.update(_object_for_path(root, f.path))
-    if out.get("kind") == "datasets":
-        key = out["key"]
-        if key not in datasets:
-            try:
-                datasets[key] = tree.read_object(root, "datasets", key)
-            except (*LOAD_ERRORS, tree.NotFoundError):
-                datasets[key] = None
-        data = datasets[key]
-        if isinstance(data, dict):
-            variable = _variable_for_finding(data, key, f.message)
-            if variable:
-                out["variable"] = variable
-    return out
 
 
 @asynccontextmanager
@@ -175,7 +126,7 @@ def create_app(source: Path | None) -> FastAPI:
         # carries a best-effort study/protocol label read straight from study.yaml.
         return {
             "recent": [
-                {"path": str(p), **_tree_label(p)}
+                {"path": str(p), **tree_label(p)}
                 for p in editor_config.get_recent_trees()
             ]
         }
@@ -222,10 +173,10 @@ def create_app(source: Path | None) -> FastAPI:
 
     @app.post("/api/setup/init")
     def setup_init(body: dict):
-        target = _new_tree_dir(body.get("parent"), body.get("name"))
+        target = _tree_dir(body.get("parent"), body.get("name"))
         if not (body.get("study_name") or "").strip():
             raise HTTPException(status_code=400, detail="a study name is required")
-        fields = _study_fields(body)
+        fields = study_fields(body)
         try:
             scaffold_tree(target, **fields)
         except ScaffoldError as exc:
@@ -244,7 +195,7 @@ def create_app(source: Path | None) -> FastAPI:
         # written to parent/name exactly as `define import` would, and the import's
         # report lines (unmodelled content, dropped TranslatedText) come back so the
         # user sees them before opening the tree.
-        target = _new_tree_dir(parent, name)
+        target = _tree_dir(parent, name)
         if not data:
             raise HTTPException(status_code=400, detail="no file")
         with tempfile.TemporaryDirectory() as tmp:
@@ -492,7 +443,7 @@ def create_app(source: Path | None) -> FastAPI:
         # frontend must say validation didn't run, never imply it passed.
         root = app.state.root
         datasets: dict[str, object] = {}
-        findings = [_finding(root, f, datasets) for f in run_lint(root)]
+        findings = [finding_dict(root, f, datasets) for f in run_lint(root)]
         build_error = None
         xsd_errors = None
         try:
@@ -881,38 +832,6 @@ def _is_writable(directory: Path) -> bool:
     return os.access(directory, os.W_OK)
 
 
-def _tree_label(root: Path) -> dict:
-    """A friendly name for a recent tree - study name / protocol from its study.yaml
-    if that reads, else just the folder name. Best-effort: a missing or malformed
-    study.yaml just yields {"name": <folder>, "protocol": None}.
-    """
-    name, protocol = root.name, None
-    try:
-        study = (tree.read_object(root, "study", "study") or {}).get("study") or {}
-        name = str(study.get("name") or "") or root.name
-        protocol = str(study["protocol_name"]) if study.get("protocol_name") else None
-    except (*LOAD_ERRORS, tree.NotFoundError, AttributeError):
-        pass  # best-effort label; fall back to the directory name
-    return {"name": name, "protocol": protocol}
-
-
-def _new_tree_dir(parent: str | None, name: str | None) -> Path:
-    """parent/name for a tree the launcher is about to write (create or import):
-    parent must exist, name must be one plain folder name. An existing non-empty
-    folder is refused - import would otherwise clear it.
-    """
-    base = Path(parent or "").expanduser()
-    name = (name or "").strip()
-    if not base.is_dir():
-        raise HTTPException(status_code=400, detail=f"{base} is not a directory")
-    if not name or "/" in name or name in (".", ".."):
-        raise HTTPException(status_code=400, detail="give a folder name")
-    target = base / name
-    if target.exists() and (not target.is_dir() or any(target.iterdir())):
-        raise HTTPException(status_code=400, detail=f"{target} already exists")
-    return target
-
-
 def _adopt_tree(app: FastAPI, target: Path) -> dict:
     """Point a running server at `target` (from the launcher flow) and move it to the
     front of the recent list a bare `define` offers.
@@ -924,29 +843,11 @@ def _adopt_tree(app: FastAPI, target: Path) -> dict:
     return {"source": str(resolved)}
 
 
-def _study_fields(body: dict) -> dict:
-    """The six fields scaffold_tree needs, from whatever the setup form sent - the
-    frontend only asks for a study name and protocol name; the OIDs default off a slug
-    of the study name (all overridable if the form sends them explicitly).
-    """
-    study_name = (body.get("study_name") or "").strip()
-    protocol_name = (body.get("protocol_name") or study_name).strip()
+def _tree_dir(parent: str | None, name: str | None) -> Path:
     try:
-        slug = oidmod.slugify(study_name)
-    except ValueError:
-        slug = "STUDY"
-    return {
-        "study_name": study_name,
-        "protocol_name": protocol_name,
-        "file_oid": (body.get("file_oid") or f"ODM.{slug}").strip(),
-        "study_oid": (body.get("study_oid") or f"SDY.{slug}").strip(),
-        "metadata_version_oid": (
-            body.get("metadata_version_oid") or f"MDV.{slug}"
-        ).strip(),
-        "metadata_version_name": (
-            body.get("metadata_version_name") or study_name or "MDV"
-        ).strip(),
-    }
+        return new_tree_dir(parent, name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _require_nci_standard(standard: str) -> None:

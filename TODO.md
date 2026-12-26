@@ -75,3 +75,18 @@ What was found and why each fix took its shape:
   (§4.5.1). Needs a reliable "subject-level" test.
 - [ ] Rename doesn't cover value-list entry names (`DS.VAR.ENTRY` refs).
 - [ ] Not checked: DEFINEXML.md §4.
+
+# Desktop editor (defineyaml-qt)
+
+Milestone 1 done (2026-12-26). Still web-editor only, or missing:
+
+- [ ] Standards / CT browser; scaffolding datasets, codelists and variables from standards.
+- [ ] Linked-codelist editing (link, preview, unlink); codelist kind switch; term sorting.
+- [ ] Copy variables from another dataset.
+- [ ] Where-clause value builder; widgets for inline conditions, `any:` and page lists
+  (now YAML text).
+- [ ] Dataset reordering by drag; watch files for outside changes (now found on save).
+- [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
+- [ ] Split the shared logic out of `defineyaml-ui` so the desktop editor doesn't
+  install a web server.
+- [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.

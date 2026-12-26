@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import typer
@@ -193,6 +194,40 @@ def edit(
         )
         source = None
     _serve_editor(source, host, port, open_browser=open_browser)
+
+
+@app.command()
+def gui(
+    source: Path | None = typer.Option(
+        None,
+        "--source",
+        help="Root of the define/ file tree to open",
+        show_default="the start screen",
+    ),
+) -> None:
+    """Open the native desktop editor (no browser, no server, no port)."""
+    if source is not None and not source.is_dir():
+        typer.echo(f"error: {source} is not a directory")
+        raise typer.Exit(code=1)
+    try:
+        from defineyaml_qt.app import NoDisplayError, run
+    except ImportError as exc:  # the package, PySide6 or a system library Qt needs
+        hint = (
+            "this binary doesn't include it, install from source"
+            if getattr(sys, "frozen", False)
+            else "install with: uv sync --all-packages"
+        )
+        typer.echo(
+            f"error: the desktop editor needs the defineyaml-qt package ({exc}) - {hint}"
+        )
+        raise typer.Exit(code=1) from exc
+    try:
+        code = run(source)
+    except NoDisplayError as exc:
+        typer.echo(f"error: {exc}")
+        raise typer.Exit(code=1) from exc
+    if code:
+        raise typer.Exit(code=code)
 
 
 @app.command(name="import")

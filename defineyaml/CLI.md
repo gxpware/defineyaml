@@ -89,6 +89,13 @@ Exits 1 only on errors.
 The Define-XML rules, their spec sections and rule names:
 [DEFINEXML.md](../define-xml/DEFINEXML.md) §3; the implementation guides': §3.1.
 
+## `define gui [--source PATH]`
+
+Opens the native desktop editor ([README](../defineyaml-qt/README.md)): no browser, no
+server, no port. Without `--source` it shows the start screen. Needs the `defineyaml-qt`
+package and, on Linux, a desktop session (`DISPLAY` or `WAYLAND_DISPLAY`); without one it
+says so and exits 1. Not included in the released binaries.
+
 ## `define edit [--source PATH] [--host 127.0.0.1] [--port N] [--open/--no-open]`
 
 Starts the web editor ([UI.md](../defineyaml-ui/UI.md)). A `--source` that isn't a
