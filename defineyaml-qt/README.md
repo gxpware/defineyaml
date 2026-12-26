@@ -46,6 +46,20 @@ It needs a desktop session. It is not part of the `define` binaries.
   you choose Reload or Overwrite; an open file that changes also shows a banner.
 - **New, Delete** (lists what uses the object), **Rename** (F2; updates references), and
   *Rename variable / entry* above a variables, documents or standards table.
+- **Version control** (only for a tree under git or svn, using the installed `git` /
+  `svn`; menu *Version control*, button bottom right, everything off until you switch it
+  on under *Settings*, per user and tree):
+  - commit automatically: each save (Save all counts as one), delete, rename, copy,
+    link, reorder or restore is one commit with a message saying what changed. A commit
+    that fails (a hook, say) never loses the save;
+  - pull and push automatically, in the background; fast-forward only or merge;
+  - *History of this object* (Ctrl+Shift+H): who changed what and when, field by field,
+    the whole file of any version, *Restore this version*. *History of the tree* lists
+    all commits;
+  - conflicts: both sides of each file, who made them, *Keep mine* or *Take theirs*.
+    Nothing changes until every file has a choice;
+  - a pull rereads open objects without unsaved edits; the others get the "changed on
+    disk" banner and are never replaced.
 - **Check** (F5): lint, build and XSD; double-click a finding to open it.
 - **Export define.xml** (Ctrl+E) and **Preview define.html** (opened in your browser from
   a temporary file).
@@ -56,4 +70,4 @@ save first and are not on the tab's undo stack.
 ## Not in the desktop editor
 
 Use `define edit` for the standards / CT browser and scaffolding from standards. There is
-no autosave.
+no autosave. Restoring a deleted object is done with git or svn.

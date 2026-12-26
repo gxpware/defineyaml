@@ -108,6 +108,8 @@ QPushButton:focus {{ border-color: {gold}; }}
 QPushButton:disabled {{ color: {dim}; background: transparent; border-color: {raised}; }}
 QPushButton:default {{ font-weight: 700; color: {on_hot}; border-color: {hot};
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {hot}, stop:1 {pink}); }}
+QPushButton:default:disabled {{ color: {dim}; background: transparent;
+    border-color: {border}; }}
 QPushButton#link {{ background: transparent; border: none; color: {gold}; padding: 2px 4px; }}
 QPushButton#link:hover, QPushButton#link:focus {{ text-decoration: underline; }}
 
@@ -127,6 +129,12 @@ QCheckBox::indicator:hover, QTableView::indicator:hover {{ border-color: {hot}; 
 QCheckBox::indicator:focus {{ border: 2px solid {gold}; }}
 QCheckBox::indicator:checked, QTableView::indicator:checked {{ background: {hot};
     border-color: {hot}; image: url("{images}/tick.png"); }}
+QRadioButton::indicator {{ width: 14px; height: 14px; border: 1px solid {dim};
+    border-radius: 8px; background: {panel}; }}
+QRadioButton::indicator:hover {{ border-color: {hot}; }}
+QRadioButton::indicator:focus {{ border: 2px solid {gold}; }}
+QRadioButton::indicator:checked {{ width: 8px; height: 8px; border: 4px solid {hot};
+    background: {text}; }}
 QComboBox QAbstractItemView {{ background: {panel}; border: 1px solid {border};
     selection-background-color: {select}; selection-color: {text}; }}
 
@@ -163,6 +171,8 @@ QSplitter::handle:hover {{ background: {hot}; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QStatusBar {{ background: {back}; color: {dim}; }}
+QStatusBar QToolButton {{ padding: 2px 10px; border-color: {border}; }}
+QStatusBar QToolButton#vcs[level="warning"] {{ border-color: {gold}; }}
 QScrollBar:vertical {{ background: transparent; width: 11px; margin: 1px; }}
 QScrollBar:horizontal {{ background: transparent; height: 11px; margin: 1px; }}
 QScrollBar::handle {{ background: {border}; border-radius: 4px; min-height: 28px;

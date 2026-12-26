@@ -241,6 +241,15 @@ def test_rename_variable(window, tree_dir):
     assert not editor.document.dirty
 
 
+def test_rename_value(window):
+    editor = window.open_object("valuelists", "adlb__aval")
+    window.answers["text"] = ["ALANINE"]
+    editor.listing.select(0)
+    editor.listing.buttons["rename"].click()
+    assert editor.document.data["entries"][0]["name"] == "ALANINE"
+    assert not editor.document.dirty
+
+
 def test_reference_names_complete_and_open(window):
     editor = window.open_object("datasets", "adsl")
     editor.listing.select(_names(editor).index("TRTSDT"))

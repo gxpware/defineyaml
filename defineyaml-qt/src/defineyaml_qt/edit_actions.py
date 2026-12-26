@@ -58,16 +58,20 @@ class EditActions(WatchActions):
 
     def link_codelist(self, editor) -> None:
         """Writes the files (the source too, when adopting values), like a rename."""
-        if not self._all_saved("Link"):
+        if self.vcs_busy() or not self._all_saved("Link"):
             return
         key = editor.document.key
         dialog = LinkDialog(self.root, key, self)
         if not self.run_dialog(dialog):
             return
+        if self.vcs_busy():
+            return
+        source = dialog.source_key()
         try:
-            result = codelist_links.link(
-                self.root, key, dialog.source_key(), dialog.adopt.isChecked()
-            )
+            with self.recorded(f"Link codelist {key} to {source}"):
+                result = codelist_links.link(
+                    self.root, key, source, dialog.adopt.isChecked()
+                )
         except (*self.failures, OSError) as exc:
             self.show_error("Not linked", str(exc))
             return
@@ -77,10 +81,12 @@ class EditActions(WatchActions):
         )
 
     def unlink_codelist(self, editor) -> None:
-        if not self._all_saved("Unlink"):
+        if self.vcs_busy() or not self._all_saved("Unlink"):
             return
+        key = editor.document.key
         try:
-            result = codelist_links.unlink(self.root, editor.document.key)
+            with self.recorded(f"Unlink codelist {key}"):
+                result = codelist_links.unlink(self.root, key)
         except (*self.failures, OSError) as exc:
             self.show_error("Not unlinked", str(exc))
             return
@@ -91,7 +97,7 @@ class EditActions(WatchActions):
 
     # -- variables ----------------------------------------------------------------------
     def copy_variables_into(self, editor) -> None:
-        if not self._all_saved("Copy"):
+        if self.vcs_busy() or not self._all_saved("Copy"):
             return
         document = editor.document
         existing = {
@@ -102,15 +108,19 @@ class EditActions(WatchActions):
         dialog = CopyDialog(self.root, document.key, existing, self)
         if not self.run_dialog(dialog) or not dialog.chosen():
             return
+        if self.vcs_busy():
+            return
+        source = dialog.source_key()
         try:
-            result = copy_variables.copy_variables(
-                self.root,
-                document.key,
-                dialog.source_key(),
-                dialog.chosen(),
-                dialog.mode(),
-                dialog.predecessor.isChecked(),
-            )
+            with self.recorded(f"Copy variables from {source} to {document.key}"):
+                result = copy_variables.copy_variables(
+                    self.root,
+                    document.key,
+                    source,
+                    dialog.chosen(),
+                    dialog.mode(),
+                    dialog.predecessor.isChecked(),
+                )
         except (*self.failures, OSError) as exc:
             self.show_error("Not copied", str(exc))
             return
@@ -132,22 +142,26 @@ class EditActions(WatchActions):
 
     # -- dataset order ------------------------------------------------------------------
     def set_dataset_order(self, names: list[str]) -> None:
+        if self.vcs_busy():
+            return
         study = self.editors.get(("study", "study"))
         if study:
             study.commit_pending()
-        if (
-            study
-            and study.document.dirty
-            and not (
-                self.confirm(
-                    "Dataset order", "The order lives in study.yaml. Save it first?"
-                )
-                and self.save_editor(study)
-            )
-        ):
-            return
         try:
-            operations.set_dataset_order(self.root, names)
+            with self.recorded("Reorder datasets"):
+                if (
+                    study
+                    and study.document.dirty
+                    and not (
+                        self.confirm(
+                            "Dataset order",
+                            "The order lives in study.yaml. Save it first?",
+                        )
+                        and self.save_editor(study)
+                    )
+                ):
+                    return
+                operations.set_dataset_order(self.root, names)
         except (*self.failures, OSError) as exc:
             self.show_error("Order not saved", str(exc))
             return
