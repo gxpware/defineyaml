@@ -328,9 +328,9 @@ was right. Be kind to both; they work for scraps.
 DefineYAML is free. Raccoons are not. If it saved you a weekend, a licence fee or a
 marriage, consider returning a small part of the difference:
 
-- **[GitHub Sponsors](https://github.com/sponsors/gxpware)**: monthly, or once, in a moment
-  of weakness.
-<!-- Ko-fi and Liberapay go here once their pages exist (.github/FUNDING.yml too). -->
+- **[Ko-fi](https://ko-fi.com/tomas28868)**: once, or monthly, in a moment of weakness.
+<!-- GitHub Sponsors (https://github.com/sponsors/gxpware) and Liberapay go here once their
+     pages exist (.github/FUNDING.yml too). -->
 
 €5 buys a badger a coffee, and it reads another section of the specification. €50 buys the
 raccoons a bin of their own, and they stop using yours.
