@@ -80,5 +80,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - env:
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: test "$FAILED" = false
+          # Only "success" counts: a job that never got a runner was neither "failure"
+          # nor "cancelled" here (2026-12-26).
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "lint, test: $RESULTS"
+          test "$RESULTS" = "success success"
