@@ -54,7 +54,7 @@ uv run python defineyaml/tools/core_check.py $E --data sdtm/ define.xml        #
 uv run python defineyaml/tools/core_check.py $E original.xml rebuilt.xml       # same metadata in both?
 ```
 
-Browser UAT (123 cases, ~15 min, system Chromium, not in pytest):
+Browser UAT (124 cases, ~15 min, system Chromium, not in pytest):
 `uv run --with playwright python -I defineyaml-ui/uat/run_all.py /tmp/uat-out` - see
 [`defineyaml-ui/uat/README.md`](defineyaml-ui/uat/README.md).
 

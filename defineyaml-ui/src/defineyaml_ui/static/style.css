@@ -628,6 +628,14 @@ table.rows td input::placeholder, table.rows td select.is-empty { color: var(--t
 .origin-chip:hover { border-color: var(--accent); color: var(--accent); }
 .origin-chip.empty { color: var(--text-dim); font-family: inherit; border-style: dashed; }
 
+.translations { margin-bottom: 14px; }
+.translations > summary { cursor: pointer; font-weight: 600; font-size: 12px; color: var(--text-dim); }
+.translation-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: start; margin-top: 8px; }
+.translation-row > select, .translation-row > .translation-language { width: 120px; flex: none; }
+.translation-row > input:not(.translation-language), .translation-row > textarea { flex: 1; min-width: 160px; }
+.translation-row > textarea { min-height: 34px; height: 46px; }
+.translation-row > .field-error { flex-basis: 100%; }
+
 .two-col { display: flex; gap: 20px; flex-wrap: wrap; }
 .two-col > .field-row { flex: 1; min-width: 220px; }
 

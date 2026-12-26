@@ -241,7 +241,8 @@ def import_(
     force_lang_en: bool = typer.Option(
         False,
         "--force-lang-en",
-        help="Discard non-English/duplicate TranslatedText instead of hard-failing",
+        help="Discard TranslatedText that would otherwise stop the import "
+        "(no text in the tree's language, or a repeated one)",
     ),
 ) -> None:
     """Parse an existing define.xml and explode it into the file tree (build order step 1)."""

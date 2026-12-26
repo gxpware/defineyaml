@@ -35,6 +35,88 @@ function attachValidation(row, validate) {
   return row;
 }
 
+// `translations: {field: {language: text}}` - obj's text in languages other than
+// odm.language. `fields` is [[key, label]]. Rows are written to obj on every edit; a row
+// without both a language and a text isn't. Collapsed while there are none; in a table
+// cell it's a chip that opens the rows in a dialog.
+function translationsField(obj, fields, ctx = {}) {
+  const count = () => Object.values(obj.translations || {}).reduce((n, t) => n + Object.keys(t).length, 0);
+  if (ctx.cell) {
+    const chip = el("button", { class: "origin-chip", type: "button", title: "Edit translations" });
+    const label = () => {
+      chip.textContent = count() ? `${count()} translation${count() === 1 ? "" : "s"}` : "+ translate";
+      chip.classList.toggle("empty", !count());
+    };
+    chip.onclick = () => openModal(`Translations - ${obj.name || obj.code || ""}`, () => translationRows(obj, fields, () => {}), label);
+    label();
+    return chip;
+  }
+  const summary = el("summary", {});
+  const label = () => (summary.textContent = count() ? `Translations (${count()})` : "Translations");
+  label();
+  return el("details", { class: "translations", open: count() ? "" : null }, [summary, translationRows(obj, fields, label)]);
+}
+
+function translationRows(obj, fields, onChange) {
+  const rows = [];
+  for (const [field, texts] of Object.entries(obj.translations || {}))
+    for (const [language, text] of Object.entries(texts)) rows.push({ field, language, text });
+  const labels = Object.fromEntries(fields);
+  const box = el("div", { class: "translation-rows" });
+  let checks = [];
+  // Which rows can't be saved, and why - re-said on every edit.
+  const check = () => {
+    const seen = new Set();
+    rows.forEach((r, i) => {
+      const lang = r.language.trim();
+      const id = `${r.field} ${lang.toLowerCase()}`;
+      checks[i].textContent = !lang || !r.text ? "Needs a language and a text - not saved yet."
+        : seen.has(id) ? "One text per language - this one isn't saved."
+        : !obj[r.field] ? `${labels[r.field] || r.field} is empty - write it first.`
+        : "";
+      if (lang && r.text) seen.add(id);
+    });
+  };
+  const commit = () => {
+    const out = {};
+    for (const r of rows) {
+      const lang = r.language.trim();
+      if (!lang || !r.text) continue;
+      const texts = (out[r.field] ||= {});
+      if (!Object.keys(texts).some((k) => k.toLowerCase() === lang.toLowerCase())) texts[lang] = r.text;
+    }
+    if (Object.keys(out).length) obj.translations = out;
+    else delete obj.translations;
+    check();
+    onChange();
+    notifyDirty();
+  };
+  const render = () => {
+    clear(box);
+    checks = [];
+    rows.forEach((r, i) => {
+      const n = `Translation ${i + 1}`;
+      const field = el("select", { "aria-label": `${n} field`, onchange: (e) => { r.field = e.target.value; commit(); render(); } },
+        [...new Set([...fields.map(([k]) => k), r.field])].map((k) => el("option", { value: k }, labels[k] || k)));
+      field.value = r.field;
+      const language = el("input", { type: "text", class: "translation-language", "aria-label": `${n} language`, placeholder: "lt, en-GB", oninput: (e) => { r.language = e.target.value; commit(); } });
+      language.value = r.language;
+      const text = el(r.field === "description" ? "textarea" : "input", { type: "text", "aria-label": `${n} text`, placeholder: "Text", oninput: (e) => { r.text = e.target.value; commit(); } });
+      text.value = r.text;
+      checks.push(el("div", { class: "field-error" }));
+      box.appendChild(el("div", { class: "translation-row" }, [
+        field, language, text,
+        el("button", { class: "row-remove", type: "button", "aria-label": `Remove ${n.toLowerCase()}`, onclick: () => { rows.splice(i, 1); commit(); render(); } }, "✕"),
+        checks[i],
+      ]));
+    });
+    box.appendChild(el("button", { class: "row-add", type: "button", onclick: () => { rows.push({ field: fields[0][0], language: "", text: "" }); render(); box.querySelectorAll(".translation-language")[rows.length - 1].focus(); } }, "+ Add translation"));
+    check();
+  };
+  render();
+  return box;
+}
+
 // A few reusable validators for the field specs / *Field opts.
 function requiredField(label) {
   return (v) => (v == null || String(v).trim() === "" ? `${label} is required` : null);
@@ -239,6 +321,7 @@ function armDocumentationFields(result) {
   const box = el("fieldset", {}, [
     el("legend", {}, "Documentation"),
     textareaField("Description", obj.description, (v) => (obj.description = v), { hint: "How the analysis is done, or where it's described (e.g. See SAP section 9.2)." }),
+    translationsField(obj, [["description", "Description"]]),
     documentRefsField(obj, "analysis_results.documentation.documents", { hint: "Optional: the documents describing it (e.g. the SAP)." }),
   ]);
   commitOnEdit(box, commit);
@@ -264,6 +347,7 @@ function armProgrammingCodeFields(result) {
 function armResultDetails(result) {
   if (!result.datasets) result.datasets = [];
   const box = el("div", {});
+  box.appendChild(translationsField(result, [["description", "Description"]]));
   box.appendChild(el("h4", { class: "sub-heading" }, "Analysis datasets"));
   box.appendChild(
     toggleableListEditor(

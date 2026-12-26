@@ -1,6 +1,6 @@
 # Editor UAT
 
-Browser-driven acceptance tests for the editor and the Standards & CT window: 123 cases
+Browser-driven acceptance tests for the editor and the Standards & CT window: 124 cases
 in 14 areas, acting through the UI and checking files on disk and/or the built
 define.xml. Not in `pytest` (needs a browser, ~15 min). Design notes:
 [`../CLAUDE.md`](../CLAUDE.md) §1 "Testing".
@@ -43,7 +43,7 @@ The exit code is 0 only when every case passes.
 | `s02_navigation` | overview, sidebar filter and collapse (narrow windows), hash routing and missing objects, object labels, unsaved-changes guard, Ctrl+S, autosave, beforeunload, helper tips |
 | `s03_save` | comments/layout kept, Form/JSON, server validation, cleared fields, byte-identical untouched saves |
 | `s04_datasets` | metadata collapse, columns (⚙), ⤢ details, row filter/actions, reorder, Class enum, dataset order, delete, button layout and tooltips |
-| `s05_variables` | origins, codelist picker, Same As, yes-only flags, ✎ variable rename |
+| `s05_variables` | origins, codelist picker, Same As, yes-only flags, ✎ variable rename, translations |
 | `s06_codelists` | kinds, CT-aware terms, keyboard entry, rank, case-sensitive codes, aliases, card view |
 | `s07_linked` | linked codelists (add/link/unlink/rename/guards), sorting, Rank = row order |
 | `s08_methods_comments` | expressions, document refs with pages, method picker |
