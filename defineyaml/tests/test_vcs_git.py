@@ -455,3 +455,48 @@ def test_commands_time_out(tmp_path):
     assert error.value.timed_out
     with pytest.raises(vcs.VcsError, match="not installed"):
         run(["no-such-tool-xyz"], tmp_path, {}, 1)
+
+
+def test_the_files_of_a_commit(pair):
+    _, anna, _ = pair
+    backend = vcs.detect(anna)
+    (anna / "methods/x.yaml").rename(anna / "methods/y.yaml")
+    write(anna, "notes.txt", "n\n")
+    edit(anna, "label: one", "label: two")
+    publish(anna, push=False)
+    (anna / "datasets/DM.yaml").unlink()
+    publish(anna, "gone", push=False)
+    gone, moved, start = backend.history(None)
+
+    def files(commit):
+        return [(f.what, f.path, f.old_path) for f in backend.files(commit.rev)]
+
+    assert files(start) == [
+        ("added", "datasets/DM.yaml", ""),
+        ("added", "methods/x.yaml", ""),
+    ]
+    assert files(moved) == [
+        ("changed", "datasets/DM.yaml", ""),
+        ("renamed", "methods/y.yaml", "methods/x.yaml"),
+    ]
+    assert files(gone) == [("deleted", "datasets/DM.yaml", "")]
+    assert "label: two" in backend.content_before("datasets/DM.yaml", gone.rev)
+    with pytest.raises(vcs.VcsError):
+        backend.files("HEAD")
+
+
+def test_a_conflict_over_a_renamed_file_shows_what_each_choice_gives(pair):
+    _, anna, ben = pair
+    git(ben, "mv", "datasets/DM.yaml", "datasets/DM2.yaml")
+    edit(ben, "label: one", "label: ben", "datasets/DM2.yaml")
+    publish(ben)
+    edit(anna, "label: one", "label: anna")
+    publish(anna, push=False)
+    backend = vcs.detect(anna)
+
+    (found,) = backend.sync(True, True, "merge", "ask").conflicts
+
+    assert (found.path, found.reason) == ("datasets/DM2.yaml", "both changed")
+    assert "label: anna" in found.mine
+    assert backend.resolve({found.path: "mine"}, False).state == "ok"
+    assert (anna / found.path).read_text() == found.mine

@@ -77,3 +77,9 @@ def test_messages():
     assert "and 10 more" in text
     wide = OLD + "".join(f"- name: VARIABLE{i}\n" for i in range(30))
     assert len(subject({"datasets/ADSL.yaml": (OLD, wide)})) <= 72
+
+
+def test_a_new_tree_is_not_a_list_of_names():
+    added = describe.changes(None, "name: x\n")
+    found = {p: added for p in ("study.yaml", "datasets/DM.yaml", "methods/m.yaml")}
+    assert describe.message(found).startswith("Add the define tree (3 files)\n")

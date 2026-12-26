@@ -225,6 +225,8 @@ dependency, and the user's configuration, hooks, keys and credential helpers jus
   when the result is neither side's file: what a fast-forward would bring anyway must not
   block pulling for ever. Cross-file breakage (a removed codelist) is left to lint.
 - **git overwrites ignored files silently** during a merge, so incoming paths are checked.
+- A conflict's three sides are the merge's own index stages, not the path read in each
+  revision: after a rename that read "deleted here" and "mine" then kept our content.
 - The `Recorder` holds the repository lock while a save runs, so a pull can't land between
   its two snapshots or abort over a half-written save.
 
@@ -240,3 +242,22 @@ Subversion traps:
 - Folders are never deleted from the repository; an emptied one comes back on update.
 - After a commit the folders stay at the old revision, so `status -u` calls them out of
   date; only files count as incoming.
+
+Remotes and odd repositories (`test_vcs_remotes.py`; servers on 127.0.0.1):
+
+- **Never a prompt** (2026-12-26): `GIT_TERMINAL_PROMPT=0` alone still runs
+  `GIT_ASKPASS`, `core.askPass` or `SSH_ASKPASS`, and a sync sat on the window until the
+  timeout. All are switched off; credential helpers and ssh-agent are the way in. gpg's
+  pinentry for signed commits is left to the user's setup.
+- Contents of old versions are read with `cat-file --filters`: else git-lfs YAML comes
+  back as its pointer.
+- In a shallow clone the oldest commit has no parent here; asking what it changed is an
+  error, not "everything was added".
+- svn: an add never committed whose file is gone is reverted, else `svn commit` fails
+  with E200009. A folder that is here only as unversioned YAML (a refused commit leaves
+  one) is set aside for the update, or it would block pulls for ever.
+- Not tried: git-lfs over a real LFS server, Windows.
+
+The recorder reads a file again only if its size, inode or times moved (2000 files: two
+full reads were ~150 ms per save on tmpfs, more on a real disk or under antivirus).
+Files younger than 2 s are always read.

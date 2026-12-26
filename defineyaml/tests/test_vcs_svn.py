@@ -370,3 +370,58 @@ def test_recorder_moves_into_an_odd_folder(pair):
     history = backend.history("methods/new@/b@.yaml")
     assert [c.path for c in history] == ["methods/new@/b@.yaml", old]
     assert backend.parent_content(history[0]) == "name: a\n"
+
+
+def test_an_uncommitted_add_that_disappears_is_forgotten(pair):
+    anna, _ = pair
+    backend = vcs.detect(anna)
+    write(anna, "methods/y.yaml", "name: y\n")
+    svn(anna, "add", "-q", "methods/y.yaml")
+    (anna / "methods/y.yaml").unlink()
+    write(anna, "methods/z.yaml", "name: z\n")
+
+    assert backend.commit(["methods/y.yaml", "methods/z.yaml"], "moved")
+
+    assert backend.status().pending == []
+
+
+def test_a_folder_left_unversioned_does_not_block_updates(pair):
+    anna, ben = pair
+    write(ben, "methods/sub/b.yaml", "name: b\n")
+    publish(ben)
+    # as a refused commit leaves it
+    write(anna, "methods/sub/a.yaml", "name: a\n")
+    backend = vcs.detect(anna)
+
+    result = backend.sync(True, True, "merge", "ask")
+
+    assert result.state == "ok", result.message
+    assert (anna / "methods/sub/a.yaml").read_text() == "name: a\n"
+    assert (anna / "methods/sub/b.yaml").exists()
+    assert backend.status().pending == ["methods/sub/a.yaml"]
+    assert backend.commit_pending("mine")
+
+
+def test_the_files_of_a_commit(pair):
+    anna, ben = pair
+    write(ben, "methods/sub/b.yaml", "name: b\n")
+    write(ben, "notes.txt", "n\n")
+    publish(ben)
+    svn(ben, "move", "-q", "methods/sub", "methods/other")
+    svn(ben, "delete", "-q", "methods/x.yaml")
+    edit(ben, "label: one", "label: two")
+    svn(ben, "commit", "-qm", "shuffle")
+    svn(anna, "update", "-q")
+    backend = vcs.detect(anna)
+    shuffle, added = backend.history(None)[:2]
+
+    def files(commit):
+        return [(f.what, f.path, f.old_path) for f in backend.files(commit.rev)]
+
+    assert files(added) == [("added", "methods/sub/b.yaml", "")]
+    assert files(shuffle) == [
+        ("changed", "datasets/DM.yaml", ""),
+        ("renamed", "methods/other/b.yaml", "methods/sub/b.yaml"),
+        ("deleted", "methods/x.yaml", ""),
+    ]
+    assert backend.content_before("methods/x.yaml", shuffle.rev) == "name: x\n"

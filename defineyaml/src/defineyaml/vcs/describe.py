@@ -253,6 +253,10 @@ def _subject(found: dict[str, list[Change]]) -> str:
         text = f"Rename {kind} {old} to {_object(rename[1])[1]}"
         return _clip(text, _SUBJECT - len(files)) + files
     kinds = {_whole(c) for c in found.values()}
+    if kinds == {"added"} and any(
+        path == tree.KIND_SPECS["study"].filename for path in found
+    ):  # a new or imported tree, not a list of 150 names
+        return f"Add the define tree ({len(found)} files)"
     verb = {"added": "Add", "removed": "Delete"}.get(
         kinds.pop() if len(kinds) == 1 else "", "Edit"
     )

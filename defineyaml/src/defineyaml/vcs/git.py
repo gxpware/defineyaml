@@ -15,6 +15,7 @@ from .base import (
     Commit,
     Conflict,
     Conflicts,
+    FileChange,
     Merge,
     Side,
     Status,
@@ -46,6 +47,9 @@ def _env() -> dict[str, str]:
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
         env.pop(name, None)
     env.update(GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true", GIT_MERGE_AUTOEDIT="no")
+    # nor a password window nobody asked for: an empty GIT_ASKPASS also silences
+    # core.askPass and SSH_ASKPASS; credential helpers and ssh-agent still work
+    env.update(GIT_ASKPASS="", SSH_ASKPASS_REQUIRE="never", GCM_INTERACTIVE="never")
     return env
 
 
@@ -281,8 +285,63 @@ class GitBackend(Backend):
     def content(self, path: str, rev: str) -> str | None:
         if not _REV.fullmatch(rev):
             raise VcsError(f"not a revision: {rev!r}")
-        code, out, _ = self._run("cat-file", "blob", f"{rev}:{self._to_repo(path)}")
-        return None if code else text_of(out)
+        spec = f"{rev}:{self._to_repo(path)}"
+        # --filters: as a checkout would give it (git-lfs content, not its pointer)
+        code, out, err = self._run(
+            "cat-file",
+            "--filters",
+            spec,
+            timeout=NETWORK_TIMEOUT,  # git-lfs may have to download it
+            env=self._network_env(),
+        )
+        if not code:
+            return text_of(out)
+        if self._run("cat-file", "-e", spec)[0]:
+            return None
+        raise VcsError(f"git cat-file failed: {error_line(err)}", err)
+
+    def files(self, rev: str) -> list[FileChange]:
+        if not _REV.fullmatch(rev):
+            raise VcsError(f"not a revision: {rev!r}")
+        parent = self._parent(rev) or self._value(
+            "hash-object", "-t", "tree", "--stdin"
+        )
+        found = []
+        for status, *paths in self._diff(parent, rev):
+            old, new = (self._tree_file(p) for p in (paths[0], paths[-1]))
+            if status[0] == "R" and old and new:
+                found.append(FileChange(new, "renamed", old))
+                continue
+            if status[0] == "R" and old:
+                found.append(FileChange(old, "deleted"))
+            elif new:
+                what = {"A": "added", "D": "deleted", "R": "added", "C": "added"}
+                found.append(FileChange(new, what.get(status[0], "changed")))
+        return sorted(found, key=lambda f: f.path)
+
+    def _tree_file(self, repo_path: str) -> str:
+        """Tree-relative if `repo_path` is one of this tree's yaml files, else ""."""
+        if not repo_path.startswith(self.prefix):
+            return ""
+        name = repo_path[len(self.prefix) :]
+        return name if is_yaml(name) else ""
+
+    def _diff(self, old: str, new: str) -> list[list[str]]:
+        """Name-status entries, renames found: `[status, path]` or `[status, a, b]`."""
+        out = self._out(
+            "diff", "--no-ext-diff", "-M", "--name-status", "-z", old, new, "--"
+        )
+        fields = iter(_fields(out))
+        return [
+            [status, *(next(fields) for _ in range(2 if status[0] in "RC" else 1))]
+            for status in fields
+        ]
+
+    def content_before(self, path: str, rev: str) -> str | None:
+        if not _REV.fullmatch(rev):
+            raise VcsError(f"not a revision: {rev!r}")
+        parent = self._parent(rev)
+        return self.content(path, parent) if parent else None
 
     def base_content(self, path: str) -> str | None:
         head = self._head()
@@ -291,31 +350,30 @@ class GitBackend(Backend):
     def parent_content(self, commit: Commit) -> str | None:
         if not _REV.fullmatch(commit.rev):
             raise VcsError(f"not a revision: {commit.rev!r}")
-        parent = self._value("rev-parse", "-q", "--verify", f"{commit.rev}^1")
+        parent = self._parent(commit.rev)
         if not parent or not commit.path:
             return None
         target = self._to_repo(commit.path)
-        fields = iter(
-            _fields(
-                self._out(
-                    "diff",
-                    "--no-ext-diff",
-                    "-M",
-                    "--name-status",
-                    "-z",
-                    parent,
-                    commit.rev,
-                )
-            )
-        )
-        for status in fields:
-            names = [next(fields) for _ in range(2 if status[0] in "RC" else 1)]
+        for status, *names in self._diff(parent, commit.rev):
             if names[-1] == target:
                 if status[0] == "A":
                     return None
                 target = names[0]
                 break
         return self.content(self._to_tree(target), parent)
+
+    def _parent(self, rev: str) -> str:
+        """The first parent, or "" for the first commit of all."""
+        parent = self._value("rev-parse", "-q", "--verify", f"{rev}^1")
+        if not parent:
+            shallow = self._git_path("shallow")
+            full = self._value("rev-parse", "-q", "--verify", f"{rev}^{{commit}}")
+            if shallow.is_file() and full in shallow.read_text().split():
+                raise VcsError(
+                    "this is the oldest commit of a shallow clone: what it changed"
+                    " isn't known here (git fetch --unshallow gets the rest)"
+                )
+        return parent
 
     # -- committing -------------------------------------------------------------
 
@@ -560,20 +618,35 @@ class GitBackend(Backend):
             )
         return self._merge(up, head, theirs, behind, conflicts, choices)
 
-    def _unmerged(self) -> dict[str, set[str]]:
-        stages: dict[str, set[str]] = {}
+    def _unmerged(self) -> dict[str, dict[str, str]]:
+        """path -> {stage: blob} of what a merge could not settle."""
+        stages: dict[str, dict[str, str]] = {}
         for entry in _fields(self._out("ls-files", "-u", "-z")):
             info, path = entry.split("\t", 1)
-            stages.setdefault(path, set()).add(info.split()[2])
+            _, blob, stage = info.split()
+            stages.setdefault(path, {})[stage] = blob
         return stages
 
-    def _conflict(self, repo_path: str, base: str, theirs: str, reason="") -> Conflict:
-        """`base`/`theirs` are revisions; "" for `reason` derives it from the sides."""
+    def _blob_text(self, repo_path: str, blob: str) -> str:
+        return text_of(self._out("cat-file", "--filters", f"--path={repo_path}", blob))
+
+    def _conflict(
+        self, repo_path: str, base: str, theirs: str, reason="", stages=None
+    ) -> Conflict:
+        """`base`/`theirs` are revisions; "" for `reason` derives it from the sides.
+        With the merge's `stages` the sides are what a choice would really take: after a
+        rename the file is not under this name in every revision."""
         path = self._to_tree(repo_path)
-        sides = [
-            self.content(path, rev) if rev else None
-            for rev in (base, self._head(), theirs)
-        ]
+        if stages is None:
+            sides = [
+                self.content(path, rev) if rev else None
+                for rev in (base, self._head(), theirs)
+            ]
+        else:
+            sides = [
+                self._blob_text(repo_path, stages[n]) if n in stages else None
+                for n in "123"
+            ]
         by = []
         for rev in (self._head(), theirs):
             found = self._log("-n", "1", rev, "--", *_literal([repo_path]))
@@ -646,7 +719,10 @@ class GitBackend(Backend):
                     side = conflicts  # what -X can't settle: delete/modify, renames
                 sides[path] = side
             if None in sides.values():
-                found = [self._conflict(p, base, theirs) for p in sorted(unmerged)]
+                found = [
+                    self._conflict(p, base, theirs, stages=unmerged[p])
+                    for p in sorted(unmerged)
+                ]
                 return SyncResult(
                     "conflicts",
                     f"{len(found)} file(s) changed on both sides; nothing was changed",

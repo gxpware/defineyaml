@@ -1,6 +1,6 @@
 # Editor UAT
 
-Browser-driven acceptance tests for the editor and the Standards & CT window: 139 cases
+Browser-driven acceptance tests for the editor and the Standards & CT window: 140 cases
 in 15 areas, acting through the UI and checking files on disk and/or the built
 define.xml. Not in `pytest` (needs a browser, ~15 min). Design notes:
 [`../CLAUDE.md`](../CLAUDE.md) §1 "Testing".
@@ -58,7 +58,7 @@ The exit code is 0 only when every case passes.
 | `s12_check_render` | Check dialog (grouping, filter), persistent findings (badges, Problems panel, stale), define.xml/html tabs, broken references, usages, the helper line |
 | `s13_standards` | standards editor, folder, scaffolding from IG/CT, IG hints, missing codelists, study |
 | `s14_ct_browser` | the Standards & CT window: local folder, search, NCI EVS, Save to folder |
-| `s15_versioning` | version control: status line, settings, commits and autosave, history, restore, a pull over unsaved edits, conflicts, a failing hook; light and dark screenshots |
+| `s15_versioning` | version control: status line, settings, commits and autosave, history, restore, a deleted object back from the tree history, a pull over unsaved edits, conflicts, a failing hook; light and dark screenshots |
 
 Not covered:
 - Bare `define`: it can't take a port and always opens a browser. The launcher is reached
