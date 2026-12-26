@@ -480,7 +480,7 @@ def save_object(root: Path, kind: str, key: str, new_data: dict) -> BaseModel:
             f"{kind}/{key} was not saved: its comments or layout can't be combined with "
             "this change. Remove the comments near the change in the file and save again."
         )
-    path.write_text(text, encoding="utf-8")
+    yaml_io.write_text(path, text)
     return validated
 
 

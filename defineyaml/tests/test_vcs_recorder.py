@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import threading
 import time
@@ -114,3 +115,25 @@ def test_two_threads_get_their_own_commits(repo):
     for thread in threads:
         thread.join()
     assert sorted(subjects(repo)[:2]) == ["Edit method a: x", "Edit method b: x"]
+
+
+def test_unchanged_files_are_not_read_again(repo, monkeypatch):
+    from defineyaml.vcs import recorder as module
+
+    monkeypatch.setattr(module, "_SETTLED", -1)  # trust the stamps at once
+    read = []
+    monkeypatch.setattr(
+        module, "read_bytes", lambda p: read.append(p.name) or p.read_bytes()
+    )
+    recorder = vcs.Recorder(repo, lambda: True)
+    with recorder.recording():
+        pass
+    read.clear()
+    file = repo / "methods/a.yaml"
+    before = file.stat()
+    with recorder.recording() as rec:
+        time.sleep(0.02)  # past the clock's tick
+        file.write_text("name: z\n")  # same size, same mtime put back
+        os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert rec.result.committed
+    assert set(read) == {"a.yaml"}

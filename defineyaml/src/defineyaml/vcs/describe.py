@@ -146,6 +146,8 @@ def _data(text: str) -> Any:
 
 def changes(old: str | None, new: str | None) -> list[Change]:
     """What happened to one file. None means it doesn't exist on that side."""
+    # git and svn may convert line endings on checkout; that is no edit
+    old, new = (text and text.replace("\r\n", "\n") for text in (old, new))
     if old == new:
         return []
     try:
@@ -253,6 +255,10 @@ def _subject(found: dict[str, list[Change]]) -> str:
         text = f"Rename {kind} {old} to {_object(rename[1])[1]}"
         return _clip(text, _SUBJECT - len(files)) + files
     kinds = {_whole(c) for c in found.values()}
+    if kinds == {"added"} and any(
+        path == tree.KIND_SPECS["study"].filename for path in found
+    ):  # a new or imported tree, not a list of 150 names
+        return f"Add the define tree ({len(found)} files)"
     verb = {"added": "Add", "removed": "Delete"}.get(
         kinds.pop() if len(kinds) == 1 else "", "Edit"
     )

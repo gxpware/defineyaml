@@ -129,3 +129,43 @@ def test_without_version_control_or_without_git(tmp_path, root, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
     info = Versioning(root).info()
     assert (info["available"], info["reason"]) == (False, "git is not installed")
+
+
+def test_a_deleted_object_comes_back(root):
+    version = Versioning(root)
+    version.update_settings({"auto_commit": True})
+    with version.recording():
+        tree.delete_object(root, "methods", "m")
+    deletion = version.history()[0].rev
+    (change,) = version.files(deletion)
+    assert (change["what"], change["kind"], change["key"], change["exists"]) == (
+        "deleted",
+        "methods",
+        "m",
+        False,
+    )
+
+    done = version.restore_deleted(change["path"], deletion)
+
+    assert done.committed.message == "Restore deleted methods/m"
+    assert (root / "methods/m.yaml").read_text() == METHOD
+    with pytest.raises(ValueError, match="exists again"):
+        version.restore_deleted(change["path"], deletion)
+
+
+def test_a_new_tree_then_auto_commit(root):
+    new = root.parent / "new"
+    (new / "methods").mkdir(parents=True)
+    (new / "study.yaml").write_text("name: s\n")
+    for name in ("m", "n"):
+        (new / "methods" / f"{name}.yaml").write_text(METHOD)
+    version = Versioning(new)
+    version.update_settings({"auto_commit": True})
+
+    saved = edit(version, "two").committed  # one object, only that object
+
+    assert git(new, "show", "--name-only", "--format=", saved.rev).split() == [
+        "new/methods/m.yaml"
+    ]
+    rest = version.commit_pending()
+    assert rest.message == "Add the define tree (2 files)"

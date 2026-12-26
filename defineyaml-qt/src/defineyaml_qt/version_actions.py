@@ -536,13 +536,52 @@ class VersionActions:
 
     def restore_version(
         self, kind: str, key: str, commit: vcs.Commit, done=None
-    ) -> bool:
+    ) -> None:
         """Writes and commits in the background; `done` is called when it has."""
         version = self.versioning
+        if version is None:
+            return
+        self._restore(
+            kind,
+            key,
+            "Restore this version",
+            f"Replace {kind}/{key} with the version of {commit.date[:10]} by "
+            f"{commit.author} ({commit.short})?",
+            lambda: version.restore(kind, key, commit.path, commit.rev),
+            done,
+        )
+
+    def restore_deleted(
+        self, kind: str, key: str, path: str, commit: vcs.Commit, done=None
+    ) -> None:
+        """Bring back the file `commit` deleted, then open it."""
+        version = self.versioning
+        if version is None:
+            return
+
+        def opened() -> None:
+            self.open_object(kind, key)
+            if done:
+                done()
+
+        self._restore(
+            kind,
+            key,
+            "Restore a deleted object",
+            f"Restore {kind}/{key}, deleted by {commit.author} on {commit.date[:10]} "
+            f"({commit.short})?",
+            lambda: version.restore_deleted(path, commit.rev),
+            opened,
+        )
+
+    def _restore(self, kind, key, title, question, work, done) -> None:
+        """`work` writes `kind`/`key`: asked about first, refused over unsaved edits."""
+        version = self.versioning
         if version is None or self.vcs_busy():
-            return False
-        if self.commit_first(lambda: self.restore_version(kind, key, commit, done)):
-            return False
+            return
+        again = lambda: self._restore(kind, key, title, question, work, done)
+        if self.commit_first(again):
+            return
         editor = self.editors.get((kind, key))
         if editor:
             editor.commit_pending()
@@ -551,15 +590,9 @@ class VersionActions:
                     "Not restored",
                     f"{kind}/{key} has unsaved edits. Save or discard them first.",
                 )
-                return False
-        if not self.confirm(
-            "Restore this version",
-            f"Replace {kind}/{key} with the version of {commit.date[:10]} by "
-            f"{commit.author} ({commit.short})?",
-        ):
-            return False
-        if self.vcs_busy():
-            return False
+                return
+        if not self.confirm(title, question) or self.vcs_busy():
+            return
 
         def restored(result) -> None:
             self.statusBar().showMessage(f"Restored {kind}/{key}", 8000)
@@ -568,14 +601,7 @@ class VersionActions:
             if done:
                 done()
 
-        self._start_job(
-            "restoring",
-            lambda: version.restore(kind, key, commit.path, commit.rev),
-            restored,
-            quiet=True,
-            failure="Not restored",
-        )
-        return True
+        self._start_job("restoring", work, restored, quiet=True, failure="Not restored")
 
     def version_settings(self) -> None:
         version = self.versioning

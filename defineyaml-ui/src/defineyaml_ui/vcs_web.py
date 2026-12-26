@@ -16,7 +16,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
@@ -27,7 +27,7 @@ from fastapi.routing import APIRoute
 from defineyaml import tree, vcs
 from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.vcs.base import inside, is_yaml
-from defineyaml_editor.versioning import DEFAULTS, Versioning
+from defineyaml_editor.versioning import DEFAULTS, Versioning, object_of
 
 OUTCOME_HEADER = "X-Vcs"
 _READ_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -254,19 +254,6 @@ def _tree_path(path: str) -> str:
     return found
 
 
-def object_of(path: str) -> dict[str, str]:
-    """`{"path", "kind", "key"}` of a tree file; kind and key "" if it is no object."""
-    pure = PurePosixPath(path)
-    for kind, spec in tree.KIND_SPECS.items():
-        if spec.singleton and path == spec.filename:
-            return {"path": path, "kind": kind, "key": kind}
-        if not spec.singleton and pure.suffix == ".yaml":
-            prefix = f"{spec.subdir}/"
-            if path.startswith(prefix):
-                return {"path": path, "kind": kind, "key": path[len(prefix) : -5]}
-    return {"path": path, "kind": "", "key": ""}
-
-
 def _conflict(c: vcs.Conflict) -> dict[str, Any]:
     return {
         **object_of(c.path),
@@ -373,6 +360,11 @@ def add_vcs_routes(app: FastAPI, tree_vcs: TreeVcs) -> None:
             found = need().history(kind, key, limit=limit, skip=skip)
         return {"commits": [asdict(c) for c in found]}
 
+    @app.get("/api/vcs/files")
+    def files(rev: str):
+        with _answering():
+            return {"files": need().files(rev)}
+
     @app.get("/api/vcs/changes")
     def changes(
         kind: str | None = None,
@@ -409,6 +401,12 @@ def add_vcs_routes(app: FastAPI, tree_vcs: TreeVcs) -> None:
 
     @app.post("/api/vcs/restore")
     def restore(body: dict):
+        if body.get("deleted") is True:  # {path, rev}: the commit that deleted it
+            path, rev = body.get("path"), body.get("rev")
+            if not (isinstance(path, str) and isinstance(rev, str) and path and rev):
+                raise HTTPException(status_code=400, detail="body needs path and rev")
+            with tree_vcs.lock, _answering():
+                return _outcome(need().restore_deleted(_tree_path(path), rev))
         fields = [body.get(n) for n in ("kind", "key", "path", "rev")]
         if not all(isinstance(f, str) and f for f in fields):
             raise HTTPException(

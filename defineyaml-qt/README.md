@@ -10,7 +10,8 @@ uv run define gui                        # start screen
 uv run define gui --source path/to/define
 ```
 
-It needs a desktop session. It is not part of the `define` binaries.
+It needs a desktop session. It is not part of the `define` binary; releases have it as a
+separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)).
 
 ## What it does
 
@@ -77,7 +78,8 @@ It needs a desktop session. It is not part of the `define` binaries.
   - pull and push automatically, in the background; fast-forward only or merge;
   - *History of this object* (Ctrl+Shift+H): who changed what and when, field by field,
     the whole file of any version, *Restore this version*. *History of the tree* lists
-    all commits;
+    all commits with the files of each: *History* opens an object's own, *Restore...*
+    (or Enter) brings a deleted one back, after asking;
   - conflicts: both sides of each file, who made them, *Keep mine* or *Take theirs*.
     Nothing changes until every file has a choice;
   - a pull rereads open objects without unsaved edits; the others get the "changed on
@@ -109,5 +111,4 @@ stack.
 ## Not in the desktop editor
 
 Use `define edit` for the *Used by* list of an object (here: shown when you delete it)
-and the check's error badges in the sidebar. Restoring a deleted object is done with git
-or svn.
+and the check's error badges in the sidebar.

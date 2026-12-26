@@ -7,13 +7,28 @@ other users' browsers (defineyaml-ui/CLAUDE.md §1). A web view would keep the s
 and add a browser engine. Widgets read and write the files in the user's own process.
 
 - **PySide6-Essentials is LGPL-3.0; this project is MIT.** A wheel dependency the user can
-  replace is fine. A single-file binary that bundles Qt carries LGPL obligations (notices,
-  and a way to relink against another Qt), which a PyInstaller onefile makes awkward.
-  So `packaging/define.spec` excludes Qt; settle the licence question before shipping GUI
-  binaries. Not reviewed by a lawyer.
+  replace is fine. A binary that bundles Qt must give notices and let the user put in
+  another Qt (LGPL-3.0 §4). Not reviewed by a lawyer.
 - Logic shared with the web editor comes from `defineyaml_editor`; nothing from
   `defineyaml_ui`, so no web server is installed. `test_qt_app.py` checks the imports and
   the declared dependencies, and that nothing binds or listens.
+
+## Binaries: one folder, apart from `define` (2026-12-26)
+
+`packaging/define-gui.spec`; `define.spec` still excludes Qt. Not reviewed by a lawyer.
+
+- **One folder, not one file** (LGPL-3.0 §4): Qt, PySide6 and Shiboken are separate
+  libraries, and PySide6's `.py` files are on disk, so each can be overwritten with a
+  modified build. Rejected: onefile, which makes that awkward.
+- `THIRD_PARTY_NOTICES` is generated per build (`gui_notices.py`); the build fails on a
+  package with no licence file.
+- **Only Core, Gui, Widgets** and what their platform plugins need. Plugins are an
+  allowlist: no Virtual Keyboard (GPL only), no gtk3 theme (all of GTK), no QtNetwork,
+  QML, images, SQL or printing. A new Qt module or plugin kind goes into the spec.
+- **Linux libraries every desktop has stay out** (less to ship and give notices for).
+- The interpreter is uv's (`only-managed`): `packaging/licenses/` covers its libraries.
+- DuckDB stays (about a third of the size): without it, value suggestions from local
+  standards read the CSVs each time.
 
 ## Shape
 
@@ -105,7 +120,6 @@ The logic is `defineyaml_editor.versioning` (engine: `defineyaml.vcs`, defineyam
 - **An automatic sync never opens a dialog**: it marks the status button. It doesn't
   start while a question is on screen.
 - New trees and imports are not recorded: their settings can't be on yet.
-- Not offered: restoring a deleted object (the engine lists no files per commit).
 
 ## Autosave
 

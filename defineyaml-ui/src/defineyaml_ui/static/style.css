@@ -1274,6 +1274,10 @@ fieldset.vcs-setting, .vcs-conflict { border: 1px solid var(--border); border-ra
 .vcs-changes .vcs-new { background: var(--ok-bg); }
 .vcs-absent { color: var(--text-dim); }
 .vcs-what { display: block; font-size: 11px; color: var(--text-dim); font-weight: 400; }
+.vcs-files { list-style: none; padding: 0; margin: 8px 0; }
+.vcs-files li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.vcs-files .vcs-what { width: 60px; flex: none; }
+.vcs-file { flex: 1; overflow-wrap: anywhere; }
 
 .vcs-conflict { margin: 0 0 12px; min-width: 0; }
 .vcs-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; }

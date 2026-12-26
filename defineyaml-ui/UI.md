@@ -136,8 +136,15 @@ automatic is **off** until switched on, per user and tree:
 - **History** (on an object): who, when, the message, and each change as where / before /
   after; the full YAML of a version; uncommitted changes first. Follows renames.
   **Restore this version** brings the file back, comments included; refused while the
-  object has unsaved edits. The tree history lists commits with their messages; a
-  deleted object is not restorable from there.
+  object has unsaved edits.
+- **History of the tree**: each commit's message and the objects it added, changed,
+  renamed or deleted. An object still there opens its own history; a deleted one has
+  **Restore**, which asks first and brings the file back as it was before that commit.
+- A new or imported tree is not committed by itself. With automatic commits on, a save
+  still commits only what it changed; **Commit now** commits the rest as "Add the define
+  tree".
+- **Passwords** are never asked for, in a window or otherwise, and never shown: use a git
+  credential helper, an ssh agent, or svn's stored login.
 - **Conflicts**: one entry per file with who changed it on each side, when, and what.
   Nothing is applied until every file has a side and **Apply** is pressed.
 

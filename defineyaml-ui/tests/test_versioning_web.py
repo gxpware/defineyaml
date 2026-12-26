@@ -291,7 +291,7 @@ def test_leaving_the_tree_and_quitting_commit_waiting_autosaves(root, tmp_path):
 def test_a_failing_hook_does_not_fail_the_save(client, root):
     switch_on(client)
     hook = root.parent / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\necho 'nope <b>' >&2\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'nope <b>' >&2\nexit 1\n", newline="\n")
     hook.chmod(0o755)
     r = method(client, "two")
     assert r.json()["ok"] is True
@@ -511,3 +511,19 @@ def test_svn_working_copy(tmp_path):
         version = {"path": newest["path"], "rev": newest["rev"]}
         (change,) = client.get("/api/vcs/changes", version).json()["changes"]
         assert (change["old"], change["new"]) == ("one", "two")
+
+
+def test_files_of_a_commit_and_restoring_a_deleted_object(client, root):
+    switch_on(client)
+    assert client.delete("/api/kinds/methods/items/m").status_code == 200
+    rev = client.get("/api/vcs/history").json()["commits"][0]["rev"]
+    (found,) = client.get("/api/vcs/files", params={"rev": rev}).json()["files"]
+    assert (found["what"], found["key"], found["exists"]) == ("deleted", "m", False)
+
+    body = {"deleted": True, "path": found["path"], "rev": rev}
+    done = client.post("/api/vcs/restore", json=body)
+    assert done.json()["committed"], done.text
+
+    assert (root / "methods/m.yaml").is_file()
+    assert client.post("/api/vcs/restore", json=body).status_code == 400
+    assert client.get("/api/vcs/files", params={"rev": "HEAD"}).status_code == 409

@@ -57,6 +57,15 @@ class Commit:
 
 
 @dataclass(frozen=True)
+class FileChange:
+    """A tree file a commit touched."""
+
+    path: str  # tree-relative
+    what: str  # "added" | "changed" | "deleted" | "renamed"
+    old_path: str = ""  # of a rename
+
+
+@dataclass(frozen=True)
 class Status:
     system: str  # "git" or "svn"
     branch: str
@@ -93,7 +102,7 @@ class SyncResult:
 
 # -- running commands ----------------------------------------------------------------
 
-_URL_USERINFO = re.compile(r"([a-zA-Z][\w+.-]*://)[^/\s'\"]*@")
+_URL_USERINFO = re.compile(r"([a-zA-Z][\w+.-]*://)[^/\s]*@")  # "'" is legal in one
 _URL_QUERY = re.compile(r"([a-zA-Z][\w+.-]*://[^\s'\"?#]*)[?#][^\s'\"]*")
 
 
@@ -164,6 +173,11 @@ def run(
     return process.returncode, out, err.decode("utf-8", errors="replace")
 
 
+_CAUSE = re.compile(
+    r"^svn: E|^ssh: |^gpg: |Permission denied \(|Host key verification failed"
+)
+
+
 def error_line(stderr: str) -> str:
     """The tool's own most telling line."""
     lines = [
@@ -175,9 +189,10 @@ def error_line(stderr: str) -> str:
         return "no message"
     marked = [line for line in lines if line.startswith(("fatal:", "error:"))]
     line = marked[-1] if marked else lines[-1]
-    svn = next((x for x in lines if x.startswith("svn: E")), None)
-    if svn and svn != line:
-        line = f"{svn} {line}"
+    # the reason, where the line above only says that something went wrong
+    cause = next((x for x in lines if _CAUSE.search(x)), None)
+    if cause and cause != line:
+        line = f"{cause} {line}"
     return line[:300]
 
 
@@ -355,6 +370,15 @@ class Backend:
         raise NotImplementedError
 
     def parent_content(self, commit: Commit) -> str | None:
+        raise NotImplementedError
+
+    def files(self, rev: str) -> list[FileChange]:
+        """The tree's yaml files that commit `rev` touched, sorted by path."""
+        raise NotImplementedError
+
+    def content_before(self, path: str, rev: str) -> str | None:
+        """The file as it was just before commit `rev`: what brings back one it
+        deleted."""
         raise NotImplementedError
 
     def base_content(self, path: str) -> str | None:

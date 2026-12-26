@@ -9,13 +9,13 @@ import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QThreadPool, QTimer
+from PySide6.QtCore import Qt, QThreadPool, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QLabel, QWidget
 from qt_window import Window
 
 from defineyaml import vcs
-from defineyaml_editor.versioning import save_settings
+from defineyaml_editor.versioning import Versioning, save_settings
 from defineyaml_qt import tasks, version_actions
 from defineyaml_qt.conflicts import ConflictDialog
 from defineyaml_qt.editor import SetValue
@@ -275,7 +275,7 @@ def test_off_by_default_then_commit_now(qapp, repo):
 def test_a_failing_hook_keeps_the_save_and_says_so_once(versioned, qapp, repo):
     window = versioned
     hook = repo / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\necho 'not today' >&2\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'not today' >&2\nexit 1\n", newline="\n")
     hook.chmod(0o755)
     window.answers["error"] = [None]
     for text in ("one", "two"):
@@ -728,3 +728,150 @@ def test_an_action_that_saves_first_goes_on_after_the_commit(versioned, qapp, re
     assert renamed.startswith(f"Rename variable {old} to RENAMED in dm")
     assert saved == "Edit method labaval: description"
     clean(repo)
+
+
+# -- the tree history: the files of a commit, and deleted objects back ---------------
+
+NOTE = ("comments", "studyid_com")
+NOTE_PATH = "comments/studyid_com.yaml"
+
+
+@pytest.fixture(params=["git", "svn"])
+def either(request, qapp, tree_dir, tmp_path, monkeypatch):
+    """A window on a tree under git, then under svn, committing automatically."""
+    root = tree_dir
+    if request.param == "git":
+        init(root)
+    else:
+        if not (shutil.which("svn") and shutil.which("svnadmin")):
+            pytest.skip("svn not installed")
+        url = (tmp_path / "svnrepo").as_uri()
+        root = tmp_path / "svnwork"
+        for args in (
+            ["svnadmin", "create", tmp_path / "svnrepo"],
+            ["svn", "import", "-qm", "start", tree_dir, url],
+            ["svn", "checkout", "-q", url, root],
+        ):
+            subprocess.run(args, check=True, capture_output=True)
+    window = open_tree(qapp, root, auto_commit=True)
+    yield window
+    wait(window, qapp)
+    for editor in list(window.editors.values()):
+        window.drop_editor(editor)
+    window.close()
+
+
+def delete(window, qapp, kind, key) -> None:
+    window.open_object(kind, key)
+    window.answers["confirm"] = [True]
+    window.delete_current()
+    wait(window, qapp)
+
+
+def tree_history(window, qapp) -> HistoryDialog:
+    window.tree_history()
+    wait(window, qapp)
+    return window.history_dialogs[-1]
+
+
+def listed(dialog) -> list[tuple[str, str]]:
+    items = [
+        dialog.files.topLevelItem(i) for i in range(dialog.files.topLevelItemCount())
+    ]
+    return [(item.text(0), item.text(1)) for item in items]
+
+
+def test_a_deleted_object_is_restored_from_the_tree_history(either, qapp, monkeypatch):
+    window = either
+    root = window.root
+    original = (root / NOTE_PATH).read_bytes()
+    delete(window, qapp, *NOTE)
+    assert not (root / NOTE_PATH).exists()
+    other = set_text(window, *METHOD, "not saved yet")
+    threads = []
+    for name in ("files", "restore_deleted"):
+        real = getattr(Versioning, name)
+
+        def spy(*args, real=real):
+            threads.append(threading.current_thread() is threading.main_thread())
+            return real(*args)
+
+        monkeypatch.setattr(Versioning, name, spy)
+
+    dialog = tree_history(window, qapp)
+    assert listed(dialog) == [("deleted", "comments/studyid_com")]
+    assert dialog.files.accessibleName() == "Files of this commit"
+    assert dialog.undelete_button.isEnabled() and not dialog.object_button.isEnabled()
+    assert dialog.undelete_button.accessibleName() == "Restore comments/studyid_com"
+    assert not dialog.restore_button.isVisible()
+
+    window.answers["confirm"] = [False]
+    dialog.undelete_button.click()
+    assert not (root / NOTE_PATH).exists()
+
+    window.answers["confirm"] = [True]
+    dialog.files.setFocus()
+    QTest.keyClick(dialog.files, Qt.Key.Key_Return)
+    wait(window, qapp)
+    assert dialog.isVisible()
+    assert (root / NOTE_PATH).read_bytes() == original
+    assert dialog.commits[0].message == "Restore deleted comments/studyid_com"
+    assert window.current().document.path.name == "studyid_com.yaml"
+    assert NOTE in window.editors
+    assert window.sidebar.tree.findItems(
+        "studyid_com", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive
+    )
+    assert other.document.dirty
+    assert other.document.data["description"] == "not saved yet"
+    assert threads and not any(threads)
+
+    # the object is there now: its own history instead of Restore
+    assert listed(dialog) == [("added", "comments/studyid_com")]
+    assert dialog.object_button.isEnabled() and not dialog.undelete_button.isEnabled()
+    dialog.object_button.click()
+    wait(window, qapp)
+    assert window.history_dialogs[-1].kind == "comments"
+    assert window.history_dialogs[-1].key == "studyid_com"
+
+
+def test_restoring_a_deleted_object_that_cannot_be(either, qapp):
+    window = either
+    delete(window, qapp, *NOTE)
+    dialog = tree_history(window, qapp)
+    (window.root / NOTE_PATH).write_text("description: again\n")  # behind its back
+    window.answers["confirm"] = [True]
+    window.answers["error"] = [None]
+    dialog.undelete()
+    wait(window, qapp)
+    assert "Not restored" in window.asked[-1][1]
+    assert "exists again" in window.asked[-1][1]
+    assert (window.root / NOTE_PATH).read_text() == "description: again\n"
+
+
+def test_a_shallow_clone_says_why_files_are_not_listed(qapp, repo, tmp_path):
+    set_up = repo / "comments" / "extra.yaml"
+    set_up.write_text("description: x\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "second")
+    shallow = tmp_path / "shallow"
+    git(tmp_path, "clone", "-q", "--depth", "1", repo.as_uri(), str(shallow))
+    window = open_tree(qapp, shallow)
+    dialog = tree_history(window, qapp)
+    assert dialog.files_note.isVisible()
+    assert "shallow clone" in dialog.files_note.text()
+    assert not dialog.undelete_button.isEnabled()
+    window.close()
+
+
+def test_a_renamed_object_in_the_tree_history(versioned, qapp):
+    window = versioned
+    window._rename("codelists", "sex", "g", "")
+    wait(window, qapp)
+    dialog = tree_history(window, qapp)
+    assert ("renamed", "codelists/sex.yaml → codelists/g.yaml") in listed(dialog)
+    dialog.files.setCurrentItem(
+        dialog.files.findItems("renamed", Qt.MatchFlag.MatchExactly)[0]
+    )
+    assert dialog.object_button.accessibleName() == "History of codelists/g"
+    assert dialog.object_button.isEnabled()
+    assert not dialog.undelete_button.isEnabled()

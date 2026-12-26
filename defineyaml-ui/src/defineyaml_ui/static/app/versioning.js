@@ -459,11 +459,60 @@ function openVcsHistory(object) {
       detail.appendChild(el("div", { class: "vcs-meta" }, `${commit.author} · ${vcsDate(commit.date)} · ${commit.short}`));
       if (!object) {
         detail.appendChild(commit.body ? el("pre", { class: "vcs-body" }, commit.body) : el("div", { class: "field-hint" }, "No message body."));
+        showFiles(commit);
         return;
       }
       detail.appendChild(el("div", { class: "vcs-detail-actions" }, el("button", { class: "secondary", type: "button", onclick: () => restore(commit) }, "Restore this version")));
       if (commit.body) detail.appendChild(el("details", { class: "vcs-yaml" }, [el("summary", {}, "Commit message"), el("pre", {}, commit.body)]));
       showFile({ path: commit.path, rev: commit.rev });
+    };
+
+    // The files of one commit: open an object's history, or bring back a deleted one.
+    const showFiles = async (commit) => {
+      const body = el("div", {}, loadingBlock("Reading…"));
+      detail.appendChild(body);
+      try {
+        const { files } = await apiGet(`/api/vcs/files${query({ rev: commit.rev })}`);
+        clear(body);
+        body.appendChild(el("ul", { class: "vcs-files" }, files.map((f) => {
+          const name = f.kind ? `${f.kind}/${f.key}` : f.path;
+          let action = null;
+          if (f.kind && f.exists) action = el("button", { class: "secondary", type: "button", "aria-label": `History of ${name}`, onclick: () => openVcsHistory({ kind: f.kind, key: f.key }) }, "History");
+          else if (f.kind && f.what === "deleted") action = el("button", { class: "secondary", type: "button", "aria-label": `Restore ${name}`, onclick: () => undelete(commit, f, name) }, "Restore");
+          return el("li", {}, [el("span", { class: "vcs-what" }, f.what), el("span", { class: "vcs-file" }, f.old_path ? `${f.old_path} → ${f.path}` : name), action]);
+        })));
+      } catch (err) {
+        clear(body);
+        body.appendChild(el("div", { class: "error-list" }, describeError(err)));
+      }
+    };
+
+    const undelete = async (commit, file, name) => {
+      if (state.dirty) {
+        await uiAlert("The open object has unsaved edits. Save or discard them before restoring.", "Restore");
+        return;
+      }
+      const ok = await uiConfirm(
+        `Restore ${name}, deleted by ${commit.author} on ${vcsDate(commit.date)} (${commit.short})?`,
+        { title: "Restore", okLabel: "Restore" },
+      );
+      if (!ok) return;
+      await restored({ deleted: true, path: file.path, rev: commit.rev }, file);
+    };
+
+    const restored = async (body, what) => {
+      try {
+        const r = await apiSend("POST", "/api/vcs/restore", body);
+        close();
+        markCheckStale();
+        await reloadAfterTreeOperation(what.kind, what.key);
+        if (r.error) showStatus(false, `Restored, but not committed: ${r.error}`);
+        else showStatus(true, r.committed ? `Restored. Committed ${r.committed.short}: ${r.committed.message}` : "Restored - not committed yet.");
+        await vcsRefresh();
+        if (vcsAutoSyncs()) vcsSync(true);
+      } catch (err) {
+        await uiAlert(describeError(err), "Not restored");
+      }
     };
 
     const restore = async (commit) => {
@@ -475,19 +524,7 @@ function openVcsHistory(object) {
         `Replace ${object.kind}/${object.key} with the version of ${vcsDate(commit.date)} by ${commit.author} (${commit.short})?`,
         { title: "Restore", okLabel: "Restore" },
       );
-      if (!ok) return;
-      try {
-        const r = await apiSend("POST", "/api/vcs/restore", { ...target, path: commit.path, rev: commit.rev });
-        close();
-        markCheckStale();
-        await reloadAfterTreeOperation(object.kind, object.key);
-        if (r.error) showStatus(false, `Restored, but not committed: ${r.error}`);
-        else showStatus(true, r.committed ? `Restored. Committed ${r.committed.short}: ${r.committed.message}` : "Restored - not committed yet.");
-        await vcsRefresh();
-        if (vcsAutoSyncs()) vcsSync(true);
-      } catch (err) {
-        await uiAlert(describeError(err), "Not restored");
-      }
+      if (ok) await restored({ ...target, path: commit.path, rev: commit.rev }, object);
     };
 
     const load = async () => {

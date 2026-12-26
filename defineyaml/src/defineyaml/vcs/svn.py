@@ -23,6 +23,7 @@ from .base import (
     Commit,
     Conflict,
     Conflicts,
+    FileChange,
     Merge,
     Side,
     Status,
@@ -84,6 +85,7 @@ class _Entry:
     locked: bool
     tree_conflict: bool
     repos: str  # what the server did since (with -u), "" if nothing
+    dead: bool  # added, never committed, and gone from disk again
 
 
 @dataclass
@@ -231,6 +233,7 @@ class SvnBackend(Backend):
                 wc.get("wc-locked") == "true",
                 wc.get("tree-conflicted") == "true",
                 theirs,
+                wc.get("item") == "missing" and wc.get("revision") == "-1",
             )
         against = xml.find("target/against")
         return entries, int(against.get("revision")) if against is not None else 0
@@ -242,6 +245,14 @@ class SvnBackend(Backend):
             if entry.locked:
                 return "the working copy is locked (run svn cleanup)"
         return ""
+
+    def _drop_dead_adds(self, entries: dict[str, _Entry]) -> None:
+        """Forget adds whose file is gone: there is nothing to delete on the server, and
+        "svn commit" refuses the name."""
+        for path, entry in list(entries.items()):
+            if entry.dead:
+                self._out("revert", "--", _peg(path))
+                del entries[path]
 
     def _local_changes(self, entries: dict[str, _Entry]) -> list[str]:
         """Files (and only files) that differ from what was checked out."""
@@ -389,6 +400,80 @@ class SvnBackend(Backend):
             raise VcsError(f"not a revision: {rev!r}")
         return text_of(self._cat(f"{self._url(path)}@{rev}"))
 
+    def files(self, rev: str) -> list[FileChange]:
+        if not _REV.fullmatch(rev):
+            raise VcsError(f"not a revision: {rev!r}")
+        number = int(rev)
+        out = self._out(
+            "log",
+            "--xml",
+            "-v",
+            "-r",
+            rev,
+            f"{self.repos_root}@{rev}",
+            timeout=NETWORK_TIMEOUT,
+        )
+        added: dict[str, str] = {}  # repository path -> copied from, or ""
+        deleted, changed = set(), set()
+        for log in _logs(out):
+            # folders first: what the log says about a file in one is more exact
+            for action, path, source, _, kind in sorted(
+                log.paths, key=lambda p: p[4] != "dir"
+            ):
+                if kind == "dir":
+                    if action in "DR":
+                        deleted.update(self._files_in(path, number - 1))
+                    if action in "AR":
+                        for name in self._files_in(path, number):
+                            added[name] = source and source + name[len(path) :]
+                elif action == "D":
+                    added.pop(path, None)
+                    deleted.add(path)
+                elif action == "A" or path in added:
+                    added[path] = source or added.get(path, "")
+                else:
+                    changed.add(path)
+        found = []
+        for path, source in added.items():
+            name, old = self._tree_file(path), self._tree_file(source)
+            if source in deleted:
+                deleted.discard(source)
+                if name and old:
+                    found.append(FileChange(name, "renamed", old))
+                    continue
+                if old:
+                    found.append(FileChange(old, "deleted"))
+            if name:
+                found.append(FileChange(name, "added"))
+        for paths, what in ((changed, "changed"), (deleted, "deleted")):
+            found.extend(
+                FileChange(name, what) for p in paths if (name := self._tree_file(p))
+            )
+        return sorted(found, key=lambda f: f.path)
+
+    def _tree_file(self, repo_path: str) -> str:
+        """Tree-relative if `repo_path` is one of this tree's yaml files, else ""."""
+        below = self.repo_path.rstrip("/") + "/"
+        if not repo_path.startswith(below):
+            return ""
+        name = repo_path[len(below) :]
+        return name if is_yaml(name) else ""
+
+    def _files_in(self, folder: str, rev: int) -> list[str]:
+        """Repository paths of the files below a folder at `rev`."""
+        url = f"{self.repos_root}{quote(folder)}@{rev}"
+        out = self._out("list", "-R", url, timeout=NETWORK_TIMEOUT)
+        return [
+            f"{folder}/{name}"
+            for name in out.decode("utf-8", errors="replace").splitlines()
+            if not name.endswith("/")
+        ]
+
+    def content_before(self, path: str, rev: str) -> str | None:
+        if not _REV.fullmatch(rev):
+            raise VcsError(f"not a revision: {rev!r}")
+        return self.content(path, str(int(rev) - 1))
+
     def base_content(self, path: str) -> str | None:
         if not self._versioned():
             return None
@@ -430,6 +515,7 @@ class SvnBackend(Backend):
             busy = self._busy(entries)
             if busy:
                 raise VcsError(f"not committed: {busy}")
+            self._drop_dead_adds(entries)
             add, delete, targets, folders = [], [], set(), []
             for path in wanted:
                 parts = path.split("/")
@@ -773,6 +859,7 @@ class SvnBackend(Backend):
             busy = self._busy(entries)
             if busy:
                 return SyncResult("error", f"not updated: {busy}")
+            self._drop_dead_adds(entries)
             try:
                 against, incoming, revisions, folders = self._incoming()
             except VcsError as exc:
@@ -781,9 +868,12 @@ class SvnBackend(Backend):
                 return SyncResult("up-to-date", "nothing to pull")
             local = set(self._local_changes(entries))
             both = sorted(incoming & local)
-            for folder in folders:
+            adopt = []  # here only as unversioned yaml, e.g. after a refused commit
+            for folder in sorted(folders):
                 entry = entries.get(folder)
-                if entry and entry.item in ("unversioned", "added", "replaced"):
+                if entry and entry.item == "unversioned" and self._only_yaml(folder):
+                    adopt.append(folder)
+                elif entry and entry.item in ("unversioned", "added", "replaced"):
                     return SyncResult(
                         "error",
                         f"not updated: {folder} exists here and on the server; move it",
@@ -877,9 +967,24 @@ class SvnBackend(Backend):
                     f"{len(found)} file(s) can't be combined; nothing was changed",
                     conflicts=found,
                 )
-            return self._apply(entries, against, len(revisions), wanted, mine_now)
+            for folder in adopt:  # what the server doesn't send is put back as it is
+                for name in yaml_files(self.root / folder):
+                    path = f"{folder}/{name}"
+                    if path not in wanted:
+                        wanted[path] = mine_now[path] = read_bytes(self.root / path)
+            return self._apply(
+                entries, against, len(revisions), wanted, mine_now, adopt
+            )
         except (VcsError, OSError) as exc:
             return SyncResult("error", redact(str(exc)))
+
+    def _only_yaml(self, folder: str) -> bool:
+        """Nothing in it but folders and tree files, so it can be set aside whole."""
+        return all(
+            not p.is_symlink()
+            and (p.is_dir() or is_yaml(p.relative_to(self.root).as_posix()))
+            for p in [self.root / folder, *(self.root / folder).rglob("*")]
+        )
 
     def _write(self, path: str, data: bytes | None) -> None:
         """Make the working copy say `data` for this file, telling svn about it."""
@@ -925,6 +1030,7 @@ class SvnBackend(Backend):
         count: int,
         wanted: dict[str, bytes | None],
         mine: dict[str, bytes | None],
+        adopt: list[str],
     ) -> SyncResult:
         """Update to the revision looked at. Files changed on both sides are set aside
         first and written back as decided, so svn never has anything to conflict over."""
@@ -949,6 +1055,8 @@ class SvnBackend(Backend):
                         (self.root / path).unlink(missing_ok=True)
                 elif entry.item == "unversioned":
                     (self.root / path).unlink(missing_ok=True)
+            for folder in adopt:  # in the update's way; its files are all in `mine`
+                shutil.rmtree(self.root / folder, ignore_errors=True)
             self._out(
                 "update",
                 "-r",
@@ -960,6 +1068,12 @@ class SvnBackend(Backend):
                 timeout=NETWORK_TIMEOUT,
             )
             for path, data in wanted.items():
+                file = self.root / path
+                ours = path.startswith(tuple(f"{f}/" for f in adopt))
+                if ours and data is not None and not file.exists():
+                    # not one the server sent: it stays as it was, unversioned
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_bytes(data)
                 if data != read_bytes(self.root / path):
                     self._write(path, data)
         except BaseException as exc:

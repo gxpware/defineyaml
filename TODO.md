@@ -81,17 +81,22 @@ What was found and why each fix took its shape:
 
 ## Open
 
-- [ ] git / svn, not tested: ssh and https remotes and their logins, svnserve and http
-  svn, Windows and macOS, signed commits, submodules, LFS.
-- [ ] Restoring a deleted object from the tree's history.
-- [ ] History of a new or imported tree starts with the user's own first commit.
-- [ ] Not checked: DEFINEXML.md §4.
+- [x] git over ssh and http with logins, svnserve, signed commits, submodules, shallow
+  clones, git-lfs content: tested against local servers (`test_vcs_remotes.py`).
+- [x] Web editor: a deleted object is restored from the tree's history.
+- [x] A new or imported tree is committed as "Add the define tree".
+- [ ] git / svn, not tested: a real LFS server, svn over http or `svn+ssh`.
+- [x] Desktop editor: the same.
+- [ ] Not checked: DEFINEXML.md §4 (Pinnacle 21, rules that need data).
+- [ ] The downloads carry no XSDs, so they can't validate against the schema. The schema files
+  state no redistribution terms. The ARM 1.0 PDF p.41 "grants open public use" under CDISC's
+  copyright and points to its IP policy: read that before bundling them.
 
 # Desktop editor (defineyaml-qt)
 
-Every model field is editable through widgets (2026-12-26). Still web-editor only, or
-missing:
+Every model field is editable through widgets (2026-12-26). Open:
 
-- [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
+- [ ] GUI binaries, never run: the release workflow, the macOS, Windows and aarch64
+  builds, and replacing Qt in a built folder.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
   Dragging datasets with a real mouse is untested.

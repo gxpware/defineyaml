@@ -72,6 +72,7 @@ define/
   analysis-results/t14-2-1.yaml # one ARM display, its results inside
 ```
 
+- Files are UTF-8. A save keeps the line endings the file has; a new file gets LF.
 - One file per thing people edit or share independently. Variables stay inline: a
   dataset is one person's work, and git merges edits to different variables.
 - Subdirectories are fine; the path under the kind's folder is the object's key.

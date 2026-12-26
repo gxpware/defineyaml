@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import asdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from defineyaml import tree, vcs
@@ -27,6 +27,19 @@ DEFAULTS: dict[str, Any] = {
     "conflicts": "ask",  # "ask" | "mine" | "theirs"
 }
 _CHOICES = {"merge": ("ff", "merge"), "conflicts": ("ask", "mine", "theirs")}
+
+
+def object_of(path: str) -> dict[str, str]:
+    """`{"path", "kind", "key"}` of a tree file; kind and key "" if it is no object."""
+    pure = PurePosixPath(path)
+    for kind, spec in tree.KIND_SPECS.items():
+        if spec.singleton and path == spec.filename:
+            return {"path": path, "kind": kind, "key": kind}
+        if not spec.singleton and pure.suffix == ".yaml":
+            prefix = f"{spec.subdir}/"
+            if path.startswith(prefix):
+                return {"path": path, "kind": kind, "key": path[len(prefix) : -5]}
+    return {"path": path, "kind": "", "key": ""}
 
 
 def _clean(raw: Any) -> dict[str, Any]:
@@ -160,6 +173,18 @@ class Versioning:
         new = file.read_text(encoding="utf-8") if file.exists() else None
         return vcs.describe.changes(self._need().base_content(path), new)
 
+    def files(self, rev: str) -> list[dict[str, Any]]:
+        """What commit `rev` touched: path, what, old_path, the object's kind and key,
+        and whether its file is in the tree now."""
+        return [
+            {
+                **asdict(change),
+                **object_of(change.path),
+                "exists": (self.root / change.path).is_file(),
+            }
+            for change in self._need().files(rev)
+        ]
+
     def text(self, path: str, rev: str) -> str | None:
         return self._need().content(path, rev)
 
@@ -169,12 +194,28 @@ class Versioning:
         text = self.text(path, rev)
         if text is None:
             raise ValueError(f"{path} doesn't exist in {rev}")
+        return self._put(kind, key, text, f"Restore {kind}/{key} to {rev[:10]}")
+
+    def restore_deleted(self, path: str, rev: str) -> vcs.RecordResult:
+        """Bring back the file that commit `rev` deleted (`path` as `files(rev)` gives
+        it), as it was just before. ValueError if something is there again."""
+        found = object_of(path)
+        kind, key = found["kind"], found["key"]
+        if not kind:
+            raise ValueError(f"{path} is not an object of the tree")
+        if (self.root / self.object_path(kind, key)).exists():
+            raise ValueError(f"{kind}/{key} exists again; restore it from its history")
+        text = self._need().content_before(path, rev)
+        if text is None:
+            raise ValueError(f"{path} didn't exist before {rev}")
+        return self._put(kind, key, text, f"Restore deleted {kind}/{key}")
+
+    def _put(self, kind: str, key: str, text: str, action: str) -> vcs.RecordResult:
         target = self.object_path(kind, key)
         data = text.encode("utf-8")
         why = invalid_reason(target, data)
         if why:
             raise ValueError(f"that version is not valid today: {why}")
-        action = f"Restore {kind}/{key} to {rev[:10]}"
         with self.recording(action) as record:
             file = self.root / target
             file.parent.mkdir(parents=True, exist_ok=True)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 import time
@@ -31,15 +32,32 @@ class Recording:
         self.result = RecordResult()
 
 
-def _snapshot(root: Path) -> dict[str, bytes]:
+_SETTLED = 2_000_000_000  # ns; younger files may change again within one timestamp
+
+_Cache = dict[str, tuple[tuple[int, int, int, int], bytes]]
+
+
+def _snapshot(root: Path, cache: _Cache) -> dict[str, bytes]:
+    """Every tree file's content. Unchanged files aren't read again: a change moves the
+    size or a time (on POSIX ctime too, which no program can put back)."""
     found = {}
     for path in yaml_files(root):
         try:
+            stat = os.stat(f"{root}/{path}")  # Path objects cost more than the stat
+            key = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
+            seen = cache.get(path)
+            if seen and seen[0] == key:
+                found[path] = seen[1]
+                continue
             data = read_bytes(root / path)
         except OSError:
-            continue  # unreadable: nothing to compare
+            continue  # unreadable or gone: nothing to compare
         if data is not None:
             found[path] = data
+            if time.time_ns() - max(stat.st_mtime_ns, stat.st_ctime_ns) > _SETTLED:
+                cache[path] = key, data
+            else:
+                cache.pop(path, None)
     return found
 
 
@@ -55,6 +73,7 @@ class Recorder:
         self._before: dict[str, bytes | None] = {}  # deferred: path -> first "before"
         self._action: str | None = None
         self._timer: threading.Timer | None = None
+        self._cache: _Cache = {}
         self._generation = 0
         self._closed = False
         self._backend: Backend | None = None
@@ -81,17 +100,17 @@ class Recorder:
             return
         # the repository lock: a pull must not run between the two snapshots
         with self._lock, backend.lock:
-            before = _snapshot(self.root)
+            before = _snapshot(self.root, self._cache)
             try:
                 yield record
             except BaseException:
                 # half done: leave what changed uncommitted, also if it was waiting
-                after = _snapshot(self.root)
+                after = _snapshot(self.root, self._cache)
                 for path in {*before, *after}:
                     if before.get(path) != after.get(path):
                         self._before.pop(path, None)
                 raise
-            after = _snapshot(self.root)
+            after = _snapshot(self.root, self._cache)
             changed = {
                 path: before.get(path)
                 for path in sorted({*before, *after})
