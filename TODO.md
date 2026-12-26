@@ -72,6 +72,19 @@ What was found and why each fix took its shape:
 - [x] Badger / raccoon tips in the web editor and Check dialog, texts in
   `defineyaml_ui/helpers.py` (design log §1 "Helpers").
 
+## Next: git / svn built in (requested 2026-12-26)
+
+For a tree under git or svn, in both editors. All settings per user and tree, off by default.
+
+- [ ] Auto-commit after a save, rename, delete, ...: only the files that action changed, with
+  an automatic message (what was done, to which object and fields, by whom).
+- [ ] Automatic pull and push, each on/off. Fast-forward only, or merge too.
+- [ ] Conflicts: ask (mine / theirs per file), or always mine / theirs. Never leave conflict
+  markers in the tree, never force-push.
+- [ ] History per object (YAML file) and for the tree: who, when, which fields; restore an
+  old version.
+- [ ] Test against real git remotes and a real svn repository.
+
 ## Open
 
 - [ ] Two people editing one tree in the web editor: the last save silently wins. Refuse a
