@@ -33,7 +33,8 @@ def new_tree_dir(parent: str | None, name: str | None) -> Path:
     name = (name or "").strip()
     if not base.is_dir():
         raise ValueError(f"{base} is not a directory")
-    if not name or "/" in name or name in (".", ".."):
+    # "\\" separates on Windows, where "C:x" is a path too
+    if name in ("", ".", "..") or "\\" in name or Path(name).name != name:
         raise ValueError("give a folder name")
     target = base / name
     if target.exists() and (not target.is_dir() or any(target.iterdir())):

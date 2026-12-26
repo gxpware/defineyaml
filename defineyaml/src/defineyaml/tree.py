@@ -11,6 +11,7 @@ the XSD gets a chance to produce an opaque one" boundary (§7.2).
 from __future__ import annotations
 
 import copy
+import os
 import re
 from dataclasses import dataclass
 from io import StringIO
@@ -101,7 +102,10 @@ def _path_for(root: Path, spec: KindSpec, key: str) -> Path:
     # or an absolute or drive path, in either OS's spelling) names no object.
     if not key or Path(key).anchor or ".." in re.split(r"[\\/]", key):
         raise NotFoundError(f"{spec.kind}/{key} not found")
-    return root / spec.subdir / f"{key}.yaml"
+    relative = os.path.normpath(os.path.join(spec.subdir, f"{key}.yaml"))
+    if not relative.startswith(spec.subdir + os.sep):
+        raise NotFoundError(f"{spec.kind}/{key} not found")
+    return root / relative
 
 
 def _to_plain(obj: Any) -> Any:
