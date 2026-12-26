@@ -207,3 +207,36 @@ without `def:Class`, a ResultDisplay without a DocumentRef). All are modelled no
   plenty of names end in N by chance.
 - **An equal CORE report proves nothing about define.xml**: a damaged file gave the same
   one. So `tools/core_check.py` compares what the engine's reader extracts, not reports.
+
+## 9. Version control (`defineyaml.vcs`)
+
+Shared by both editors, so no UI code. It runs the `git` / `svn` executables: no new
+dependency, and the user's configuration, hooks, keys and credential helpers just work
+(GitPython and pysvn were rejected for that). `test_vcs_*.py`.
+
+**The rule: when unsure, change nothing.** The files are regulatory metadata.
+
+- Commits name their paths (`git commit --only`): what someone else staged or edited
+  stays theirs. No force, reset, stash or config writes; the push refspec is spelled out,
+  so no configuration can turn it into a forced or a wider push.
+- A merge is made with `--no-commit`, checked, and aborted unless everything is right.
+  Hence it needs a clean repository: `merge --abort` can't restore uncommitted work.
+- **A clean text merge can still be broken** (duplicate key, duplicate term). Refused only
+  when the result is neither side's file: what a fast-forward would bring anyway must not
+  block pulling for ever. Cross-file breakage (a removed codelist) is left to lint.
+- **git overwrites ignored files silently** during a merge, so incoming paths are checked.
+- The `Recorder` holds the repository lock while a save runs, so a pull can't land between
+  its two snapshots or abort over a half-written save.
+
+Subversion traps:
+
+- An update has no undo. Files changed on both sides are merged in a throwaway checkout
+  first, set aside, and written back after the update, pinned to the revision looked at.
+  The real working copy therefore never gets conflict markers.
+- `svn update -q --accept ...` leaves the conflict unresolved (1.14.5): no `-q`.
+- A rename is re-done as `svn move` before committing, or history stops at the rename.
+- "@" in a source path needs a trailing "@"; in a `move` destination that "@" would
+  become part of the name.
+- Folders are never deleted from the repository; an emptied one comes back on update.
+- After a commit the folders stay at the old revision, so `status -u` calls them out of
+  date; only files count as incoming.
