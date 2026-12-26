@@ -61,9 +61,10 @@ The Qt, PySide6 and Shiboken files, relative to the folder holding the program's
 and the Python sources of PySide6 and Shiboken in the `PySide6` and `shiboken6` folders.
 
 You may replace any of them with your own modified build: overwrite the file with one of
-the same name. A replacement must be binary compatible with what it replaces (the same
-Qt major version, the same or a newer minor version). On macOS sign the application
-again afterwards: codesign --force --deep --sign - DefineYAML.app
+the same name. A modified build of the same version can replace a single file. For another
+version, replace the files of Qt, PySide6 and Shiboken together, all from one release:
+PySide6 uses private functions of Qt that are tied to its exact version. On macOS sign the
+application again afterwards: codesign --force --deep --sign - DefineYAML.app
 
 Corresponding source, unmodified as built by the Qt Company:
   Qt:       https://download.qt.io/official_releases/qt/{series}/{version}/

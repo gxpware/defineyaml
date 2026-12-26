@@ -100,6 +100,8 @@ Every model field is editable through widgets (2026-12-26). Open:
 - [x] A "Used by" list, check badges in the sidebar, an object's own problems in its tab.
 - [x] GUI downloads for Linux (x86_64, aarch64), Windows and macOS arm64 build and pass the
   offscreen smoke test on GitHub.
-- [ ] Never tried: publishing a release, replacing Qt in a built folder.
+- [x] Qt replaced in a built folder (Linux): works with PySide6 and Shiboken of the same
+  release, and the notices now say that.
+- [ ] Never tried: publishing a release; replacing Qt in the Windows and macOS builds.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
   Dragging datasets with a real mouse is untested.

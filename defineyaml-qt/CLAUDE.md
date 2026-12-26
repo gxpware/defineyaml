@@ -19,7 +19,9 @@ and add a browser engine. Widgets read and write the files in the user's own pro
 
 - **One folder, not one file** (LGPL-3.0 §4): Qt, PySide6 and Shiboken are separate
   libraries, and PySide6's `.py` files are on disk, so each can be overwritten with a
-  modified build. Rejected: onefile, which makes that awkward.
+  modified build. Rejected: onefile, which makes that awkward. Tried on Linux: 6.12.0's
+  Qt, PySide6 and Shiboken in a 6.12.1 build pass the smoke test; Qt alone from another
+  patch release doesn't load (private symbols carry the version), and the notices say so.
 - `THIRD_PARTY_NOTICES` is generated per build (`gui_notices.py`); the build fails on a
   package with no licence file.
 - **Only Core, Gui, Widgets** and what their platform plugins need. Plugins are an
