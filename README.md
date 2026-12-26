@@ -323,6 +323,22 @@ by touching it. A PR merged without review was a raccoon. A PR merged after a
 400-comment thread on whether `OrderNumber` should be positional was a badger, and it
 was right. Be kind to both; they work for scraps.
 
+## Feed the raccoons
+
+DefineYAML is free. Raccoons are not. If it saved you a weekend, a licence fee or a
+marriage, consider returning a small part of the difference:
+
+- **[GitHub Sponsors](https://github.com/sponsors/gxpware)**: monthly, or once, in a moment
+  of weakness.
+<!-- Ko-fi and Liberapay go here once their pages exist (.github/FUNDING.yml too). -->
+
+€5 buys a badger a coffee, and it reads another section of the specification. €50 buys the
+raccoons a bin of their own, and they stop using yours.
+
+<sub>Donations are voluntary and change nothing: same software, same licence, no support contract,
+no priority, no influence on what a check reports. No goods or services are given in return,
+and don't count on a tax deduction.</sub>
+
 ## Licence
 
 MIT, see [`LICENSE`](LICENSE). Use it, sell it, fork it, put it in a product and charge your
