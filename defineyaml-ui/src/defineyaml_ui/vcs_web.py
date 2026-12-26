@@ -9,6 +9,7 @@ the `X-Vcs` response header, so no response body changes.
 from __future__ import annotations
 
 import functools
+import hashlib
 import inspect
 import json
 import threading
@@ -24,12 +25,12 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 
 from defineyaml import tree, vcs
+from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.vcs.base import inside, is_yaml
 
 from .versioning import DEFAULTS, Versioning
 
 OUTCOME_HEADER = "X-Vcs"
-GENERATION_HEADER = "X-Vcs-Generation"
 _READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 _ITEM = "/api/kinds/{kind}/items/{key:path}"
 _DATASET = "/api/kinds/datasets/items/{key:path}"
@@ -54,6 +55,24 @@ def _copy(a: dict) -> str:
     )
 
 
+def data_version(data: Any) -> str:
+    """Identifies an object's data. Not its bytes: `define fmt` in a commit hook may
+    rewrite the file without changing a value, and saving keeps the file's comments."""
+    text = json.dumps(data, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _changed_since(root: Path, kind: str, key: str, seen: str) -> bool:
+    """Is the object on disk another than the one the client opened ("" = none yet)?"""
+    try:
+        now = data_version(tree.read_object(root, kind, key))
+    except tree.NotFoundError:
+        now = ""
+    except (KeyError, ValueError, *LOAD_ERRORS):
+        return False  # the route says what is wrong with it
+    return now != seen
+
+
 def _rename_entry(a: dict) -> str:
     what = {"documents": "document", "standards": "standard"}[a["kind"]]
     return f"Rename {what} {a['body'].get('old')} to {a['body'].get('new')}"
@@ -70,6 +89,9 @@ RECORDED: dict[tuple[str, str], Callable[[dict], str] | None] = {
     ("POST", f"{_ITEM}/rename"): _rename,
     ("POST", f"{_DATASET}/rename-variable"): lambda a: (
         f"Rename variable {a['body'].get('old')} to {a['body'].get('new')} in {a['key']}"
+    ),
+    ("POST", "/api/kinds/valuelists/items/{key:path}/rename-value"): lambda a: (
+        f"Rename value {a['body'].get('old')} to {a['body'].get('new')} in {a['key']}"
     ),
     ("POST", "/api/kinds/{kind}/rename-entry"): _rename_entry,
     ("PUT", "/api/standards/config"): None,
@@ -111,8 +133,6 @@ class TreeVcs:
         self.syncing = threading.Lock()
         self._guard = threading.RLock()
         self._current: Versioning | None = None
-        self.generation = 0  # bumped whenever files change behind the editor's back
-        self._changed_at: dict[str, int] = {}
 
     def current(self) -> Versioning | None:
         with self._guard:
@@ -128,23 +148,8 @@ class TreeVcs:
         """Leaving the tree: commits the autosaves still waiting."""
         with self._guard:
             old, self._current = self._current, None
-            self._changed_at = {}
         if old is not None:
             old.close()
-
-    def changed(self, paths: list[str]) -> None:
-        if not paths:
-            return
-        self.generation += 1
-        self._changed_at.update(dict.fromkeys(paths, self.generation))
-
-    def stale(self, version: Versioning, kind: str, key: str, seen: int) -> bool:
-        """Did a pull or restore change this object since generation `seen`?"""
-        try:
-            path = version.object_path(kind, key)
-        except (KeyError, ValueError, tree.NotFoundError):
-            return False  # the route says what is wrong with it
-        return self._changed_at.get(path, 0) > seen
 
 
 def _outcome(result: vcs.RecordResult) -> dict[str, Any]:
@@ -172,13 +177,13 @@ def _recorded(tree_vcs: TreeVcs, endpoint: Callable, method: str, path: str):
             if version is None:
                 return endpoint(*args, **kwargs)
             seen = given.get("seen")
-            if seen is not None and tree_vcs.stale(
-                version, given.get("kind", ""), given.get("key", ""), seen
+            if seen is not None and _changed_since(
+                version.root, given["kind"], given["key"], seen
             ):
                 return JSONResponse(
                     {
-                        "detail": "not saved: the file changed on disk",
-                        "vcs_changed": True,
+                        "detail": "someone changed this file since you opened it",
+                        "changed_on_disk": True,
                     },
                     status_code=409,
                 )
@@ -274,10 +279,9 @@ def _conflict(c: vcs.Conflict) -> dict[str, Any]:
     }
 
 
-def _synced(tree_vcs: TreeVcs, result: vcs.SyncResult | None) -> dict[str, Any]:
+def _synced(result: vcs.SyncResult | None) -> dict[str, Any]:
     payload = None
     if result is not None:
-        tree_vcs.changed(result.changed)
         payload = {
             "state": result.state,
             "message": result.message,
@@ -286,7 +290,7 @@ def _synced(tree_vcs: TreeVcs, result: vcs.SyncResult | None) -> dict[str, Any]:
             "changed": [object_of(p) for p in result.changed],
             "conflicts": [_conflict(c) for c in result.conflicts],
         }
-    return {"result": payload, "generation": tree_vcs.generation}
+    return {"result": payload}
 
 
 def add_vcs_routes(app: FastAPI, tree_vcs: TreeVcs) -> None:
@@ -306,12 +310,10 @@ def add_vcs_routes(app: FastAPI, tree_vcs: TreeVcs) -> None:
                 "settings": DEFAULTS,
                 "status": None,
                 "commit_error": "",
-                "generation": tree_vcs.generation,
             }
         return {
             **version.info(),
             "commit_error": version.recorder.last_result.error[:1000],
-            "generation": tree_vcs.generation,
         }
 
     @app.get("/api/vcs/status")
@@ -327,11 +329,11 @@ def add_vcs_routes(app: FastAPI, tree_vcs: TreeVcs) -> None:
     @app.post("/api/vcs/sync")
     def sync(body: dict):
         if not tree_vcs.syncing.acquire(blocking=False):
-            return {"busy": True, "result": None, "generation": tree_vcs.generation}
+            return {"busy": True, "result": None}
         try:
             with tree_vcs.lock, _answering():
                 result = need().sync(automatic=body.get("automatic") is True)
-                return _synced(tree_vcs, result)
+                return _synced(result)
         finally:
             tree_vcs.syncing.release()
 
@@ -345,7 +347,7 @@ def add_vcs_routes(app: FastAPI, tree_vcs: TreeVcs) -> None:
                 _tree_path(path)
                 if side not in ("mine", "theirs"):
                     raise ValueError('every choice must be "mine" or "theirs"')
-            return _synced(tree_vcs, need().resolve(choices))
+            return _synced(need().resolve(choices))
 
     @app.post("/api/vcs/commit")
     def commit(body: dict):
@@ -416,7 +418,5 @@ def add_vcs_routes(app: FastAPI, tree_vcs: TreeVcs) -> None:
         kind, key, path, rev = fields
         _require_object(kind, key)
         with tree_vcs.lock, _answering():
-            version = need()
-            done = version.restore(kind, key, _tree_path(path), rev)
-            tree_vcs.changed([version.object_path(kind, key)])
-        return {**_outcome(done), "generation": tree_vcs.generation}
+            done = need().restore(kind, key, _tree_path(path), rev)
+        return _outcome(done)

@@ -8,13 +8,12 @@
 
 const vcs = {
   info: null, // GET /api/vcs/status
-  generation: undefined, // of the files, as the server last said (vcs_web.TreeVcs)
   syncing: false,
   again: false, // another automatic sync was asked for while one ran
   last: null, // the last SyncResult
   conflicts: null, // of the last sync that stopped on them
   choices: {}, // path -> "mine" | "theirs", kept if they come back
-  held: null, // {kind, key}: open with unsaved edits, and a pull changed its file
+  held: null, // {kind, key}: open with unsaved edits, and its file changed on disk
   note: null, // {ok, text}: what the write just made came to
   error: "", // the commit error already reported, so it's said once
 };
@@ -33,7 +32,6 @@ async function vcsRefresh() {
   } catch {
     return; // e.g. the server is gone: keep what was shown
   }
-  vcs.generation = vcs.info.generation;
   const error = vcs.info.commit_error;
   // A commit made later, by the autosave timer, has no response to report it.
   if (error && error !== vcs.error) {
@@ -220,7 +218,6 @@ async function vcsSync(automatic) {
 // What came of a sync or a resolve.
 async function vcsSynced(response, automatic) {
   const result = response.result;
-  vcs.generation = response.generation;
   if (!result) return;
   vcs.last = result;
   vcs.conflicts = result.state === "conflicts" ? result.conflicts : null;
@@ -283,8 +280,12 @@ function vcsRenderHeld() {
       class: "secondary",
       type: "button",
       onclick: async () => {
-        await vcsRefresh();
-        state.seen = vcs.generation;
+        try {
+          state.seen = (await API.get(kind, key)).seen;
+        } catch (err) {
+          if (err.status !== 404) return showStatus(false, describeError(err));
+          state.seen = ""; // deleted meanwhile: Save makes it again
+        }
         vcsRelease();
         vcsRenderHeld();
       },
@@ -478,7 +479,6 @@ function openVcsHistory(object) {
       try {
         const r = await apiSend("POST", "/api/vcs/restore", { ...target, path: commit.path, rev: commit.rev });
         close();
-        vcs.generation = r.generation;
         markCheckStale();
         await reloadAfterTreeOperation(object.kind, object.key);
         if (r.error) showStatus(false, `Restored, but not committed: ${r.error}`);

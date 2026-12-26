@@ -220,7 +220,7 @@ function renderSidebar() {
       if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= all.length || toIdx < 0 || toIdx >= all.length) return;
       const [moved] = all.splice(fromIdx, 1);
       all.splice(toIdx, 0, moved);
-      API.putDatasetOrder(all.map((i) => i.name).filter(Boolean)).catch((err) => showStatus(false, `Dataset order not saved: ${describeError(err)}`));
+      API.putDatasetOrder(all.map((i) => i.name).filter(Boolean)).then(datasetOrderSaved).catch((err) => showStatus(false, `Dataset order not saved: ${describeError(err)}`));
       renderSidebar();
     }
     let dragFromIdx = null;
@@ -313,6 +313,16 @@ function resetEditingState() {
 // Back/Forward walk the objects you've visited. Every user-initiated navigation goes
 // through navigateTo(), which asks before discarding unsaved edits.
 // ---------------------------------------------------------------------------
+
+// The order lives in study.yaml: an open study must not save the old one back.
+async function datasetOrderSaved() {
+  if (!isSelected("study", "study")) return;
+  if (!state.dirty) return selectItem("study", "study", { replace: true });
+  const { data, seen } = await API.get("study", "study");
+  state.working.dataset_order = data.dataset_order;
+  state.loaded.dataset_order = data.dataset_order;
+  state.seen = seen;
+}
 
 function hashFor(kind, key) {
   return kind ? `#/${kind}/${encodeKey(key)}` : "#/";
@@ -472,7 +482,7 @@ async function newBlankItem(kind, presetKey, presetPatch) {
   state.savedName = null;
   state.usages = null; // nothing can reference an object that doesn't exist on disk yet
   state.isNew = true;
-  state.seen = vcs.generation;
+  state.seen = "";
   state.raw = false;
   // An unsaved object has no URL of its own yet; leave the hash on the overview so a
   // reload doesn't try to open a file that doesn't exist.

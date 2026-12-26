@@ -162,3 +162,15 @@ def run(s):
         ok, body = builds(s)
         expect(ok, f"builds: {body}")
         expect("LF.BLANKCRF" in s.srv.get("/api/render/xml", raw=True), "new leaf")
+
+    @s.case("R-07", "✎ on a value of a value list renames every reference", "rename")
+    def _(ev):
+        s.open("valuelists", "adlb__aval")
+        old = pg.evaluate("state.working.entries[0].name")
+        pg.locator("button[title^='Rename this entry']").first.click()
+        pg.wait_for_timeout(400)
+        s.answer("RENAMED")
+        ev.append(f"{old}: {s.status()}")
+        expect('name: "RENAMED"' in s.file("valuelists/adlb__aval.yaml"), "renamed")
+        ok, why = builds(s)
+        expect(ok, why)

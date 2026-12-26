@@ -35,7 +35,7 @@ from . import usages as usages_module
 from .cdisc import csv_db, local_standards, nci_evs, standard_csv
 from .findings import finding_dict
 from .setup_tree import new_tree_dir, study_fields, tree_label
-from .vcs_web import GENERATION_HEADER, TreeVcs, add_vcs_routes, recording_route
+from .vcs_web import TreeVcs, add_vcs_routes, data_version, recording_route
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -269,17 +269,15 @@ def create_app(source: Path | None) -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/kinds/{kind}/items/{key:path}")
-    def get_item(kind: str, key: str, response: Response = None):
+    def get_item(kind: str, key: str):
         _require_kind(kind)
-        # Read before the file: what a later PUT sends back as `seen`.
-        if response is not None:  # None: called directly, not over HTTP
-            response.headers[GENERATION_HEADER] = str(app.state.vcs.generation)
         try:
             data = tree.read_object(app.state.root, kind, key)
         except tree.NotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {
             "data": data,
+            "seen": data_version(data),  # a PUT or DELETE sends it back
             "schema": tree.schema_for(kind),
             "usages": usages_module.usages_for(app.state.root, kind, key),
         }
@@ -290,7 +288,7 @@ def create_app(source: Path | None) -> FastAPI:
         key: str,
         data: dict,
         autosave: bool = False,  # its commit waits (vcs_web)
-        seen: int | None = None,  # refused if a pull changed the file since (vcs_web)
+        seen: str | None = None,  # refused if the object changed since (vcs_web)
     ):
         _require_kind(kind)
         try:
@@ -299,10 +297,11 @@ def create_app(source: Path | None) -> FastAPI:
             raise HTTPException(
                 status_code=422, detail=_validation_errors(exc)
             ) from exc
-        return {"ok": True}
+        saved = tree.read_object(app.state.root, kind, key)
+        return {"ok": True, "seen": data_version(saved)}
 
     @app.delete("/api/kinds/{kind}/items/{key:path}")
-    def delete_item(kind: str, key: str, seen: int | None = None):
+    def delete_item(kind: str, key: str, seen: str | None = None):
         _require_kind(kind)
         try:
             tree.delete_object(app.state.root, kind, key)
@@ -354,6 +353,17 @@ def create_app(source: Path | None) -> FastAPI:
     def rename_variable(key: str, body: dict):
         try:
             return rename_module.rename_variable(
+                app.state.root, key, body.get("old", ""), body.get("new", "")
+            )
+        except tree.NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/kinds/valuelists/items/{key:path}/rename-value")
+    def rename_value(key: str, body: dict):
+        try:
+            return rename_module.rename_value(
                 app.state.root, key, body.get("old", ""), body.get("new", "")
             )
         except tree.NotFoundError as exc:

@@ -72,26 +72,21 @@ What was found and why each fix took its shape:
 - [x] Badger / raccoon tips in the web editor and Check dialog, texts in
   `defineyaml_ui/helpers.py` (design log §1 "Helpers").
 
-## Next: git / svn built in (requested 2026-12-26)
+## Done (2026-12-26): git / svn built in
 
-For a tree under git or svn, in both editors. All settings per user and tree, off by default.
-
-- [ ] Auto-commit after a save, rename, delete, ...: only the files that action changed, with
-  an automatic message (what was done, to which object and fields, by whom).
-- [ ] Automatic pull and push, each on/off. Fast-forward only, or merge too.
-- [ ] Conflicts: ask (mine / theirs per file), or always mine / theirs. Never leave conflict
-  markers in the tree, never force-push.
-- [ ] History per object (YAML file) and for the tree: who, when, which fields; restore an
-  old version.
-- [ ] Test against real git remotes and a real svn repository.
+- [x] Both editors: commit per action with an automatic message, pull, push, conflicts,
+  history and restore. Core design log §9, UI.md "Version control".
+- [x] Web editor: a save is refused if the object changed since it was opened; ✎ renames a
+  value of a value list everywhere (so does the desktop editor).
 
 ## Open
 
-- [ ] Two people editing one tree in the web editor: the last save silently wins. Refuse a
-  save if the file changed since it was opened (the desktop editor does).
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.
-- [ ] Renaming a value-list entry: `rename.rename_value` exists; neither editor offers it yet.
+- [ ] git / svn, not tested: ssh and https remotes and their logins, svnserve and http
+  svn, Windows and macOS, signed commits, submodules, LFS.
+- [ ] Restoring a deleted object from the tree's history.
+- [ ] History of a new or imported tree starts with the user's own first commit.
 - [ ] Not checked: DEFINEXML.md §4.
 
 # Desktop editor (defineyaml-qt)
@@ -101,6 +96,7 @@ missing:
 
 - [ ] Standards / CT browser; scaffolding datasets, codelists and variables from standards.
 - [ ] Autosave.
+- [ ] Commits run on the GUI thread: a slow hook or svn server freezes the window.
 - [ ] GUI binaries: decide the LGPL packaging first (defineyaml-qt/CLAUDE.md).
 - [ ] Split the shared logic out of `defineyaml-ui` so the desktop editor doesn't
   install a web server.

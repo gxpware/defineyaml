@@ -151,10 +151,13 @@ Engine: core §9; `versioning.py` is shared by the editors; `vcs_web.py` is the 
   recording holds a thread lock).
 - **The outcome travels in the `X-Vcs` header**: response bodies, and so clients and
   tests, are unchanged.
-- **A pull can't be saved over** (2026-12-26): the client alone can't promise it, since a
-  save already in flight lands after the pull. GET returns a generation, PUT sends it back
-  as `seen`, and the server answers 409 if a sync or restore changed that file since. One
-  lock covers recorded writes and syncs; it is taken before the engine's locks.
+- **Nobody's change can be saved over** (2026-12-26): a pull's, or another tab's or
+  person's. GET returns `seen`, PUT and DELETE send it back, and the server answers 409 if
+  the object on disk is another one by then. `seen` hashes the data, not the bytes, so
+  `define fmt` in a commit hook is no change. One lock covers recorded writes and syncs; it
+  is taken before the engine's locks.
+- **Saves run one at a time**, and an edit made while one runs stays unsaved: a commit to a
+  server takes seconds.
 - **Save commits waiting autosaves** even with nothing new to write (the recorder alone
   returns early then).
 - **No automatic sync after an autosave**: a sync first commits what is waiting, which

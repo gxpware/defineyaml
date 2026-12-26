@@ -168,7 +168,7 @@ def test_every_writing_route_is_classified():
 
 def test_off_by_default_and_silent(client, root):
     r = method(client, "two")
-    assert r.json() == {"ok": True}
+    assert r.json()["ok"] is True
     assert "x-vcs" not in r.headers
     assert commits(root) == 1
     info = client.get("/api/vcs/status").json()
@@ -294,7 +294,7 @@ def test_a_failing_hook_does_not_fail_the_save(client, root):
     hook.write_text("#!/bin/sh\necho 'nope <b>' >&2\nexit 1\n")
     hook.chmod(0o755)
     r = method(client, "two")
-    assert r.json() == {"ok": True}
+    assert r.json()["ok"] is True
     assert "nope <b>" in said(r)["error"]
     assert "description: two" in (root / "methods" / "m.yaml").read_text()
     assert "nope" in client.get("/api/vcs/status").json()["commit_error"]
@@ -315,7 +315,7 @@ def test_without_version_control_nothing_changes(tmp_path, monkeypatch, missing_
     with Client(root) as client:
         client.put("/api/vcs/settings", json={"auto_commit": True})
         r = method(client, "two")
-        assert r.json() == {"ok": True}
+        assert r.json()["ok"] is True
         assert "x-vcs" not in r.headers
         info = client.get("/api/vcs/status").json()
         assert not info["available"]
@@ -361,9 +361,9 @@ def test_history_changes_text_and_restore(client, root):
     assert (root / "methods" / "sub" / "m2.yaml").read_text() == METHOD
     # a tab that loaded it before the restore can't save over it
     stale = {"name": "M", "type": "Computation", "description": "old tab"}
-    r = client.put("/api/kinds/methods/items/sub/m2", json=stale, params={"seen": 0})
+    r = client.put("/api/kinds/methods/items/sub/m2", json=stale, params={"seen": "0"})
     assert r.status_code == 409
-    assert r.json()["vcs_changed"]
+    assert r.json()["changed_on_disk"]
 
 
 @pytest.mark.parametrize(
@@ -412,7 +412,7 @@ def test_a_pull_reports_what_changed_and_protects_open_edits(pair):
     with Client(mine) as client:
         switch_on(client, auto_pull=True)
         opened = client.get("/api/kinds/methods/items/m")
-        seen = int(opened.headers["x-vcs-generation"])
+        seen = opened.json()["seen"]
         colleague(theirs, "theirs")
         r = client.post("/api/vcs/sync", json={"automatic": True}).json()
         assert r["result"]["state"] == "ok"
@@ -424,9 +424,49 @@ def test_a_pull_reports_what_changed_and_protects_open_edits(pair):
         refused = client.put(url, json=data, params={"seen": seen})
         assert refused.status_code == 409
         assert "theirs" in (mine / "methods" / "m.yaml").read_text()
-        # "Keep mine": saved as of the new generation
-        assert client.put(url, json=data, params={"seen": r["generation"]}).is_success
+        # "Keep mine": saved as of the version now on disk
+        now = client.get(url).json()["seen"]
+        assert client.put(url, json=data, params={"seen": now}).is_success
         assert "mine" in (mine / "methods" / "m.yaml").read_text()
+
+
+def test_two_tabs_cannot_save_over_each_other(tmp_path):
+    """No version control needed. A rewrite that changes no value is no change."""
+    root = tmp_path / "define"
+    shutil.copytree(EXAMPLE, root)
+    url = "/api/kinds/codelists/items/sex"
+    with Client(root) as client:
+        opened = client.get(url).json()
+        first, second = ({**opened["data"], "label": x} for x in ("one", "two"))
+        file = root / "codelists" / "sex.yaml"
+        file.write_text("# reformatted\n" + file.read_text(encoding="utf-8"))
+        saved = client.put(url, json=first, params={"seen": opened["seen"]})
+        assert saved.is_success
+        assert client.get(url).json()["seen"] == saved.json()["seen"]
+        for call in (
+            lambda seen: client.put(url, json=second, params={"seen": seen}),
+            lambda seen: client.delete(url, params={"seen": seen}),
+        ):
+            assert call(opened["seen"]).status_code == 409
+            assert client.get(url).json()["data"]["label"] == "one"
+        again = client.put(url, json=second, params={"seen": saved.json()["seen"]})
+        assert again.is_success
+        # a new object doesn't replace one somebody just made under that name
+        assert client.put(url, json=first, params={"seen": ""}).status_code == 409
+        new = "/api/kinds/codelists/items/brand_new"
+        assert client.put(new, json=first, params={"seen": ""}).is_success
+
+
+def test_rename_value(tmp_path):
+    root = tmp_path / "define"
+    shutil.copytree(EXAMPLE, root)
+    url = "/api/kinds/valuelists/items/adlb__aval"
+    with Client(root) as client:
+        old = client.get(url).json()["data"]["entries"][0]["name"]
+        body = {"old": old, "new": "ALANINE"}
+        assert client.post(f"{url}/rename-value", json=body).is_success
+        assert client.get(url).json()["data"]["entries"][0]["name"] == "ALANINE"
+        assert client.post(f"{url}/rename-value", json=body).status_code == 400
 
 
 def test_conflicts_are_listed_and_resolved(pair):

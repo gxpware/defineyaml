@@ -485,6 +485,13 @@ function renderEditor() {
     }
   }
 
+  // One at a time, or the second would seem to save over the first.
+  function doSave(options) {
+    const run = savesRunning.then(() => saveNow(options));
+    savesRunning = run.catch(() => {});
+    return run;
+  }
+
   // A changed Name on a saved dataset/codelist is a rename: references resolve by name,
   // so writing name: alone would break every one of them. The rest of the object saves
   // under the old name, then rename.py renames it and rewrites the references (and
@@ -492,7 +499,9 @@ function renderEditor() {
   // pre-save of a tree operation) saves everything but the name - renaming mid-typing
   // would rewrite the whole tree on every pause. Returns true when the disk is current
   // (a kept name change aside).
-  async function doSave({ keepName = false, autosave = false } = {}) {
+  async function saveNow({ keepName = false, autosave = false } = {}) {
+    const open = state.selection;
+    if (!open || open.kind !== kind || open.key !== key) return true; // left while an earlier save ran: discarding was confirmed
     if (vcsHeld()) {
       showStatus(false, "Not saved: the file changed on disk. Choose Reload or Keep mine first.");
       return false;
@@ -519,9 +528,13 @@ function renderEditor() {
     }
     saveBtn.disabled = true;
     clear(errorBox);
+    const { edits, working } = state;
     try {
-      await API.save(kind, key, payload, { seen: state.seen, autosave: autosave ? 1 : null });
-      if (renaming && !keepName) {
+      const saved = await API.save(kind, key, payload, { seen: state.seen, autosave: autosave ? 1 : null });
+      if (state.working !== working) return true; // left, or reloaded, meanwhile
+      state.seen = saved.seen;
+      const more = state.edits !== edits; // typed while it was saving: still unsaved
+      if (renaming && !keepName && !more) {
         const body = { new_name: newName };
         const newKey = followingKey(key, oldName, newName);
         if (newKey && newKey !== key) body.new_key = newKey;
@@ -550,13 +563,13 @@ function renderEditor() {
       if (kind === "documents") refreshDocumentsCache();
       if (kind === "datasets" || kind === "valuelists" || kind === "codelists") refreshRefsCache();
       state.isNew = false;
-      state.dirty = renaming;
+      state.dirty = renaming || more;
       updateDirtyIndicator();
       await loadKindItems(kind);
       renderSidebar();
       return true;
     } catch (err) {
-      if (err.body && err.body.vcs_changed) {
+      if (err.body && err.body.changed_on_disk) {
         vcsHold(kind, key);
         showStatus(false, "Not saved: the file changed on disk. Choose Reload or Keep mine first.");
         return false;

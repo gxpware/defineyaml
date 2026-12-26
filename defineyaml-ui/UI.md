@@ -131,6 +131,8 @@ automatic is **off** until switched on, per user and tree:
 - **After a pull** the sidebar and the open object are reloaded. An object with unsaved
   edits is left alone: **Reload** drops them, **Keep mine** lets the next Save replace the
   new version. The server refuses a save made without that choice.
+  The same happens, with or without version control, if someone else saved the object
+  after you opened it.
 - **History** (on an object): who, when, the message, and each change as where / before /
   after; the full YAML of a version; uncommitted changes first. Follows renames.
   **Restore this version** brings the file back, comments included; refused while the

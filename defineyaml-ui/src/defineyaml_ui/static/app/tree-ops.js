@@ -10,11 +10,13 @@
 // rename.py rewrites every reference across the tree), so an unsaved edit would be lost
 // when the object reloads. Returns false when the save didn't go through.
 async function saveBeforeTreeOperation() {
-  if (!state.dirty) return true;
-  if (!currentSave) return false;
-  if (!(await currentSave({ keepName: true }))) {
-    showStatus(false, "Save failed - fix the errors before renaming.");
-    return false;
+  while (state.dirty) { // again if more was typed while it saved
+    if (!currentSave) return false;
+    if (!(await currentSave({ keepName: true }))) {
+      showStatus(false, "Save failed - fix the errors before renaming.");
+      return false;
+    }
+    if (state.pendingRename) break; // only the kept name change is left
   }
   return true;
 }
@@ -143,6 +145,23 @@ async function renameVariableEverywhere(item) {
   try {
     const r = await API.renameVariable(key, oldName, newName);
     await reloadAfterTreeOperation("datasets", key);
+    showStatus(true, `Renamed ${oldName} to ${newName}${describeUpdated(r.updated)}.`);
+  } catch (e) {
+    showStatus(false, describeError(e));
+  }
+}
+
+// The same for one value of a value list: DATASET.VARIABLE.VALUE refs follow.
+async function renameValueEverywhere(item) {
+  if (!(await saveBeforeTreeOperation())) return;
+  const oldName = item.name;
+  const taken = (state.working.entries || []).map((e) => e.name).filter((n) => n && n !== oldName);
+  const newName = await promptUniqueValue(`Rename value ${oldName} - and every reference to it - to:`, oldName, taken, "Rename value");
+  if (newName == null || newName === oldName) return;
+  const { key } = state.selection;
+  try {
+    const r = await API.renameValue(key, oldName, newName);
+    await reloadAfterTreeOperation("valuelists", key);
     showStatus(true, `Renamed ${oldName} to ${newName}${describeUpdated(r.updated)}.`);
   } catch (e) {
     showStatus(false, describeError(e));
