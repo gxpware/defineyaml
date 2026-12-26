@@ -81,8 +81,11 @@ function renderOverview(notice) {
     [["Alt", "←"], "Back to the previous object"],
     [["Esc"], "Close a dialog / clear the filter"],
   ].map(([keys, what]) => el("div", { class: "shortcut" }, [el("span", {}, keys.map((k) => el("kbd", {}, k))), el("span", {}, what)]))));
+  wrap.appendChild(el("div", { id: "helpers-restore" }));
   editorEl.appendChild(wrap);
   renderCheckSummary();
+  renderHelpersRestore();
+  scheduleHelpers();
 }
 
 function revealGroup(kind) {
@@ -554,6 +557,7 @@ function renderEditor() {
   }
 
   currentSave = doSave;
+  scheduleHelpers();
 }
 
 function renderErrors(box, err) {

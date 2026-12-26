@@ -53,6 +53,7 @@ function notifyDirty() {
 
 function updateDirtyIndicator() {
   const el = document.getElementById("dirty-indicator");
+  if (state.dirty !== helperDirty) scheduleHelpers();
   if (!el) return;
   if (state.pendingRename) el.textContent = "Name change - press Save to rename everywhere";
   else el.textContent = state.dirty ? (state.autosave ? "saving…" : "unsaved changes") : "";

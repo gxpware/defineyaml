@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import tempfile
 from contextlib import asynccontextmanager, redirect_stdout
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -26,7 +27,7 @@ from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 from defineyaml.xml_import import ImportError_, import_define_xml
 
-from . import codelist_links, standard_scaffold, where_values
+from . import codelist_links, helpers, standard_scaffold, where_values
 from . import config as editor_config
 from . import copy_variables as copy_variables_module
 from . import rename as rename_module
@@ -429,6 +430,12 @@ def create_app(source: Path | None) -> FastAPI:
     @app.put("/api/state")
     def put_editor_state(data: dict):
         return state_module.update_state(app.state.root, data)
+
+    @app.post("/api/helpers")
+    def get_helper_tips(context: dict):
+        # POST only because the context carries the whole open object; reads nothing
+        # from the tree and writes nothing (helpers.py).
+        return {"tips": [asdict(t) for t in helpers.tips_for(context)]}
 
     @app.get("/api/render/xml")
     def render_xml():

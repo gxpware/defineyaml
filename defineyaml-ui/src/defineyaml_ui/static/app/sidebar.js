@@ -260,6 +260,7 @@ function renderSidebar() {
   }
   if (q && !shown) tree.appendChild(el("div", { class: "sidebar-no-match" }, `Nothing matches “${sidebarFilter.trim()}”.`));
   tree.scrollTop = scroll;
+  scheduleHelpers();
 }
 
 function itemBadges(badges) {

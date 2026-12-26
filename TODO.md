@@ -62,7 +62,14 @@ What was found and why each fix took its shape:
 - [x] `defineyaml/tools/core_check.py`: runs the CDISC rules engine, or compares two
   define.xml through its reader.
 
+## Done (2026-12-26): editor helpers
+
+- [x] Badger / raccoon tips in the web editor and Check dialog, texts in
+  `defineyaml_ui/helpers.py` (design log §1 "Helpers").
+
 ## Open
+
+- [ ] A native UI should show the same helpers through `helpers.tips_for`.
 
 - [ ] Lint: a where clause's other-dataset variable must belong to a subject-level dataset
   (§4.5.1). Needs a reliable "subject-level" test.

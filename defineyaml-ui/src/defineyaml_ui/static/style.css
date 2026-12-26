@@ -1204,3 +1204,16 @@ td.mono, .link-dialog .mono { font-family: var(--mono); font-size: 12px; }
   margin: 8px 0 4px; padding: 6px 10px; border-left: 3px solid var(--accent);
   background: var(--accent-bg); font-family: var(--mono); font-size: 12px; white-space: pre-wrap;
 }
+
+/* Helpers: last in the sidebar's column, so the tree above gives up the room. */
+#helpers { flex: none; border-top: 1px solid var(--border); padding: 8px 14px 6px; font-size: 12px; color: var(--text); }
+.helper-tip, .helper-line { display: flex; align-items: flex-start; gap: 8px; }
+.helper-face { flex: none; font-size: 16px; line-height: 1.3; }
+.helper-text { min-width: 0; overflow-wrap: anywhere; }
+.helper-buttons { display: flex; justify-content: flex-end; gap: 12px; margin-top: 4px; }
+.helper-buttons .link-btn { font-size: 11px; }
+/* .link-btn's `all: unset` drops the focus ring. */
+.helper-buttons .link-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.helper-line { margin-bottom: 8px; font-size: 12px; color: var(--text-dim); }
+#helpers-restore { margin-top: 24px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

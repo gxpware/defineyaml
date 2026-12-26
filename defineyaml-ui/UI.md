@@ -25,6 +25,11 @@
 - Tables with 12+ rows get **Filter rows**. Name and row actions stay visible when
   scrolling sideways. Follows the system light/dark setting.
 
+- **Helpers**: at the foot of the sidebar a 🦡 badger (rules) or 🦝 raccoon (mess, next
+  steps) gives a tip about what's open; **Next tip** cycles. The Check dialog adds one
+  line above its results. **Hide** turns both off (remembered per tree); **Show
+  helpers** on the overview brings them back. They never change or replace a message.
+
 ## Checking and output
 
 - **define.html ↗ / define.xml ↗** build the tree on demand. A broken reference shows
