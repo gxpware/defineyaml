@@ -8,13 +8,14 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
-    QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from defineyaml import tree
+
+from .dataset_tree import DatasetTree
 
 _ROLE = Qt.ItemDataRole.UserRole
 
@@ -35,7 +36,7 @@ class Sidebar(QWidget):
         self.filter.textChanged.connect(self._apply_filter)
         self.filter.returnPressed.connect(self._open_first)
         box.addWidget(self.filter)
-        self.tree = QTreeWidget()
+        self.tree = DatasetTree()
         self.tree.setHeaderHidden(True)
         self.tree.setAccessibleName("Objects of the tree")
         self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -71,6 +72,7 @@ class Sidebar(QWidget):
                 child = QTreeWidgetItem(node, [label])
                 child.setToolTip(0, f"{item['label']}\n{item['key']}.yaml")
                 child.setData(0, _ROLE, (spec.kind, item["key"]))
+                self.tree.mark(child, spec.kind, item)
             node.setExpanded(
                 spec.kind in expanded or (first and spec.kind == "datasets")
             )

@@ -96,3 +96,11 @@ def rename_variable(root: Path, key: str, old: str, new: str) -> dict:
 
 def rename_entry(root: Path, kind: str, old: str, new: str) -> dict:
     return renaming.rename_entry(root, kind, old, new)
+
+
+def set_dataset_order(root: Path, names: list[str]) -> None:
+    """study.yaml's dataset_order: (names, not file keys), as the web editor writes it.
+    Raises tree.NotFoundError or a validation error."""
+    study = tree.read_object(root, "study", "study")
+    study["dataset_order"] = names
+    tree.save_object(root, "study", "study", study)

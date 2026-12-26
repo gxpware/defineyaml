@@ -11,6 +11,7 @@ from typing import Any
 from defineyaml import oid as oidmod
 from defineyaml import tree
 from defineyaml.io.yaml_io import LOAD_ERRORS
+from defineyaml_ui import where_values
 
 _PATH_KINDS = ("methods", "comments", "whereclauses")
 _ENTRY_KINDS = ("documents", "standards")
@@ -49,9 +50,17 @@ class RefIndex:
     def __init__(self, root: Path):
         self.root = root
         self._cache: dict[str, dict[str, Target]] = {}
+        self._values: dict[str, dict] = {}
 
     def invalidate(self) -> None:
         self._cache.clear()
+        self._values.clear()
+
+    def value_options(self, variable: str) -> dict:
+        """What a condition on DATASET.VARIABLE can compare against."""
+        if variable not in self._values:
+            self._values[variable] = where_values.value_options(self.root, variable)
+        return self._values[variable]
 
     def names(self, target: str, *, dataset: str = "") -> list[str]:
         """Completion candidates. `dataset` scopes "variables" and "valuelists"."""

@@ -39,6 +39,8 @@ _FAILURES = (
 class TreeActions:
     """Mixed into MainWindow."""
 
+    failures = _FAILURES
+
     # -- background work ----------------------------------------------------------
     def run_task(self, what: str, work, done, failed=None) -> None:
         def finish(callback, value) -> None:

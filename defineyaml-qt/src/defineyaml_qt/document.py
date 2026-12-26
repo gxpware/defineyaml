@@ -124,11 +124,7 @@ class Document:
             if required and isinstance(value, list):
                 return value
             return MISSING
-        if (
-            default is not MISSING
-            and same(value, default)
-            and (self.get(path) is MISSING or base is MISSING)
-        ):
+        if default is not MISSING and same(value, default) and not same(base, default):
             return MISSING
         return value
 
@@ -152,6 +148,8 @@ class Document:
         if lookup(node, (last,)) is not MISSING:
             del node[last]
         parent = path[:-1]
+        if self.kind == "codelists" and parent == ("external",):
+            return  # `external:` is what makes the codelist a dictionary one
         if (
             parent
             and node == {}
@@ -165,13 +163,18 @@ class Document:
         try:
             tree.validate(self.kind, self.data)
         except ValidationError as exc:
-            return [
-                (
-                    _data_path(self.data, e["loc"]),
-                    e["msg"].removeprefix("Value error, "),
+            found = exc.errors()
+            # a union reports every branch it tried; keep the one that was meant
+            meant = [e for e in found if _fits(self.data, e["loc"])]
+            return list(
+                dict.fromkeys(
+                    (
+                        _data_path(self.data, e["loc"]),
+                        e["msg"].removeprefix("Value error, "),
+                    )
+                    for e in meant or found
                 )
-                for e in exc.errors()
-            ]
+            )
         except (ValueError, TypeError) as exc:
             return [((), str(exc))]
         return []
@@ -200,6 +203,29 @@ class Document:
     def reload(self) -> None:
         fresh = Document.open(self.root, self.kind, self.key)
         self.__dict__.update(fresh.__dict__)
+
+
+def _fits(data: Any, loc: tuple) -> bool:
+    """Whether the union branches named in an error location match the data."""
+    for part in loc:
+        child = lookup(data, (part,))
+        if child is not MISSING:
+            data = child
+        elif not isinstance(part, str):
+            continue
+        elif part.startswith("list["):
+            if not isinstance(data, list):
+                return False
+        elif part in ("str", "int", "float"):
+            if type(data).__name__ != part:
+                return False
+        elif part[:1].isupper():  # a model
+            if not isinstance(data, dict):
+                return False
+            keys = {"RefByOid": "oid", "WhereAny": "any", "PageRange": "first"}
+            if part in keys and keys[part] not in data:
+                return False
+    return True
 
 
 def _data_path(data: Any, loc: tuple) -> FieldPath:

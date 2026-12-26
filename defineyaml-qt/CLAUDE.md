@@ -12,19 +12,26 @@ and add a browser engine. Widgets read and write the files in the user's own pro
   So `packaging/define.spec` excludes Qt; settle the licence question before shipping GUI
   binaries. Not reviewed by a lawyer.
 - `defineyaml_ui` is used for logic only (`rename`, `usages`, `config`, `findings`,
-  `setup_tree`), never `server` / `serve` / `access`; `test_qt_app.py` checks that no
+  `setup_tree`, `codelist_links`, `copy_variables`, `where_values`), never `server` / `serve` / `access`; `test_qt_app.py` checks that no
   server module is loaded and nothing binds or listens. The dependency still installs
   fastapi and uvicorn: splitting the logic out of `defineyaml-ui` would remove that.
 
 ## Shape
 
 `document.py`, `schema.py`, `values.py`, `refs.py`, `checks.py`, `operations.py` have no
-widgets. `widgets.py` -> `forms.py` / `listmodel.py`, `tables.py` -> `editor.py` -> `mainwindow.py` +
-`actions.py`.
+widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / `listmodel.py`,
+`tables.py` -> `editor.py` -> `mainwindow.py` + `actions.py`, `edit_actions.py`, `watch.py`.
 
 - **Forms are generated from the pydantic models**; `schema.py` holds the only overrides.
   A new model field appears without code here. A value whose shape the widget can't hold
   is shown as YAML text.
+- **Complete means tested** (`test_qt_complete.py`): every field of every model reachable
+  from the ten kinds is set and cleared through its widget and read back from the file.
+  The list of fields allowed to be YAML text (`YAML_ALLOWED`) is empty; keep it so. A new
+  cross-field rule goes into the test's `BEFORE`, a new value type into its `_sample`.
+- **What rewrites other files is not undoable** (link, unlink, copy, dataset order,
+  rename): it needs saved tabs, writes through the same code as the web editor, and
+  rereads the tabs. Codelist content switching stays in one file, so it is an undo step.
 - **The data is the state.** Widgets show the plain dict and emit only on user input;
   every edit is a `SetValue(path, old, new)` on the tab's undo stack. An untouched field
   is never converted, so it can't be altered.
@@ -42,4 +49,10 @@ widgets. `widgets.py` -> `forms.py` / `listmodel.py`, `tables.py` -> `editor.py`
   stack gets it.
 - A closed drop-down changes value on mouse wheel while scrolling a form (`ComboBox`).
 - `setCurrentIndex` on a table can extend the selection: pass `ClearAndSelect`.
+- A union field reports an error per branch; `Document.errors` keeps the branch the data
+  looks like.
+- An optional field set back to its default drops the key unless the loaded file spelled
+  the default out.
+- An empty `any:` branch is `[]` in the data whichever form is chosen; the widget keeps
+  the chosen form.
 - Offscreen Qt prints `propagateSizeHints` warnings; harmless.

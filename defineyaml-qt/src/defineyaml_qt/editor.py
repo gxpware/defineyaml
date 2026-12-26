@@ -9,9 +9,12 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QApplication,
+    QFrame,
+    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QScrollArea,
     QSplitter,
     QVBoxLayout,
@@ -21,6 +24,8 @@ from PySide6.QtWidgets import (
 from defineyaml import tree
 from defineyaml.models import (
     DocumentsFile,
+    ExternalCodeListDef,
+    RangeCheck,
     StandardsFile,
     Variable,
     derive_linked_terms,
@@ -29,9 +34,11 @@ from defineyaml.models import (
 
 from .document import Document, FieldPath, same
 from .forms import Form
+from .inputs import ConditionsEditor, conditions_accept
 from .refs import RefIndex
 from .schema import MAIN_LIST, FieldSpec, describe
 from .tables import ListEditor
+from .widgets import ComboBox
 
 
 class SetValue(QUndoCommand):
@@ -61,8 +68,57 @@ class SetValue(QUndoCommand):
         self.editor.apply(self.path, self.old)
 
 
+class ReplaceData(QUndoCommand):
+    """Swap the whole object, for changes that reshape it (codelist kind)."""
+
+    def __init__(self, editor: ObjectEditor, text: str, new: dict):
+        super().__init__(text)
+        self.editor = editor
+        self.old = copy.deepcopy(editor.document.data)
+        self.new = copy.deepcopy(new)
+
+    def redo(self) -> None:
+        self.editor.replace(self.new)
+
+    def undo(self) -> None:
+        self.editor.replace(self.old)
+
+
+class Banner(QFrame):
+    """The quiet note that the file changed under the editor."""
+
+    reload = Signal()
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("banner")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 4, 6, 4)
+        self.label = QLabel()
+        self.label.setWordWrap(True)
+        row.addWidget(self.label, 1)
+        self.reload_button = QPushButton("Reload")
+        self.reload_button.clicked.connect(lambda _=False: self.reload.emit())
+        row.addWidget(self.reload_button)
+        dismiss = QPushButton("Keep mine")
+        dismiss.setToolTip("Hide this; Save will still ask before overwriting")
+        dismiss.clicked.connect(lambda _=False: self.hide())
+        row.addWidget(dismiss)
+        self.hide()
+
+    def show_change(self, message: str, *, reloadable: bool) -> None:
+        self.label.setText(message)
+        self.reload_button.setVisible(reloadable)
+        self.show()
+
+
 class ObjectEditor(QWidget):
     changed = Signal()
+    reload_requested = Signal(object)  # editor
+    kind_requested = Signal(object, bool)  # editor, external
+    link_requested = Signal(object)
+    unlink_requested = Signal(object)
+    copy_requested = Signal(object)
     goto_requested = Signal(object)  # refs.Target
     message = Signal(str)
     rename_row_requested = Signal(object, int)  # editor, row
@@ -78,7 +134,11 @@ class ObjectEditor(QWidget):
         box = QVBoxLayout(self)
         title = QLabel(f"{document.path.relative_to(document.root).as_posix()}")
         title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        title.setProperty("quiet", True)
         box.addWidget(title)
+        self.banner = Banner()
+        self.banner.reload.connect(lambda: self.reload_requested.emit(self))
+        box.addWidget(self.banner)
         self.error_list = QListWidget()
         self.error_list.setAccessibleName("Validation errors")
         self.error_list.itemActivated.connect(self._go_to_error)
@@ -107,7 +167,13 @@ class ObjectEditor(QWidget):
         linked = isinstance(self.document.data.get("linked_to"), str)
         if main and not isinstance(self.document.data.get(main, []), list):
             main = None  # wrong shape: the form offers it as YAML
+        if model.__name__ == "WhereClauseDef" and not conditions_accept(
+            self.document.data.get("conditions", [])
+        ):
+            main = None
         skip = (main,) if main else ()
+        if self.document.kind == "codelists":
+            self.body.addWidget(self._codelist_bar(model, linked))
         self.form = Form(self, model, columns=3 if main else 2, skip=skip)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -120,7 +186,10 @@ class ObjectEditor(QWidget):
             self.linked_view.setAccessibleName("Terms derived from the linked codelist")
         if main:
             item_model = next(s.model for s in describe(model) if s.name == main)
-            self.listing = ListEditor(self, item_model, main=True)
+            if item_model is RangeCheck:
+                self.listing = ConditionsEditor(self)
+            else:
+                self.listing = ListEditor(self, item_model, main=True)
             self.listing.set_path((main,))
         second = self.listing or self.linked_view
         self.split = None
@@ -138,6 +207,71 @@ class ObjectEditor(QWidget):
         self.refresh()
         if self.split and self.isVisible():
             QTimer.singleShot(0, self._size_split)
+
+    def _codelist_bar(self, model, linked: bool) -> QWidget:
+        bar = QWidget()
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(QLabel("Content"))
+        self.kind_box = ComboBox()
+        self.kind_box.addItems(["Terms", "External dictionary"])
+        self.kind_box.setAccessibleName("Codelist content")
+        external = model is ExternalCodeListDef
+        self.kind_box.setCurrentIndex(int(external))
+        self.kind_box.activated.connect(
+            lambda i: self.kind_requested.emit(self, bool(i))
+        )
+        row.addWidget(self.kind_box)
+        self.link_button = QPushButton("Link...")
+        self.link_button.setToolTip("Take the terms from another codelist's decodes")
+        self.link_button.clicked.connect(lambda _=False: self.link_requested.emit(self))
+        self.unlink_button = QPushButton("Unlink")
+        self.unlink_button.setToolTip("Keep the terms and drop the link")
+        self.unlink_button.clicked.connect(
+            lambda _=False: self.unlink_requested.emit(self)
+        )
+        row.addWidget(self.link_button)
+        row.addWidget(self.unlink_button)
+        self.link_button.setVisible(not external and not linked)
+        self.unlink_button.setVisible(linked)
+        row.addStretch()
+        return bar
+
+    def switch_kind(self, external: bool) -> None:
+        """Terms <-> external dictionary, as one undo step."""
+        self.commit_pending()
+        old, new = self.document.data, {}
+        drop = ("terms", "linked_to") if external else ("external",)
+        added = "external" if external else "terms"
+        for key, value in old.items():
+            if key not in drop:
+                new[key] = value
+            elif added not in new:
+                new[added] = {} if external else []
+        if added not in new:
+            new[added] = {} if external else []
+        self.undo_stack.push(ReplaceData(self, "change codelist content", new))
+
+    def replace(self, data: dict) -> None:
+        self.document.data = copy.deepcopy(data)
+        self._built_for = None
+        self.refresh()
+        self.changed.emit()
+
+    def can_copy_variables(self, model) -> bool:
+        return self.document.kind == "datasets" and model is Variable
+
+    def copy_variables(self) -> None:
+        self.copy_requested.emit(self)
+
+    def value_suggestions(self, variable: str, dataset: str) -> tuple[list, str]:
+        """([(code, decode)], a note) for a condition on `variable`."""
+        if not variable or variable.startswith("oid:"):
+            return [], ""
+        ref = variable if "." in variable else f"{dataset}.{variable}"
+        options = self.refs.value_options(ref)
+        terms = [(t["code"], t.get("decode")) for t in options["terms"]]
+        return terms, options["message"] or ""
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -203,7 +337,12 @@ class ObjectEditor(QWidget):
         self.undo_stack.push(SetValue(self, path, new, session))
 
     def edit_list(self, path: FieldPath, items: list) -> None:
-        required = path == (MAIN_LIST.get(self.model_class),)
+        # an emptied main list stays as [] only where the file must have the key
+        model = self.model_class
+        required = path == (MAIN_LIST.get(model),) and any(
+            s.name == path[0] and (s.required or s.name == "terms")
+            for s in describe(model)
+        )
         new = self.document.normalized(path, items, [], required)
         if not same(new, self.document.get(path)):
             self.undo_stack.push(SetValue(self, path, new, -1))

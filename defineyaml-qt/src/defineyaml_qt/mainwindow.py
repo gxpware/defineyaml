@@ -25,13 +25,14 @@ from defineyaml_ui import config
 from .actions import TreeActions
 from .check_dock import CheckPanel
 from .document import ChangedOnDiskError, Document
+from .edit_actions import EditActions
 from .editor import ObjectEditor
 from .launcher import Launcher
 from .refs import RefIndex, Target
 from .sidebar import Sidebar
 
 
-class MainWindow(TreeActions, QMainWindow):
+class MainWindow(TreeActions, EditActions, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.root: Path | None = None
@@ -73,6 +74,7 @@ class MainWindow(TreeActions, QMainWindow):
         self.launcher.new_tree.connect(self.new_tree_dialog)
         self.launcher.import_tree.connect(self.import_dialog)
         self._make_actions()
+        self.init_editing()
         self.statusBar().showMessage("")
 
         settings = QSettings()
@@ -259,6 +261,7 @@ class MainWindow(TreeActions, QMainWindow):
         editor.message.connect(lambda m: self.statusBar().showMessage(m, 6000))
         editor.rename_row_requested.connect(self.rename_row)
         self.editors[(document.kind, document.key)] = editor
+        self.connect_editor(editor)
         self.undo_group.addStack(editor.undo_stack)
         self.tabs.addTab(editor, "")
         self.tabs.setCurrentWidget(editor)
@@ -305,6 +308,7 @@ class MainWindow(TreeActions, QMainWindow):
         editor.hide()
         editor.deleteLater()
         self._retitle()
+        self.watch_files()
 
     def close_tab(self, index: int) -> bool:
         editor = self.tabs.widget(index)
@@ -453,6 +457,7 @@ class MainWindow(TreeActions, QMainWindow):
         self.sidebar.load(self.root)
         self.checks.mark_stale()
         self._retitle()
+        self.check_disk()
 
     def reload_current(self) -> None:
         editor = self.current()
