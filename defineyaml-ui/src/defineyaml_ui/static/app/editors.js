@@ -36,6 +36,10 @@ const EDITORS = {
       textField("Originator", working.odm.originator, (v) => (working.odm.originator = v)),
       textField("Source System", working.odm.source_system, (v) => (working.odm.source_system = v)),
       textField("Source System Version", working.odm.source_system_version, (v) => (working.odm.source_system_version = v)),
+      textField("Schema Location", working.odm.schema_location, (v) => (working.odm.schema_location = v), { hint: "xsi:schemaLocation, e.g. http://www.cdisc.org/ns/def/v2.1 define2-1-0.xsd. Leave blank to omit." }),
+      textField("Language", working.odm.language, (v) => {
+        if (v) working.odm.language = v; else delete working.odm.language;
+      }, { placeholder: "en", hint: "The language of every plain text here (xml:lang). Other languages go in Translations. FDA submissions are English." }),
       textField("Stylesheet href", working.odm.stylesheet, (v) => (working.odm.stylesheet = v), { hint: "Path to define2-1.xsl, e.g. ../stylesheets/define2-1.xsl. Leave blank to omit." }),
       selectField("Context", working.odm.context || "Submission", ["Submission", "Other"], (v) => {
         if (v === "Submission") delete working.odm.context; else working.odm.context = v;
@@ -163,6 +167,7 @@ const EDITORS = {
         hint: "Dataset labels are capped at 40 characters in xpt v5.",
       }),
     ]));
+    meta.appendChild(translationsField(working, [["label", "Label"]]));
     meta.appendChild(el("div", { class: "two-col" }, [
       selectField("Class", working.class, enumOptions(ENUMS.item_group_classes, working.class), (v) => (working.class = v), {
         hint: "def:Class. Leave blank only for a non-standard ADaM dataset (Define-XML 2.1 §5.3.11.2).",
@@ -296,6 +301,7 @@ const EDITORS = {
     ]));
     wrap.appendChild(selectField("Data Type", working.type, ["text", "integer", "float"], (v) => (working.type = v)));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "CodeList/Description (optional)." }));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
 
     // Define-XML's three CodeList shapes. The model discriminates the first two purely on
     // whether the terms carry Decode (EnumeratedCodeList._check_decode_uniform); "external"
@@ -348,7 +354,10 @@ const EDITORS = {
         working.terms = working.terms || [];
         for (const t of working.terms) {
           if (next === "decoded" && t.decode == null) t.decode = "";
-          if (next === "enumerated") delete t.decode;
+          if (next === "enumerated") {
+            delete t.decode;
+            if (t.translations) delete t.translations.decode;
+          }
         }
       }
       notifyDirty();
@@ -436,6 +445,7 @@ const EDITORS = {
       }),
     ]));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "Required whenever expressions: are present." }));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
     const expressions = optionalList(working, "expressions");
     commitOnEdit(wrap, expressions.commit);
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Formal Expressions"));
@@ -461,6 +471,7 @@ const EDITORS = {
   comments(working) {
     const wrap = el("div", {});
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v)));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
     const cdocs = optionalList(working, "documents");
     commitOnEdit(wrap, cdocs.commit);
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Documents"));
@@ -492,6 +503,7 @@ const EDITORS = {
       }),
     ]));
     wrap.appendChild(textareaField("Description", working.description, (v) => (working.description = v), { hint: "def:ValueListDef/Description (optional)." }));
+    wrap.appendChild(translationsField(working, [["description", "Description"]]));
     if (!working.entries) working.entries = [];
     wrap.appendChild(el("h3", { style: "font-size:13px;margin:14px 0 4px;" }, "Entries"));
     wrap.appendChild(
@@ -520,6 +532,7 @@ const EDITORS = {
       textField("Name", working.name, (v) => (working.name = v)),
       textField("Title", working.title, (v) => (working.title = v)),
     ]));
+    wrap.appendChild(translationsField(working, [["title", "Title"]]));
     wrap.appendChild(el("h4", { class: "sub-heading" }, "Output documents"));
     wrap.appendChild(documentRefsField(working, "analysis_results.documents", { hint: "The submitted output (table, figure or listing), from documents.yaml, by name - one or more." }));
     if (!working.results) working.results = [];

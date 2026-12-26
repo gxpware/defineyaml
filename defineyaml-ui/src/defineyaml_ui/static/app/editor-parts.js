@@ -205,7 +205,12 @@ async function renderCodelistTerms(host, working, opts = {}) {
     { key: "nci_code", label: "NCI Code", kind: "text", disabled: hasCt ? (item) => !!item.code && !inCt(item.code) : undefined },
     { key: "extended", label: "Extended (this term is beyond the standard)", kind: "checkbox" },
     { key: "description", label: "Description", kind: "text", hint: "Optional longer explanation of the term (beyond its Decode)." },
-    { key: "aliases", label: "Aliases", kind: "custom", render: (item, ctx) => aliasesField(item, ctx, { noNci: true, hint: "Sponsor aliases for this term. Its NCI C-code goes in NCI Code, not here." }) }
+    { key: "aliases", label: "Aliases", kind: "custom", render: (item, ctx) => aliasesField(item, ctx, { noNci: true, hint: "Sponsor aliases for this term. Its NCI C-code goes in NCI Code, not here." }) },
+    // A column only once some term has one; card view and ⚙ Columns get to it before that.
+    {
+      key: "translations", label: "Translations", kind: "custom", hidden: !working.terms.some((t) => t.translations),
+      render: (item, ctx) => translationsField(item, withDecode ? [["decode", "Decode"], ["description", "Description"]] : [["description", "Description"]], ctx),
+    }
   );
 
   host.appendChild(

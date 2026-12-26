@@ -35,6 +35,7 @@ function variableFieldSpecs(hints) {
         ? { warn: true, msg: `"${v}" is ODM-valid but not a Define-XML 2.1 data type` } : null),
     },
     { key: "length", label: "Length", kind: "number" },
+    { key: "translations", label: "Translations", kind: "custom", hidden: true, render: (item, ctx) => translationsField(item, [["label", "Label"]], ctx) },
     {
       key: "codelist", label: "Codelist", kind: "ref",
       hint: "Reference by name, or oid:LITERAL. Double-click to search existing codelists or create a new one.",
@@ -157,12 +158,16 @@ function originFields(o) {
     } else {
       textBox.appendChild(textField("Description", o.description, (v) => (o.description = v), { hint: "Optional clarification, e.g. “EDC System” or “From central lab”." }));
     }
+    textBox.appendChild(translationsField(o, [o.type === "Predecessor" ? ["source", "Predecessor"] : ["description", "Description"]]));
   };
   box.appendChild(selectField("Origin Type", o.type, enumOptions(ENUMS.origin_types, o.type), (v) => {
     const text = o.type === "Predecessor" ? o.source : o.description;
     delete o.source; delete o.description;
     o.type = v;
-    if (text) o[v === "Predecessor" ? "source" : "description"] = text;
+    const key = v === "Predecessor" ? "source" : "description";
+    if (text) o[key] = text;
+    const translated = o.translations && (o.translations.source || o.translations.description);
+    if (translated) o.translations = { [key]: translated };
     renderText();
   }, { required: true }));
   renderText();

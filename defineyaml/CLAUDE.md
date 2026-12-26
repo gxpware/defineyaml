@@ -118,11 +118,14 @@ A derived href breaks on non-standard file names, and a wrong href gives a defin
 that looks fine and links nowhere. The title defaults to the file name: stating it twice
 on 40 datasets is noise.
 
-### 7.4 Only `en` text
+### 7.4 Plain strings plus `translations:`
 
-Multi-language text isn't used in submissions, and modelling it would add a key to every
-description. Import fails loudly instead of silently dropping text. Hard to reverse;
-revisit only for a real non-US need.
+Was "only `en` text": FDA submissions are English, so import failed on anything else. But
+the spec allows one `TranslatedText` per language (§5.3.9.1.1), and a full editor has to
+hold them. A text field stays a plain string in the tree's language (`odm.language`);
+other languages sit in a sibling `translations:` map. Rejected: `str | {lang: str}` fields
+- every consumer of a label or description (lint, emitter, editor, scaffolding) would have
+had to handle both shapes. Import still fails rather than drop text.
 
 ### 7.5 Code in methods
 

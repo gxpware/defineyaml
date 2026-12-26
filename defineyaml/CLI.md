@@ -45,7 +45,8 @@ then writes XML.
 ## `define import DEFINE_XML [--destination PATH]`
 
 Explodes an existing define.xml v2.1 into a tree, writing `oid:` overrides only where the
-OID differs from the derived one. Refuses non-`en` text unless `--force-lang-en`.
+OID differs from the derived one. Other languages become `translations:`; text that would
+be lost stops the import unless `--force-lang-en` ([XMLYAML.md](XMLYAML.md) §7).
 
 ## `define fmt [--source PATH] [--check]`
 

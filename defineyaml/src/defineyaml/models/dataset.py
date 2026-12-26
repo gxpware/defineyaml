@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
 from ..ct import ODM_DATA_TYPES, ORIGIN_SOURCES, ORIGIN_TYPES
-from .common import Alias, DefineBaseModel, Ref
+from .common import Alias, DefineBaseModel, Ref, TranslatableModel, Translations
 from .documents import DocumentRef, Pages, PageType, single_or_list
 
 OriginType = Literal[ORIGIN_TYPES]
@@ -14,7 +14,9 @@ OriginSource = Literal[ORIGIN_SOURCES]
 VariableType = Literal[ODM_DATA_TYPES]
 
 
-class Origin(DefineBaseModel):
+class Origin(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("description", "source")
+
     type: OriginType
     # Free descriptive text (e.g. a predecessor "DATASET.VARIABLE"), not an OID
     # reference: Define-XML's def:Origin has no OID slot for it. Predecessor-only -
@@ -37,6 +39,8 @@ class Origin(DefineBaseModel):
     # -> def:DocumentRef* (maxOccurs="unbounded"). document:/pages:/pages_title: is the
     # one-reference shorthand; documents: is for two or more (or several page refs).
     documents: list[DocumentRef] = Field(default_factory=list)
+
+    translations: Translations = Field(default_factory=dict)
 
     def document_refs(self) -> list[DocumentRef]:
         """Every def:DocumentRef of this origin, whichever form it was written in."""
@@ -87,7 +91,9 @@ class Leaf(DefineBaseModel):
     oid: str | None = None  # -> def:leaf/@ID, else LF.<DATASET>
 
 
-class Variable(DefineBaseModel):
+class Variable(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("label",)
+
     name: str
     label: str
     type: VariableType
@@ -118,6 +124,7 @@ class Variable(DefineBaseModel):
     # -> ItemDef/Alias* (§5.3.11.1), e.g. Context="SAS" carrying a SAS name longer than 8
     # characters (§4.3.3.6).
     aliases: list[Alias] = Field(default_factory=list)
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None
 
     def origins(self) -> list[Origin]:
@@ -128,7 +135,9 @@ class Variable(DefineBaseModel):
         return self.origin if isinstance(self.origin, list) else [self.origin]
 
 
-class Dataset(DefineBaseModel):
+class Dataset(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("label",)
+
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     name: str
@@ -166,6 +175,7 @@ class Dataset(DefineBaseModel):
     # -> ItemGroupDef/Alias*; e.g. Context="DomainDescription" naming the parent domain on
     # a SUPPQUAL-shaped domain (confirmed real on the bundled SDTM SUPPDM/SUPPVS datasets).
     aliases: list[Alias] = Field(default_factory=list)
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None
 
     @model_validator(mode="after")

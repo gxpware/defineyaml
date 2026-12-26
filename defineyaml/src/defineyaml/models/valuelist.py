@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import Field
 
-from .common import DefineBaseModel, Ref
+from .common import DefineBaseModel, Ref, TranslatableModel, Translations
 from .dataset import Variable
 from .whereclause import RangeCheck, WhereAny
 
@@ -21,9 +23,12 @@ class ValueListEntry(DefineBaseModel):
     item: ValueItem
 
 
-class ValueListDef(DefineBaseModel):
+class ValueListDef(TranslatableModel):
+    translatable: ClassVar[tuple[str, ...]] = ("description",)
+
     dataset: str
     variable: str
     description: str | None = None  # -> def:ValueListDef/Description (§5.3.9.1)
     entries: list[ValueListEntry]
+    translations: Translations = Field(default_factory=dict)
     oid: str | None = None

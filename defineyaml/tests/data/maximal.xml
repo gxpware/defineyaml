@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="define2-1.xsl"?>
+<!-- Not a sensible study: every element and attribute of Define-XML 2.1 and ARM 1.0 once or
+     more, for test_complete.py. Written in the order `define build` emits. -->
+<ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" xmlns:def="http://www.cdisc.org/ns/def/v2.1"
+     xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:arm="http://www.cdisc.org/ns/arm/v1.0"
+     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     xsi:schemaLocation="http://www.cdisc.org/ns/def/v2.1 define2-1-0.xsd"
+     ODMVersion="1.3.2" FileType="Snapshot" FileOID="DEF.MAX" CreationDateTime="2020-02-02T10:00:00"
+     AsOfDateTime="2020-02-01T10:00:00" Originator="Sponsor" SourceSystem="DefineYAML"
+     SourceSystemVersion="1.0" def:Context="Submission">
+  <Study OID="ST.MAX">
+    <GlobalVariables>
+      <StudyName>MAX</StudyName>
+      <StudyDescription>Everything at once</StudyDescription>
+      <ProtocolName>MAX-001</ProtocolName>
+    </GlobalVariables>
+    <MetaDataVersion OID="MDV.MAX" Name="Study MAX" Description="All of it" def:DefineVersion="2.1.0"
+                     def:CommentOID="COM.MDV">
+      <def:Standards>
+        <def:Standard OID="STD.ADAMIG" Name="ADaMIG" Type="IG" Version="1.3" Status="Final"
+                      def:CommentOID="COM.MDV"/>
+        <def:Standard OID="STD.CDISC.NCI" Name="CDISC/NCI" Type="CT" PublishingSet="ADaM"
+                      Version="2024-03-29" Status="Draft"/>
+        <def:Standard OID="STD.SDTMIG" Name="SDTMIG" Type="IG" Version="3.4" Status="Provisional"/>
+      </def:Standards>
+      <def:AnnotatedCRF>
+        <def:DocumentRef leafID="LF.ACRF"/>
+      </def:AnnotatedCRF>
+      <def:SupplementalDoc>
+        <def:DocumentRef leafID="LF.ADRG"/>
+      </def:SupplementalDoc>
+      <def:ValueListDef OID="VL.ADLB.AVAL">
+        <Description>
+          <TranslatedText xml:lang="en">Values of AVAL</TranslatedText>
+          <TranslatedText xml:lang="lt">AVAL reikšmės</TranslatedText>
+        </Description>
+        <ItemRef ItemOID="IT.ADLB.AVAL.ALT" OrderNumber="1" Mandatory="Yes" KeySequence="3"
+                 MethodOID="MT.DERIVE" Role="Topic" RoleCodeListOID="CL.ROLE">
+          <def:WhereClauseRef WhereClauseOID="WC.ALT"/>
+          <def:WhereClauseRef WhereClauseOID="WC.OTHER"/>
+        </ItemRef>
+        <ItemRef ItemOID="IT.ADLB.AVAL.AST" OrderNumber="2" Mandatory="No" def:IsNonStandard="Yes"
+                 def:HasNoData="Yes">
+          <def:WhereClauseRef WhereClauseOID="WC.RANGE"/>
+        </ItemRef>
+      </def:ValueListDef>
+      <def:WhereClauseDef OID="WC.ALT">
+        <RangeCheck Comparator="EQ" SoftHard="Soft" def:ItemOID="IT.ADLB.PARAMCD">
+          <CheckValue>ALT</CheckValue>
+        </RangeCheck>
+        <RangeCheck Comparator="NE" SoftHard="Soft" def:ItemOID="IT.ADLB.PARAMCD">
+          <CheckValue>AST</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+      <def:WhereClauseDef OID="WC.OTHER" def:CommentOID="COM.JOIN">
+        <RangeCheck Comparator="IN" SoftHard="Soft" def:ItemOID="IT.ADSL.STUDYID">
+          <CheckValue>A</CheckValue>
+          <CheckValue>B</CheckValue>
+        </RangeCheck>
+        <RangeCheck Comparator="NOTIN" SoftHard="Soft" def:ItemOID="IT.ADLB.PARAMCD">
+          <CheckValue>X</CheckValue>
+          <CheckValue>Y</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+      <def:WhereClauseDef OID="WC.RANGE">
+        <RangeCheck Comparator="LT" SoftHard="Soft" def:ItemOID="IT.ADLB.AVAL">
+          <CheckValue>10</CheckValue>
+        </RangeCheck>
+        <RangeCheck Comparator="LE" SoftHard="Soft" def:ItemOID="IT.ADLB.AVAL">
+          <CheckValue>9</CheckValue>
+        </RangeCheck>
+        <RangeCheck Comparator="GT" SoftHard="Soft" def:ItemOID="IT.ADLB.AVAL">
+          <CheckValue>1</CheckValue>
+        </RangeCheck>
+        <RangeCheck Comparator="GE" SoftHard="Soft" def:ItemOID="IT.ADLB.AVAL">
+          <CheckValue>2</CheckValue>
+        </RangeCheck>
+      </def:WhereClauseDef>
+      <ItemGroupDef OID="IG.ADSL" Name="ADSL" SASDatasetName="ADSL" Repeating="No" IsReferenceData="No"
+                    Purpose="Analysis" def:StandardOID="STD.ADAMIG" def:CommentOID="COM.DATA"
+                    def:Structure="One record per subject" def:ArchiveLocationID="LF.ADSL">
+        <Description>
+          <TranslatedText xml:lang="en">Subject-Level Analysis</TranslatedText>
+          <TranslatedText xml:lang="lt">Tiriamųjų analizė</TranslatedText>
+          <TranslatedText xml:lang="en-GB">Subject-Level Analysis (GB)</TranslatedText>
+        </Description>
+        <ItemRef ItemOID="IT.ADSL.STUDYID" OrderNumber="1" Mandatory="Yes" KeySequence="1"/>
+        <ItemRef ItemOID="IT.ADSL.AGE" OrderNumber="2" Mandatory="No"/>
+        <ItemRef ItemOID="IT.ADSL.SEX" OrderNumber="3" Mandatory="No"/>
+        <ItemRef ItemOID="IT.ADSL.TRTSDT" OrderNumber="4" Mandatory="No" MethodOID="MT.DERIVE"/>
+        <ItemRef ItemOID="IT.ADSL.RACE" OrderNumber="5" Mandatory="No"/>
+        <ItemRef ItemOID="IT.ADSL.ARM" OrderNumber="6" Mandatory="No"/>
+        <ItemRef ItemOID="IT.ADSL.SITEID" OrderNumber="7" Mandatory="No"/>
+        <def:Class Name="SUBJECT LEVEL ANALYSIS DATASET"/>
+        <def:leaf ID="LF.ADSL" xlink:href="adsl.xpt">
+          <def:title>adsl.xpt</def:title>
+        </def:leaf>
+      </ItemGroupDef>
+      <ItemGroupDef OID="IG.ADLB" Name="ADLB" SASDatasetName="ADLB" Repeating="Yes" IsReferenceData="No"
+                    Domain="LB" def:IsNonStandard="Yes" def:HasNoData="Yes" Purpose="Tabulation"
+                    def:CommentOID="COM.DATA" def:Structure="One record per test"
+                    def:ArchiveLocationID="LF.ADLB">
+        <Description>
+          <TranslatedText xml:lang="en">Laboratory</TranslatedText>
+          <TranslatedText xml:lang="no">Laboratorium</TranslatedText>
+        </Description>
+        <ItemRef ItemOID="IT.ADLB.PARAMCD" OrderNumber="1" Mandatory="Yes" KeySequence="1" Role="Topic"
+                 RoleCodeListOID="CL.ROLE"/>
+        <ItemRef ItemOID="IT.ADLB.AVAL" OrderNumber="2" Mandatory="No" def:IsNonStandard="Yes"
+                 def:HasNoData="Yes"/>
+        <Alias Context="DomainDescription" Name="Laboratory Test Results"/>
+        <def:Class Name="OCCURRENCE DATA STRUCTURE">
+          <def:SubClass Name="ADVERSE EVENT" ParentClass="OCCURRENCE DATA STRUCTURE"/>
+        </def:Class>
+        <def:leaf ID="LF.ADLB" xlink:href="adlb.xpt">
+          <def:title>Laboratory transport file</def:title>
+        </def:leaf>
+      </ItemGroupDef>
+      <ItemDef OID="IT.ADSL.STUDYID" Name="STUDYID" SASFieldName="STUDYID" DataType="text" Length="12"
+               def:CommentOID="COM.DATA">
+        <Description>
+          <TranslatedText xml:lang="en">Study Identifier</TranslatedText>
+          <TranslatedText xml:lang="lt">Tyrimo numeris</TranslatedText>
+        </Description>
+        <Alias Context="SAS" Name="STUDYIDENTIFIER"/>
+        <def:Origin Type="Predecessor">
+          <Description>
+            <TranslatedText xml:lang="en">DM.STUDYID</TranslatedText>
+            <TranslatedText xml:lang="lt">DM.STUDYID (iš DM)</TranslatedText>
+          </Description>
+        </def:Origin>
+      </ItemDef>
+      <ItemDef OID="IT.ADSL.AGE" Name="AGE" SASFieldName="AGE" DataType="float" Length="8"
+               SignificantDigits="1" def:DisplayFormat="8.1">
+        <Description>
+          <TranslatedText xml:lang="en">Age</TranslatedText>
+          <TranslatedText xml:lang="lt">Amžius</TranslatedText>
+        </Description>
+        <def:Origin Type="Collected" Source="Investigator">
+          <Description>
+            <TranslatedText xml:lang="en">From the CRF</TranslatedText>
+            <TranslatedText xml:lang="lt">Iš anketos</TranslatedText>
+          </Description>
+          <def:DocumentRef leafID="LF.ACRF">
+            <def:PDFPageRef Type="PhysicalRef" PageRefs="4 5" Title="Demographics"/>
+          </def:DocumentRef>
+        </def:Origin>
+      </ItemDef>
+      <ItemDef OID="IT.ADSL.SEX" Name="SEX" SASFieldName="SEX" DataType="text" Length="1">
+        <Description>
+          <TranslatedText xml:lang="en">Sex</TranslatedText>
+        </Description>
+        <CodeListRef CodeListOID="CL.SEX"/>
+        <def:Origin Type="Collected" Source="Subject">
+          <def:DocumentRef leafID="LF.ACRF">
+            <def:PDFPageRef Type="PhysicalRef" FirstPage="6" LastPage="7"/>
+          </def:DocumentRef>
+        </def:Origin>
+      </ItemDef>
+      <ItemDef OID="IT.ADSL.TRTSDT" Name="TRTSDT" SASFieldName="TRTSDT" DataType="integer" Length="8"
+               def:DisplayFormat="DATE9.">
+        <Description>
+          <TranslatedText xml:lang="en">Treatment Start</TranslatedText>
+        </Description>
+        <def:Origin Type="Derived" Source="Sponsor"/>
+      </ItemDef>
+      <ItemDef OID="IT.ADSL.RACE" Name="RACE" SASFieldName="RACE" DataType="text" Length="10">
+        <Description>
+          <TranslatedText xml:lang="en">Race</TranslatedText>
+        </Description>
+        <CodeListRef CodeListOID="CL.RACE"/>
+        <def:Origin Type="Assigned" Source="Vendor"/>
+        <def:Origin Type="Protocol" Source="Sponsor"/>
+      </ItemDef>
+      <ItemDef OID="IT.ADSL.ARM" Name="ARM" SASFieldName="ARM" DataType="text" Length="20">
+        <Description>
+          <TranslatedText xml:lang="en">Arm</TranslatedText>
+        </Description>
+        <def:Origin Type="Not Available"/>
+      </ItemDef>
+      <ItemDef OID="IT.ADSL.SITEID" Name="SITEID" SASFieldName="SITEID" DataType="text" Length="4">
+        <Description>
+          <TranslatedText xml:lang="en">Site</TranslatedText>
+        </Description>
+        <def:Origin Type="Other"/>
+      </ItemDef>
+      <ItemDef OID="IT.ADLB.PARAMCD" Name="PARAMCD" SASFieldName="PARAMCD" DataType="text" Length="8">
+        <Description>
+          <TranslatedText xml:lang="en">Parameter Code</TranslatedText>
+        </Description>
+        <CodeListRef CodeListOID="CL.DICT"/>
+      </ItemDef>
+      <ItemDef OID="IT.ADLB.AVAL" Name="AVAL" SASFieldName="AVAL" DataType="float" Length="8"
+               SignificantDigits="2">
+        <Description>
+          <TranslatedText xml:lang="en">Analysis Value</TranslatedText>
+        </Description>
+        <def:ValueListRef ValueListOID="VL.ADLB.AVAL"/>
+      </ItemDef>
+      <ItemDef OID="IT.ADLB.AVAL.ALT" Name="ALT" SASFieldName="ALT" DataType="float" Length="8"
+               SignificantDigits="2">
+        <Description>
+          <TranslatedText xml:lang="en">Alanine Aminotransferase</TranslatedText>
+          <TranslatedText xml:lang="lt">Alanino aminotransferazė</TranslatedText>
+        </Description>
+      </ItemDef>
+      <ItemDef OID="IT.ADLB.AVAL.AST" Name="AST" SASFieldName="AST" DataType="float" Length="8"
+               SignificantDigits="2">
+        <Description>
+          <TranslatedText xml:lang="en">Aspartate Aminotransferase</TranslatedText>
+        </Description>
+      </ItemDef>
+      <CodeList OID="CL.DICT" Name="DICT" DataType="text" def:StandardOID="STD.CDISC.NCI"
+                def:CommentOID="COM.DATA">
+        <Description>
+          <TranslatedText xml:lang="en">A dictionary</TranslatedText>
+          <TranslatedText xml:lang="lt">Žodynas</TranslatedText>
+        </Description>
+        <ExternalCodeList Dictionary="MedDRA" Version="27.0" ref="local/meddra"
+                          href="http://www.example.org/meddra"/>
+        <Alias Context="Sponsor" Name="D1"/>
+      </CodeList>
+      <CodeList OID="CL.RACE" Name="RACE" DataType="text" SASFormatName="$RACE."
+                def:StandardOID="STD.CDISC.NCI" def:CommentOID="COM.DATA">
+        <EnumeratedItem CodedValue="WHITE" OrderNumber="1" Rank="1">
+          <Alias Context="nci:ExtCodeID" Name="C41261"/>
+          <Description>
+            <TranslatedText xml:lang="en">White</TranslatedText>
+            <TranslatedText xml:lang="lt">Baltaodis</TranslatedText>
+          </Description>
+        </EnumeratedItem>
+        <EnumeratedItem CodedValue="OTHER" OrderNumber="2" Rank="2" def:ExtendedValue="Yes"/>
+        <Alias Context="nci:ExtCodeID" Name="C74457"/>
+      </CodeList>
+      <CodeList OID="CL.ROLE" Name="ROLE" DataType="text" def:IsNonStandard="Yes">
+        <EnumeratedItem CodedValue="Topic" OrderNumber="1"/>
+      </CodeList>
+      <CodeList OID="CL.SEX" Name="SEX" DataType="text" SASFormatName="$SEX."
+                def:IsNonStandard="Yes">
+        <Description>
+          <TranslatedText xml:lang="en">Sex</TranslatedText>
+          <TranslatedText xml:lang="lt">Lytis</TranslatedText>
+        </Description>
+        <CodeListItem CodedValue="F" OrderNumber="1" Rank="1">
+          <Decode>
+            <TranslatedText xml:lang="en">Female</TranslatedText>
+            <TranslatedText xml:lang="lt">Moteris</TranslatedText>
+          </Decode>
+          <Alias Context="nci:ExtCodeID" Name="C16576"/>
+          <Description>
+            <TranslatedText xml:lang="en">Female sex</TranslatedText>
+            <TranslatedText xml:lang="lt">Moteriškoji lytis</TranslatedText>
+          </Description>
+        </CodeListItem>
+        <CodeListItem CodedValue="U" OrderNumber="2" Rank="2" def:ExtendedValue="Yes">
+          <Decode>
+            <TranslatedText xml:lang="en">Unknown</TranslatedText>
+          </Decode>
+        </CodeListItem>
+        <Alias Context="Sponsor" Name="GENDER"/>
+      </CodeList>
+      <MethodDef OID="MT.DERIVE" Name="Derive" Type="Computation">
+        <Description>
+          <TranslatedText xml:lang="en">First exposure date</TranslatedText>
+          <TranslatedText xml:lang="lt">Pirmoji data</TranslatedText>
+        </Description>
+        <FormalExpression Context="SAS">x = 1;</FormalExpression>
+        <def:DocumentRef leafID="LF.ADRG">
+          <def:PDFPageRef Type="NamedDestination" PageRefs="section2" Title="Derivations"/>
+        </def:DocumentRef>
+      </MethodDef>
+      <MethodDef OID="MT.IMPUTE" Name="Impute" Type="Imputation">
+        <Description>
+          <TranslatedText xml:lang="en">Impute the day</TranslatedText>
+        </Description>
+      </MethodDef>
+      <def:CommentDef OID="COM.DATA">
+        <Description>
+          <TranslatedText xml:lang="en">About the data</TranslatedText>
+          <TranslatedText xml:lang="lt">Apie duomenis</TranslatedText>
+        </Description>
+        <def:DocumentRef leafID="LF.ADRG">
+          <def:PDFPageRef Type="PhysicalRef" PageRefs="3"/>
+        </def:DocumentRef>
+      </def:CommentDef>
+      <def:CommentDef OID="COM.JOIN">
+        <Description>
+          <TranslatedText xml:lang="en">Join by USUBJID</TranslatedText>
+        </Description>
+      </def:CommentDef>
+      <def:CommentDef OID="COM.MDV">
+        <Description>
+          <TranslatedText xml:lang="en">About it all</TranslatedText>
+        </Description>
+      </def:CommentDef>
+      <def:leaf ID="LF.ACRF" xlink:href="acrf.pdf">
+        <def:title>Annotated CRF</def:title>
+      </def:leaf>
+      <def:leaf ID="LF.ADRG" xlink:href="adrg.pdf">
+        <def:title>Reviewer's Guide</def:title>
+      </def:leaf>
+      <arm:AnalysisResultDisplays>
+        <arm:ResultDisplay OID="RD.T1" Name="Table 1">
+          <Description>
+            <TranslatedText xml:lang="en">Summary of Age</TranslatedText>
+            <TranslatedText xml:lang="lt">Amžiaus suvestinė</TranslatedText>
+          </Description>
+          <def:DocumentRef leafID="LF.ADRG">
+            <def:PDFPageRef Type="PhysicalRef" PageRefs="10"/>
+          </def:DocumentRef>
+          <arm:AnalysisResult OID="AR.T1.R1" ParameterOID="IT.ADLB.PARAMCD"
+                              AnalysisReason="SPECIFIED IN SAP"
+                              AnalysisPurpose="PRIMARY OUTCOME MEASURE">
+            <Description>
+              <TranslatedText xml:lang="en">Mean age</TranslatedText>
+              <TranslatedText xml:lang="lt">Vidutinis amžius</TranslatedText>
+            </Description>
+            <arm:AnalysisDatasets def:CommentOID="COM.JOIN">
+              <arm:AnalysisDataset ItemGroupOID="IG.ADSL">
+                <def:WhereClauseRef WhereClauseOID="WC.OTHER"/>
+                <arm:AnalysisVariable ItemOID="IT.ADSL.AGE"/>
+              </arm:AnalysisDataset>
+              <arm:AnalysisDataset ItemGroupOID="IG.ADLB">
+                <arm:AnalysisVariable ItemOID="IT.ADLB.AVAL"/>
+              </arm:AnalysisDataset>
+            </arm:AnalysisDatasets>
+            <arm:Documentation>
+              <Description>
+                <TranslatedText xml:lang="en">See the SAP</TranslatedText>
+                <TranslatedText xml:lang="lt">Žr. planą</TranslatedText>
+              </Description>
+              <def:DocumentRef leafID="LF.ADRG">
+                <def:PDFPageRef Type="PhysicalRef" PageRefs="11"/>
+              </def:DocumentRef>
+            </arm:Documentation>
+            <arm:ProgrammingCode Context="SAS 9.4">
+              <arm:Code>proc means; run;</arm:Code>
+              <def:DocumentRef leafID="LF.ADRG">
+                <def:PDFPageRef Type="PhysicalRef" PageRefs="12"/>
+              </def:DocumentRef>
+            </arm:ProgrammingCode>
+          </arm:AnalysisResult>
+        </arm:ResultDisplay>
+      </arm:AnalysisResultDisplays>
+    </MetaDataVersion>
+  </Study>
+</ODM>

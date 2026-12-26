@@ -143,7 +143,7 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
 
 ### Testing
 
-`uat/` - 123 browser cases (see its README). Trap: a page with unsaved edits blocks
+`uat/` - 124 browser cases (see its README). Trap: a page with unsaved edits blocks
 headless navigation on `beforeunload`; the driver must accept the dialog.
 
 ## 2. CT / standards browser

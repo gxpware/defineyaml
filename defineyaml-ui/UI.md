@@ -64,6 +64,10 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
   (it goes back to the single form on close when one plain reference is left). Hidden
   columns add **Aliases** (e.g. a long SAS name) and **Role Codelist**.
 - **Datasets**: Class may be blank only for a non-standard ADaM dataset (amber otherwise).
+- **Translations** ([XMLYAML.md](../defineyaml/XMLYAML.md) §7): under each text (in the
+  variable's **⤢** form, the origin dialog, a term's card) a **Translations** list of
+  field, language and text; closed while empty. A row missing a language or text isn't
+  saved, and says so. Study has **Language** (of the plain texts) and **Schema Location**.
 - **Reordering** (▲/▼ or drag) changes OrderNumber / term order. Dragging datasets in the
   sidebar sets `dataset_order:`.
 - **Codelists**: kind = with Decode / without Decode / external dictionary / linked. The

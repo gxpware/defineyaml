@@ -4,9 +4,9 @@ Walks the subset of ODM 1.3.2 / Define-XML 2.1 / ARM 1.0 this tool models
 and writes the corresponding `define/` file tree. Anything in the source
 XML this tool does not model - an attribute or child element outside the
 known set for that object kind - is reported to the console as
-"not implemented" and dropped, rather than silently lost. A non-English
-`TranslatedText` is different: CLAUDE.md §7.4 requires that to hard-fail
-(real data loss, not a modelling gap), unless `force_lang_en` is set.
+"not implemented" and dropped, rather than silently lost. A `TranslatedText` that
+would be lost is different: CLAUDE.md §7.4 requires that to hard-fail (real data
+loss, not a modelling gap), unless `force_lang_en` is set.
 """
 
 from __future__ import annotations
@@ -23,11 +23,22 @@ from . import standard_ref
 from .ct import is_sas_name
 from .fmt import format_data, parser_for
 from .models import PageRange, inferred_page_type
-from .xml_emit import ARM_NS, DEF_NS, ODM_NS, XLINK_NS, XML_NS, _a, _d, _o, _x  # noqa: F401  (namespace helpers)
+from .xml_emit import (  # noqa: F401  (namespace helpers)
+    ARM_NS,
+    DEF_NS,
+    ODM_NS,
+    XLINK_NS,
+    XML_LANG,
+    XSI_NS,
+    _a,
+    _d,
+    _o,
+    _x,
+)
 
 
 class ImportError_(Exception):
-    """Hard-fail condition on import: a non-English TranslatedText (CLAUDE.md §7.4)."""
+    """Hard-fail condition on import, e.g. a TranslatedText that would be lost (CLAUDE.md §7.4)."""
 
 
 def _report(kind: str, xpath: str, name: str) -> None:
@@ -56,62 +67,103 @@ class TranslatedTextViolation:
 @dataclass
 class ImportContext:
     force_lang_en: bool
+    language: str = "en"  # the tree's, see _tree_language
     violations: list[TranslatedTextViolation] = field(default_factory=list)
 
-    def text_of(self, parent: etree._Element, tag: str, *, xpath: str) -> str | None:
+    def text_of(
+        self,
+        parent: etree._Element,
+        tag: str,
+        *,
+        xpath: str,
+        entry: dict | None = None,
+        key: str = "description",
+    ) -> str | None:
+        """The text in the tree's language of parent's `tag` child; the other languages
+        go to entry["translations"][key] (dropped if no entry is given)."""
         container = parent.find(tag)
         if container is None:
             return None
         texts = container.findall(_o("TranslatedText"))
         if not texts:
             return None
-        # "en-GB" etc. is English too; plain "en" (or no tag) is preferred.
-        en_texts = sorted(
-            (t for t in texts if _is_english(t.get(f"{{{XML_NS}}}lang"))),
-            key=lambda t: t.get(f"{{{XML_NS}}}lang") not in (None, "en"),
-        )
-        other_texts = [t for t in texts if t not in en_texts]
-        for t in other_texts:
-            lang = t.get(f"{{{XML_NS}}}lang")
-            if self.force_lang_en:
+        by_lang: dict[str, etree._Element] = {}
+        for t in texts:
+            lang = _lang(t)
+            if lang.lower() not in by_lang:
+                by_lang[lang.lower()] = t
+            elif self.force_lang_en:
                 _report(
                     "TranslatedText",
                     xpath,
-                    f"xml:lang={lang!r} (discarded, --force-lang-en)",
-                )
-            else:
-                self.violations.append(
-                    TranslatedTextViolation(xpath, f"xml:lang={lang!r}")
-                )
-        if len(en_texts) > 1:
-            if self.force_lang_en:
-                _report(
-                    "TranslatedText",
-                    xpath,
-                    "multiple en TranslatedText (using the first, --force-lang-en)",
+                    f"multiple {lang} TranslatedText (using the first, --force-lang-en)",
                 )
             else:
                 self.violations.append(
                     TranslatedTextViolation(
-                        xpath, "more than one en TranslatedText per parent"
+                        xpath, f"more than one {lang} TranslatedText per parent"
                     )
                 )
-        if en_texts:
-            lang = en_texts[0].get(f"{{{XML_NS}}}lang")
-            if lang not in (None, "en"):
+        main = by_lang.pop(self.language.lower(), None)
+        if main is None and self.language == "en":
+            # "en-GB" etc. is English too
+            stand_in = next((k for k in by_lang if _is_english(k)), None)
+            if stand_in is not None:
+                main = by_lang.pop(stand_in)
                 _report(
                     "TranslatedText",
                     xpath,
-                    f"xml:lang={lang!r} (imported as English; build writes 'en')",
+                    f"xml:lang={_lang(main)!r} (imported as English; build writes 'en')",
                 )
-            return en_texts[0].text
-        if self.force_lang_en and texts:
+        if main is None:
+            langs = ", ".join(f"xml:lang={_lang(t)!r}" for t in by_lang.values())
+            if not self.force_lang_en:
+                self.violations.append(
+                    TranslatedTextViolation(xpath, f"{langs} without {self.language!r}")
+                )
+                return None
+            _report(
+                "TranslatedText",
+                xpath,
+                f"{langs} without {self.language!r} (first one imported as it, the "
+                "rest discarded, --force-lang-en)",
+            )
             return texts[0].text
-        return None
+        others = {_lang(t): t.text or "" for t in by_lang.values()}
+        if others and entry is not None:
+            if main.text:
+                entry.setdefault("translations", {})[key] = others
+            else:
+                _report(
+                    "TranslatedText",
+                    xpath,
+                    f"{', '.join(others)} dropped: the {self.language!r} text is empty",
+                )
+        return main.text
 
 
-def _is_english(lang: str | None) -> bool:
-    return lang is None or lang.lower().split("-")[0] == "en"
+def _lang(text: etree._Element) -> str:
+    return text.get(XML_LANG) or "en"
+
+
+def _is_english(lang: str) -> bool:
+    return lang.lower().split("-")[0] == "en"
+
+
+def _tree_language(root: etree._Element) -> str:
+    """`en` if every text has it (or is untagged); else a tag every text has, English
+    ones first; else `en` again, and the texts without it are dealt with one by one."""
+    parents: dict[etree._Element, dict[str, str]] = {}
+    for text in root.iter(_o("TranslatedText")):
+        lang = _lang(text)
+        parents.setdefault(text.getparent(), {}).setdefault(lang.lower(), lang)
+    tags = list(parents.values())
+    if all("en" in t for t in tags):
+        return "en"
+    common = [k for k in tags[0] if all(k in t for t in tags)]
+    if not common:
+        return "en"
+    return tags[0][min(common, key=lambda k: not _is_english(k))]
 
 
 class _Keys:
@@ -181,7 +233,7 @@ def import_define_xml(
             f"not a define.xml: root element is {root.tag!r}, expected ODM"
         )
 
-    ctx = ImportContext(force_lang_en=force_lang_en)
+    ctx = ImportContext(force_lang_en=force_lang_en, language=_tree_language(root))
     index = ReverseIndex()
 
     study_el = root.find(_o("Study"))
@@ -204,6 +256,7 @@ def import_define_xml(
             "SourceSystem",
             "SourceSystemVersion",
             _d("Context"),
+            f"{{{XSI_NS}}}schemaLocation",
         },
         {_o("Study")},
         "/ODM",
@@ -253,6 +306,12 @@ def import_define_xml(
                 if root.get(_d("Context")) not in (None, "Submission")
                 else {}
             ),
+            **(
+                {"schema_location": root.get(f"{{{XSI_NS}}}schemaLocation")}
+                if root.get(f"{{{XSI_NS}}}schemaLocation")
+                else {}
+            ),
+            **({"language": ctx.language} if ctx.language != "en" else {}),
         },
         "study": {"oid": study_el.get("OID"), "protocol_name": ""},
         "metadata_version": {
@@ -345,9 +404,11 @@ def import_define_xml(
     for com_el in mdv_el.findall(_d("CommentDef")):
         oid_value = com_el.get("OID")
         xpath = f"/.../CommentDef[@OID={oid_value!r}]"
-        text = ctx.text_of(com_el, _o("Description"), xpath=xpath) or ""
         key = comment_keys.claim(_slug_tail(oid_value))
-        entry: dict = {"description": text, "oid": oid_value}
+        entry: dict = {"description": "", "oid": oid_value}
+        entry["description"] = (
+            ctx.text_of(com_el, _o("Description"), xpath=xpath, entry=entry) or ""
+        )
         doc_ref_els = com_el.findall(_d("DocumentRef"))
         if doc_ref_els:
             entry["documents"] = [
@@ -479,7 +540,7 @@ def import_define_xml(
         name = cl_el.get("Name")
         xpath = f"/.../CodeList[@OID={oid_value!r}]"
         entry: dict = {"name": name, "type": cl_el.get("DataType")}
-        cl_desc = ctx.text_of(cl_el, _o("Description"), xpath=xpath)
+        cl_desc = ctx.text_of(cl_el, _o("Description"), xpath=xpath, entry=entry)
         if cl_desc:
             entry["description"] = cl_desc
         ext_el = cl_el.find(_o("ExternalCodeList"))
@@ -511,7 +572,13 @@ def import_define_xml(
                 is_enumerated = item_el.tag == _o("EnumeratedItem")
                 term: dict = {"code": item_el.get("CodedValue")}
                 if not is_enumerated:
-                    decode_text = ctx.text_of(item_el, _o("Decode"), xpath=xpath)
+                    decode_text = ctx.text_of(
+                        item_el,
+                        _o("Decode"),
+                        xpath=xpath,
+                        entry=term,
+                        key="decode",
+                    )
                     term["decode"] = decode_text or ""
                 nci_code, sponsor_aliases = _import_aliases(item_el)
                 if nci_code:
@@ -524,7 +591,9 @@ def import_define_xml(
                         f"{xpath}/{item_el.get('CodedValue')!r}",
                         "Description (only the first of a term's is modelled)",
                     )
-                term_desc = ctx.text_of(item_el, _o("Description"), xpath=xpath)
+                term_desc = ctx.text_of(
+                    item_el, _o("Description"), xpath=xpath, entry=term
+                )
                 if term_desc:
                     term["description"] = term_desc
                 if item_el.get(_d("ExtendedValue")) == "Yes":
@@ -605,7 +674,7 @@ def import_define_xml(
             "name": md_el.get("Name"),
             "type": md_el.get("Type", "Computation"),
         }
-        desc = ctx.text_of(md_el, _o("Description"), xpath=xpath)
+        desc = ctx.text_of(md_el, _o("Description"), xpath=xpath, entry=entry)
         if desc:
             entry["description"] = desc
         expressions = []
@@ -657,12 +726,16 @@ def import_define_xml(
         derived = f"IG.{_slugify(name)}"
         entry: dict = {
             "name": name,
-            "label": ctx.text_of(ig_el, _o("Description"), xpath=xpath) or "",
+            "label": "",
             "structure": ig_el.get(_d("Structure"), ""),
             "purpose": ig_el.get("Purpose", "Analysis"),
             "repeating": ig_el.get("Repeating") == "Yes",
             "is_reference_data": ig_el.get("IsReferenceData") == "Yes",
         }
+        entry["label"] = (
+            ctx.text_of(ig_el, _o("Description"), xpath=xpath, entry=entry, key="label")
+            or ""
+        )
         if ig_el.get("Domain"):
             entry["domain"] = ig_el.get("Domain")
         sas_name = ig_el.get("SASDatasetName")
@@ -957,7 +1030,7 @@ def import_define_xml(
             "dataset": dataset_name or "UNKNOWN",
             "variable": variable_name,
         }
-        vl_desc = ctx.text_of(vl_el, _o("Description"), xpath=xpath)
+        vl_desc = ctx.text_of(vl_el, _o("Description"), xpath=xpath, entry=vl_entry)
         if vl_desc:
             vl_entry["description"] = vl_desc
         vl_entry["entries"] = entries
@@ -1001,8 +1074,18 @@ def import_define_xml(
             key = display_keys.claim(_slug_tail(oid_value))
             rd_entry: dict = {
                 "name": rd_el.get("Name"),
-                "title": ctx.text_of(rd_el, _o("Description"), xpath=xpath) or "",
+                "title": "",
             }
+            rd_entry["title"] = (
+                ctx.text_of(
+                    rd_el,
+                    _o("Description"),
+                    xpath=xpath,
+                    entry=rd_entry,
+                    key="title",
+                )
+                or ""
+            )
             rd_entry.update(_document_ref_fields(rd_el, index))
             derived = f"RD.{_path_to_slug(key)}"
             if oid_value != derived:
@@ -1027,7 +1110,7 @@ def import_define_xml(
 
     if ctx.violations and not force_lang_en:
         print(
-            f"error: {len(ctx.violations)} non-English or duplicate TranslatedText element(s) found:"
+            f"error: {len(ctx.violations)} untranslated or duplicate TranslatedText element(s) found:"
         )
         for v in ctx.violations:
             print(f"  {v.xpath}: {v.detail}")
@@ -1195,9 +1278,13 @@ def _import_variable(
     name = item_el.get("Name")
     entry: dict = {
         "name": name,
-        "label": ctx.text_of(item_el, _o("Description"), xpath=xpath) or "",
+        "label": "",
         "type": item_el.get("DataType"),
     }
+    entry["label"] = (
+        ctx.text_of(item_el, _o("Description"), xpath=xpath, entry=entry, key="label")
+        or ""
+    )
     sas_field_name = item_el.get("SASFieldName")
     if sas_field_name and (sas_field_name != name or not is_sas_name(sas_field_name)):
         entry["sas_field_name"] = sas_field_name
@@ -1308,12 +1395,12 @@ def _import_origin(
 ) -> dict:
     origin_type = origin_el.get("Type")
     entry: dict = {"type": origin_type}
-    desc_text = ctx.text_of(origin_el, _o("Description"), xpath=xpath)
+    text_field = "source" if origin_type == "Predecessor" else "description"
+    desc_text = ctx.text_of(
+        origin_el, _o("Description"), xpath=xpath, entry=entry, key=text_field
+    )
     if desc_text:
-        if origin_type == "Predecessor":
-            entry["source"] = desc_text
-        else:
-            entry["description"] = desc_text
+        entry[text_field] = desc_text
     if origin_el.get("Source"):
         entry["data_source"] = origin_el.get("Source")
     doc_refs = [
@@ -1346,10 +1433,13 @@ def _import_analysis_result(
     xpath = f"/.../AnalysisResult[@OID={oid_value!r}]"
     entry: dict = {
         "name": _slug_tail(oid_value).upper(),
-        "description": ctx.text_of(ar_el, _o("Description"), xpath=xpath) or "",
+        "description": "",
         "reason": ar_el.get("AnalysisReason"),
         "purpose": ar_el.get("AnalysisPurpose"),
     }
+    entry["description"] = (
+        ctx.text_of(ar_el, _o("Description"), xpath=xpath, entry=entry) or ""
+    )
     if ar_el.get("ParameterOID"):
         entry["parameter"] = index.ref_or_oid(ar_el.get("ParameterOID"))
     datasets_el = ar_el.find(_a("AnalysisDatasets"))
@@ -1386,12 +1476,16 @@ def _import_analysis_result(
     entry["datasets"] = datasets
     doc_el = ar_el.find(_a("Documentation"))
     if doc_el is not None:
-        doc_entry: dict = {
-            "description": ctx.text_of(
-                doc_el, _o("Description"), xpath=xpath + "/Documentation"
+        doc_entry: dict = {"description": ""}
+        doc_entry["description"] = (
+            ctx.text_of(
+                doc_el,
+                _o("Description"),
+                xpath=xpath + "/Documentation",
+                entry=doc_entry,
             )
             or ""
-        }
+        )
         doc_entry.update(_document_ref_fields(doc_el, index))
         entry["documentation"] = doc_entry
         _check_unknown(
