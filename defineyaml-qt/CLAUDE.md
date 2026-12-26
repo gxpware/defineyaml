@@ -21,7 +21,7 @@ and add a browser engine. Widgets read and write the files in the user's own pro
 `document.py`, `schema.py`, `values.py`, `refs.py`, `checks.py`, `operations.py` have no
 widgets. `widgets.py` -> `inputs.py` (where, pages, maps, code) -> `forms.py` / `listmodel.py`,
 `tables.py` -> `editor.py` -> `mainwindow.py` + `actions.py`, `edit_actions.py`, `watch.py`,
-`version_actions.py` (+ `history.py`, `conflicts.py`, `version_settings.py`).
+`version_actions.py` (+ `history.py`, `conflicts.py`, `version_settings.py`), `autosave.py`.
 
 - **Forms are generated from the pydantic models**; `schema.py` holds the only overrides.
   A new model field appears without code here. A value whose shape the widget can't hold
@@ -47,17 +47,33 @@ The logic is `defineyaml_ui.versioning` (engine: `defineyaml.vcs`, defineyaml/CL
   action, so Save all, or a save that renames, is one commit. A step that fails inside
   commits nothing. `test_qt_versioning.py` runs every writing action with auto-commit
   on and requires a clean `git status`: add a new one there.
-- **Commits run on the GUI thread** (local and fast, so a save and its commit can't be
-  separated by a close). Cost: a slow hook, or svn's commit to the server, freezes the
-  window until done (the engine stops it after 60 s). Sync, "Commit now" and history
-  loading run in the background.
+- **The write is on the GUI thread, the commit is not** (2026-12-26). `recorded()` records
+  with `defer=True`, which only takes the two snapshots, then `flush()` runs as a job. The
+  repository lock is taken and released on each thread separately. Rejected: the write in
+  a worker too (widgets and documents would need locking).
 - **One background job at a time, and it owns the files**: saves asked for meanwhile run
   when it ends; delete, rename, link, copy, reorder and restore say "try again" (a
-  delayed destructive action would act on changed data). Closing waits 10 s at most.
+  delayed destructive action would act on changed data). An action that itself saves first
+  goes on after that commit. Restore writes and commits in the job (the engine does both
+  in one call). A commit is named in the status button only after 300 ms, or every save
+  would flicker. Closing waits 10 s at most.
+- **Autosaves still waiting are committed before anything else is written** (`commit_first`):
+  the engine would otherwise commit them inside the next write, on the GUI thread. So an
+  action on the same object gets its own commit too, unlike the web editor. The window
+  times the idle commit; the recorder's own timer is set out of reach.
 - **An automatic sync never opens a dialog**: it marks the status button. It doesn't
   start while a question is on screen.
 - New trees and imports are not recorded: their settings can't be on yet.
 - Not offered: restoring a deleted object (the engine lists no files per commit).
+
+## Autosave
+
+The web editor's rules (defineyaml-ui/CLAUDE.md, the same `autosave` key in its per-tree
+state): 900 ms debounce, invalid or changed-on-disk objects are left, a rename waits.
+
+- **It writes without refreshing the tab**, and never commits an open cell editor, so
+  cursor, selection and undo stay. The sidebar is rebuilt only if its entries changed.
+- Edits are noticed by the undo stack, so a new object is not written before its first one.
 
 ## Look and voice
 
@@ -100,4 +116,7 @@ The first version was plain Qt and was rejected as "very boring, very corporate"
   its text then.
 - An empty `any:` branch is `[]` in the data whichever form is chosen; the widget keeps
   the chosen form.
+- Offscreen Qt runs no drag loop (`QDrag.exec` returns at once): the drag test sends the
+  drag events itself. A dataset dropped by a mouse must go where the drop indicator is,
+  which is not the row under it (fixed 2026-12-26).
 - Offscreen Qt prints `propagateSizeHints` warnings; harmless.

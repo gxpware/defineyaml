@@ -1,9 +1,20 @@
 """Dict fields, codelist content and links, ordering, copying and
 watching the disk."""
 
-from PySide6.QtCore import Qt
+import shutil
+from pathlib import Path
+
+import pytest
+from conftest import Window
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QTableWidgetItem
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QDialog,
+    QTableWidgetItem,
+)
 
 from defineyaml import tree
 from defineyaml.models.common import DefineBaseModel
@@ -251,3 +262,86 @@ def test_typing_past_a_default_keeps_the_text(window):
     QTest.keyClicks(edit, "en-GB")
     assert edit.text() == "en-GB"
     assert editor.document.data["odm"]["language"] == "en-GB"
+
+
+def _drag(window, source: int, target: int, height: float) -> str:
+    """Drag one dataset row onto `height` (0 top, 1 bottom) of another; -1 is the
+    group. Offscreen Qt runs no drag loop, so the events it would send are sent here."""
+    tree = window.sidebar.tree
+    node = next(
+        tree.topLevelItem(i)
+        for i in range(tree.topLevelItemCount())
+        if tree.topLevelItem(i).data(0, 256)[0] == "datasets"
+    )
+    tree.setCurrentItem(node.child(source))
+    rect = tree.visualItemRect(node.child(target) if target >= 0 else node)
+    at = QPoint(rect.center().x(), rect.top() + int(rect.height() * height))
+    data = tree.model().mimeData(tree.selectedIndexes())
+    args = (
+        Qt.DropAction.MoveAction,
+        data,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    # an InternalMove view looks only at drags that are its own
+    tree.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+    for event in (QDragEnterEvent, QDragMoveEvent):
+        QApplication.sendEvent(tree.viewport(), event(at, *args))
+    indicator = tree.dropIndicatorPosition().name
+    QApplication.sendEvent(tree.viewport(), QDropEvent(at, *args))
+    tree.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+    return indicator
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+@pytest.mark.parametrize(
+    ("source", "target", "height", "line", "order"),
+    [
+        (0, 2, 0.8, "BelowItem", [1, 2, 0]),
+        (0, 2, 0.2, "AboveItem", [1, 0, 2]),
+        (2, 0, 0.2, "AboveItem", [2, 0, 1]),
+        (2, 0, 0.8, "BelowItem", [0, 2, 1]),
+        (2, -1, 0.5, "OnItem", [2, 0, 1]),
+    ],
+)
+def test_a_dragged_dataset_lands_where_the_line_is(
+    qapp, imported_trees, tmp_path, source, target, height, line, order
+):
+    root = Path(shutil.copytree(imported_trees["adam"], tmp_path / "adam"))
+    window = Window()
+    window.show()
+    assert window.open_tree(root)
+    qapp.processEvents()
+    before = [d["name"] for d in tree.list_items(root, "datasets")]
+    assert _drag(window, source, target, height) == line
+    after = [d["name"] for d in tree.list_items(root, "datasets")]
+    assert after == [before[i] for i in order]
+    window.close()
+
+
+def test_the_mouse_picks_up_datasets(window, qapp, monkeypatch):
+    sidebar = window.sidebar.tree
+    picked = []
+    monkeypatch.setattr(
+        type(sidebar), "startDrag", lambda self, _: picked.append(self.currentItem())
+    )
+    window.sidebar.show_kind("datasets")
+    item = sidebar.currentItem()
+    start = sidebar.visualItemRect(item).center()
+    mouse = (sidebar.viewport(), Qt.MouseButton.LeftButton)
+    QTest.mousePress(*mouse, Qt.KeyboardModifier.NoModifier, start)
+    far = start + QPoint(0, 2 * QApplication.startDragDistance())
+    for point in (far, far + QPoint(0, 2)):
+        QApplication.sendEvent(
+            sidebar.viewport(),
+            QMouseEvent(
+                QEvent.Type.MouseMove,
+                point,
+                sidebar.viewport().mapToGlobal(point),
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            ),
+        )
+    assert picked == [item]
+    assert item.flags() & Qt.ItemFlag.ItemIsDragEnabled

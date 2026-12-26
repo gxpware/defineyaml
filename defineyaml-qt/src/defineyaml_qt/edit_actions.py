@@ -58,7 +58,13 @@ class EditActions(WatchActions):
 
     def link_codelist(self, editor) -> None:
         """Writes the files (the source too, when adopting values), like a rename."""
-        if self.vcs_busy() or not self._all_saved("Link"):
+
+        def again() -> None:
+            self.link_codelist(editor)
+
+        if self.vcs_busy() or self.commit_first(again):
+            return
+        if not self._all_saved("Link", again):
             return
         key = editor.document.key
         dialog = LinkDialog(self.root, key, self)
@@ -81,7 +87,12 @@ class EditActions(WatchActions):
         )
 
     def unlink_codelist(self, editor) -> None:
-        if self.vcs_busy() or not self._all_saved("Unlink"):
+        def again() -> None:
+            self.unlink_codelist(editor)
+
+        if self.vcs_busy() or self.commit_first(again):
+            return
+        if not self._all_saved("Unlink", again):
             return
         key = editor.document.key
         try:
@@ -97,7 +108,12 @@ class EditActions(WatchActions):
 
     # -- variables ----------------------------------------------------------------------
     def copy_variables_into(self, editor) -> None:
-        if self.vcs_busy() or not self._all_saved("Copy"):
+        def again() -> None:
+            self.copy_variables_into(editor)
+
+        if self.vcs_busy() or self.commit_first(again):
+            return
+        if not self._all_saved("Copy", again):
             return
         document = editor.document
         existing = {
@@ -142,7 +158,7 @@ class EditActions(WatchActions):
 
     # -- dataset order ------------------------------------------------------------------
     def set_dataset_order(self, names: list[str]) -> None:
-        if self.vcs_busy():
+        if self.vcs_busy() or self.commit_first(lambda: self.set_dataset_order(names)):
             return
         study = self.editors.get(("study", "study"))
         if study:
