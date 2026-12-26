@@ -4,6 +4,7 @@ user typed; showing a value never emits, so an untouched field is never rewritte
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, QStringListModel, Qt, Signal
@@ -28,6 +29,7 @@ from .schema import FieldSpec
 from .values import display, parse
 
 _NO_LIMIT = 2**31 - 1
+_CTRL = "Cmd" if sys.platform == "darwin" else "Ctrl"  # Qt's ControlModifier
 
 
 def _leave_undo_to_tab(event: QEvent) -> bool:
@@ -39,6 +41,11 @@ def _leave_undo_to_tab(event: QEvent) -> bool:
         event.ignore()
         return True
     return False
+
+
+def key_text(keys: str) -> str:
+    """A shortcut as this system writes it: Ctrl+K, or the Command sign on a Mac."""
+    return QKeySequence(keys).toString(QKeySequence.SequenceFormat.NativeText)
 
 
 class _EnterActivates(QObject):
@@ -241,7 +248,7 @@ class RefEditor(LineEditor):
         super().__init__(spec, parent)
         self.button = QPushButton("Go to")
         self.button.setAccessibleName(f"Go to {spec.label}")
-        self.button.setToolTip("Open what this names (Ctrl+click in the field)")
+        self.button.setToolTip(f"Open what this names ({_CTRL}+click in the field)")
         self.box.addWidget(self.button)
         self.button.clicked.connect(self._go)
         self.edit.ctrl_clicked.connect(self._go)

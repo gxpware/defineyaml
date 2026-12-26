@@ -316,3 +316,63 @@ def test_over_svnserve(tmp_path, monkeypatch):
     assert result.state == "offline"
     assert "Connection refused" in result.message
     assert os.path.exists(tmp_path / "wc" / FILE)
+
+
+@POSIX
+@NEEDS["svn"]
+@NEEDS["ssh"]
+def test_over_svn_ssh_and_nothing_prompts(tmp_path, monkeypatch):
+    write(tmp_path / "seed", FILE, BASE)
+    repo = tmp_path / "r"
+    subprocess.run(["svnadmin", "create", repo], check=True)
+    subprocess.run(
+        ["svn", "import", "-q", "-m", "start", "seed", repo.as_uri()],
+        cwd=tmp_path,
+        check=True,
+    )
+    (tmp_path / "ssh").mkdir()
+    ssh = vcs_servers.Ssh(tmp_path / "ssh", vcs_servers.free_port())
+    allowed = tmp_path / "ssh/authorized_keys"
+    server = shutil.which("svnserve")
+    allowed.write_text(f'command="{server} -t" {allowed.read_text()}')
+    # a password window: it must not be opened
+    asked = tmp_path / "asked"
+    askpass = tmp_path / "askpass"
+    askpass.write_text(f"#!/bin/sh\ntouch '{asked}'\necho no\n")
+    askpass.chmod(0o755)
+    monkeypatch.setenv("SSH_ASKPASS", str(askpass))
+    monkeypatch.setenv("DISPLAY", ":none")
+
+    # as a user's own ssh would run: it may ask
+    def svn_ssh(**options):
+        command = ssh.command(**options).replace("-oBatchMode=yes", "")
+        monkeypatch.setenv("SVN_SSH", f"{command} -p {ssh.port}")
+
+    svn_ssh()
+    with ssh.serve():
+        for name in ("anna", "ben"):
+            url = f"svn+ssh://{ssh.user}@127.0.0.1{repo}"
+            subprocess.run(
+                ["svn", "checkout", "-q", url, name], cwd=tmp_path, check=True
+            )
+        anna, ben = vcs.detect(tmp_path / "anna"), vcs.detect(tmp_path / "ben")
+        edit(tmp_path / "anna", "label: one", "label: two")
+        assert anna.commit_pending("two")
+        assert ben.sync(True, True, "merge", "ask").state == "ok"
+        assert "label: two" in (tmp_path / "ben" / FILE).read_text()
+        newest = ben.history(FILE)[0]
+        assert "label: one" in ben.parent_content(newest)
+
+        for change_, said in (
+            ({"known": tmp_path / "none"}, "Host key verification failed"),
+            ({"key": ssh.other_key}, "Permission denied (publickey"),
+        ):
+            svn_ssh(**change_)
+            refused = ben.sync(True, True, "merge", "ask")
+            assert not asked.exists()
+            assert (refused.state, said in refused.message) == ("error", True), (
+                refused.message
+            )
+    svn_ssh()
+    down = ben.sync(True, True, "merge", "ask")
+    assert down.state == "offline", down.message

@@ -49,7 +49,7 @@ def _env() -> dict[str, str]:
     env.update(GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true", GIT_MERGE_AUTOEDIT="no")
     # nor a password window nobody asked for: an empty GIT_ASKPASS also silences
     # core.askPass and SSH_ASKPASS; credential helpers and ssh-agent still work
-    env.update(GIT_ASKPASS="", SSH_ASKPASS_REQUIRE="never", GCM_INTERACTIVE="never")
+    env.update(GIT_ASKPASS="", GCM_INTERACTIVE="never")
     return env
 
 

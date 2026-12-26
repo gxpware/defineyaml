@@ -115,6 +115,7 @@ def base_env() -> dict[str, str]:
     env = dict(os.environ)
     env["LC_ALL"] = "C.UTF-8"  # messages are matched in English, names stay UTF-8
     env.pop("LANGUAGE", None)
+    env["SSH_ASKPASS_REQUIRE"] = "never"  # no password window; ssh-agent still works
     # a PyInstaller binary's own libraries would break the system git/ssh/svn
     if getattr(sys, "frozen", False):
         original = env.pop("LD_LIBRARY_PATH_ORIG", None)

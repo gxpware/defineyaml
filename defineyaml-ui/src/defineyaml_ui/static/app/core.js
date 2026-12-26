@@ -45,6 +45,8 @@ let currentSave = null;
 let autosaveTimer = null;
 let savesRunning = Promise.resolve(); // the last save asked for
 const AUTOSAVE_DEBOUNCE_MS = 900;
+// What the page calls the modifier key; the shortcuts themselves take either.
+const CTRL = /Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd" : "Ctrl";
 
 function notifyDirty() {
   state.dirty = true;

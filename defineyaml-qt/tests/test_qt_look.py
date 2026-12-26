@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import datetime
 
 import pytest
 from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtGui import QAction
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
@@ -61,6 +63,17 @@ def test_the_boss_key_hides_all_fun_and_comes_back(window, qapp):
     assert theme.name == ROADKILL and qapp.styleSheet()
     theme.use("nonsense")
     assert theme.name in TITLES
+
+
+def test_no_shortcut_is_used_twice(window):
+    """Qt runs neither action then."""
+    used = {}
+    for action in window.findChildren(QAction):
+        for keys in action.shortcuts():
+            used.setdefault(keys.toString(), []).append(action.text())
+    assert len(used) > 10
+    assert {k: v for k, v in used.items() if len(v) > 1} == {}
+    assert "Ctrl+Shift+O" not in used or sys.platform == "darwin"  # Overview on a Mac
 
 
 def test_animations_can_be_off(window):

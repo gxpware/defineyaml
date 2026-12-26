@@ -81,12 +81,12 @@ What was found and why each fix took its shape:
 
 ## Open
 
-- [x] git over ssh and http with logins, svnserve, signed commits, submodules, shallow
-  clones, git-lfs content: tested against local servers (`test_vcs_remotes.py`).
+- [x] git over ssh and http with logins, svnserve, `svn+ssh`, signed commits, submodules,
+  shallow clones, git-lfs content: tested against local servers (`test_vcs_remotes.py`).
 - [x] Both editors: a deleted object is restored from the tree's history.
 - [x] A new or imported tree is committed as "Add the define tree".
-- [ ] git / svn, not tested: a real LFS server, svn over http or `svn+ssh`; on Windows,
-  ssh remotes and signed commits.
+- [ ] git / svn, not tested: a real LFS server, svn over http; on Windows, ssh
+  remotes and signed commits.
 - [ ] Not checked: DEFINEXML.md §4 (Pinnacle 21, rules that need data).
 - [ ] The downloads carry no XSDs, so they can't validate against the schema. The schema files
   state no redistribution terms. The ARM 1.0 PDF p.41 "grants open public use" under CDISC's

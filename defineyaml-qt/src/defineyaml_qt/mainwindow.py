@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import random
+import sys
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -186,7 +187,9 @@ class MainWindow(
         export = a("&Export define.xml...", self.export_dialog, "Ctrl+E")
         preview = a("&Preview define.html", self.preview, "Ctrl+Shift+P")
 
-        overview = a("&Overview", self.show_home, "Ctrl+H")
+        # Cmd+H hides the program on a Mac
+        home = "Ctrl+Shift+O" if sys.platform == "darwin" else "Ctrl+H"
+        overview = a("&Overview", self.show_home, home)
         jump = a("&Go to anything...", self.open_palette, "Ctrl+P")
 
         menus = self.menuBar()

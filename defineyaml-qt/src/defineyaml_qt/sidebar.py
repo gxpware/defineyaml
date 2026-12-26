@@ -22,7 +22,7 @@ from .dataset_tree import DatasetTree
 from .helper_strip import HelperStrip
 from .home import FACES
 from .theme import theme
-from .widgets import enter_activates
+from .widgets import enter_activates, key_text
 
 _ROLE = Qt.ItemDataRole.UserRole
 
@@ -37,7 +37,7 @@ class Sidebar(QWidget):
         box = QVBoxLayout(self)
         box.setContentsMargins(8, 4, 4, 8)
         self.filter = QLineEdit()
-        self.filter.setPlaceholderText("Filter (Ctrl+K)")
+        self.filter.setPlaceholderText(f"Filter ({key_text('Ctrl+K')})")
         self.filter.setAccessibleName("Filter objects")
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self._apply_filter)

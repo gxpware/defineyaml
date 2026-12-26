@@ -17,7 +17,8 @@ separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)
 
 - **Start screen**: recent trees, Open folder, New tree, Import define.xml (with the
   importer's report).
-- **Overview** (Ctrl+H): a card per kind with counts, unused objects and the last check.
+- **Overview** (Ctrl+H; on a Mac Cmd+Shift+O, and Cmd for Ctrl everywhere below): a card
+  per kind with counts, unused objects and the last check.
 - **Go to anything** (Ctrl+P): type part of a name to open an object or run a command.
 - **Badger and raccoon**: tips about the object on screen, under the object list. *Hide*
   or View > Badger and raccoon turns them off.

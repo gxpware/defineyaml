@@ -73,7 +73,7 @@ function renderSidebarSearch() {
       }
     });
     clear(box);
-    box.appendChild(el("div", { class: "sidebar-filter" }, [input, el("kbd", { title: "Ctrl+K or / focuses the filter" }, "Ctrl K")]));
+    box.appendChild(el("div", { class: "sidebar-filter" }, [input, el("kbd", { title: `${CTRL}+K or / focuses the filter` }, `${CTRL} K`)]));
     box.appendChild(el("span", { id: "sidebar-collapse-slot" }));
   }
   if (input.value !== sidebarFilter) input.value = sidebarFilter;

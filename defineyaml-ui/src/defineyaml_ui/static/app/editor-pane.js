@@ -450,7 +450,7 @@ function renderEditor() {
     actions.appendChild(menu);
   }
   if (!isNew) actions.appendChild(vcsHistoryButton(kind, key));
-  const saveBtn = el("button", { class: "primary", type: "button", title: "Save (Ctrl+S)", onclick: () => doSave() }, "Save");
+  const saveBtn = el("button", { class: "primary", type: "button", title: `Save (${CTRL}+S)`, onclick: () => doSave() }, "Save");
   actions.appendChild(saveBtn);
   header.appendChild(actions);
   editorEl.appendChild(header);
