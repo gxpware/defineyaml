@@ -12,8 +12,11 @@
 
 ```sh
 uv sync --all-packages        # venv + both packages + dev tools
-uv run pre-commit install     # ruff, ruff-format, whitespace hooks
+uv run pre-commit install     # once per clone: run the hooks on every commit
 ```
+
+The hooks (ruff, formatting, file checks, workflow linters) are what CI's `lint` job runs.
+`pre-commit run --all-files` skips files git doesn't track: `git add` new ones first.
 
 | Part | Package | Depends on |
 |---|---|---|

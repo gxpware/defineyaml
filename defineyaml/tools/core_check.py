@@ -78,7 +78,7 @@ def _engine(engine: Path, define: Path, arguments: list, output: Path) -> dict:
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": str(engine),
     }
-    done = subprocess.run(  # noqa: S603 - the user's own engine checkout
+    done = subprocess.run(
         [_python(engine), *arguments],
         cwd=engine,
         env=env,
@@ -171,9 +171,13 @@ def _compare(args: argparse.Namespace, tmp: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("define", type=Path, nargs="+", help="one file, or two to compare")
+    parser.add_argument(
+        "define", type=Path, nargs="+", help="one file, or two to compare"
+    )
     parser.add_argument("--engine", type=Path, required=True)
-    parser.add_argument("--data", type=Path, help="folder of .xpt files (one file only)")
+    parser.add_argument(
+        "--data", type=Path, help="folder of .xpt files (one file only)"
+    )
     parser.add_argument("--standard", default="sdtmig")
     parser.add_argument("--version", default="3-4")
     args = parser.parse_args()

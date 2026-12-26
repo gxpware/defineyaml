@@ -4,12 +4,13 @@ import shutil
 from pathlib import Path
 
 import pytest
+from lxml import etree
+
 from defineyaml import standard_ref
-from defineyaml.lint import run_lint
 from defineyaml.linker import LinkError
+from defineyaml.lint import run_lint
 from defineyaml.xml_emit import render_xml_bytes
 from defineyaml.xml_import import import_define_xml
-from lxml import etree
 
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO / "defineyaml" / "examples" / "define"

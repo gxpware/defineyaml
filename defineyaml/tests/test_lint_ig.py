@@ -39,7 +39,9 @@ def _dataset(name: str, cls: str, variables: str, extra: str = "") -> str:
     )
 
 
-def _var(name: str, type_: str = "text", label: str = "A label", extra: str = "") -> str:
+def _var(
+    name: str, type_: str = "text", label: str = "A label", extra: str = ""
+) -> str:
     size = {"text": ", length: 8", "integer": ", length: 8"}.get(type_, "")
     return f"- {{name: {name}, label: {label}, type: {type_}{size}{extra}}}\n"
 
@@ -50,7 +52,11 @@ def _codelist(name: str, *terms: str, type_: str = "text") -> str:
 
 
 def _lint(root: Path, files: dict[str, str]) -> list[tuple[str, str, str]]:
-    for rel, text in {"study.yaml": STUDY, "standards.yaml": STANDARDS, **files}.items():
+    for rel, text in {
+        "study.yaml": STUDY,
+        "standards.yaml": STANDARDS,
+        **files,
+    }.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -84,10 +90,34 @@ PARAM = _var("PARAM") + _var("PARAMCD") + _var("AVAL", "integer")
         (ADSL_CLASS, _var("TRT02A"), "adam-companion", "error", "TRT02P "),
         (BDS, PARAM + _var("CRIT2FL"), "adam-companion", "error", "CRIT2 "),
         (BDS, PARAM + _var("AVALCA1N"), "adam-companion", "error", "AVALCAT1 "),
-        (BDS, _var("PARAM") + _var("PARAMCD"), "adam-required", "error", "AVAL or AVALC"),
-        (BDS, _var("AVAL", "integer") + _var("PARAM"), "adam-required", "error", "PARAMCD"),
-        (ADSL_CLASS, _var("RFDT", "integer", "Reference"), "adam-date-label", "warning", "Date"),
-        (ADSL_CLASS, _var("RFDT", "text", "Ref Date"), "adam-date-type", "warning", "numeric"),
+        (
+            BDS,
+            _var("PARAM") + _var("PARAMCD"),
+            "adam-required",
+            "error",
+            "AVAL or AVALC",
+        ),
+        (
+            BDS,
+            _var("AVAL", "integer") + _var("PARAM"),
+            "adam-required",
+            "error",
+            "PARAMCD",
+        ),
+        (
+            ADSL_CLASS,
+            _var("RFDT", "integer", "Reference"),
+            "adam-date-label",
+            "warning",
+            "Date",
+        ),
+        (
+            ADSL_CLASS,
+            _var("RFDT", "text", "Ref Date"),
+            "adam-date-type",
+            "warning",
+            "numeric",
+        ),
     ],
 )
 def test_adam_rule(tmp_path, cls, variables, rule, severity, text):

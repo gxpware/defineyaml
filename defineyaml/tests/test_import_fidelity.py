@@ -233,7 +233,9 @@ def test_a_reference_by_a_shared_name_is_an_error(tmp_path):
     data = load(tree / "codelists" / "sex.yaml")
     for stem, name, oid in (("u1", "Unit (mg)", "CL.U1"), ("u2", "Unit mg", "CL.U2")):
         dump({**data, "name": name, "oid": oid}, tree / "codelists" / f"{stem}.yaml")
-    _edit(tree, "datasets/dm.yaml", lambda d: d["variables"][0].update(codelist="unit mg"))
+    _edit(
+        tree, "datasets/dm.yaml", lambda d: d["variables"][0].update(codelist="unit mg")
+    )
     with pytest.raises(LinkError, match=r"ambiguous.*oid"):
         render_xml_bytes(tree)
 
@@ -264,7 +266,9 @@ def test_inline_where_clauses_follow_the_last_value_list(tmp_path):
             {
                 "dataset": "DM",
                 "variable": variable,
-                "entries": [{"name": "A", "where": copy.deepcopy(_INLINE), "item": item}],
+                "entries": [
+                    {"name": "A", "where": copy.deepcopy(_INLINE), "item": item}
+                ],
             },
             tree / "valuelists" / f"dm__{variable.lower()}.yaml",
         )
@@ -469,7 +473,9 @@ def test_en_gb_is_imported_as_english_and_reported(tmp_path, capsys, where):
 def test_rank_without_order_number_keeps_document_order(tmp_path, ranks):
     root = _example()
     cl = next(
-        c for c in _mdv(root).findall(_o("CodeList")) if c.find(_o("CodeListItem")) is not None
+        c
+        for c in _mdv(root).findall(_o("CodeList"))
+        if c.find(_o("CodeListItem")) is not None
     )
     terms = cl.findall(_o("CodeListItem"))
     for i, term in enumerate(terms):
