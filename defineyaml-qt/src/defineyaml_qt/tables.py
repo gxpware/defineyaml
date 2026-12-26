@@ -33,6 +33,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from defineyaml.models import AnalysisResult, Term, ValueListEntry
+from defineyaml.models.method import Expression
+
 from .document import MISSING, FieldPath
 from .forms import Form
 from .listmodel import CellDelegate, ListModel
@@ -59,6 +62,10 @@ _WIDE_COLUMNS = {
     "documentation": 220,
     "programming_code": 220,
 }
+
+
+# table / details widths where the details hold a table of their own
+_SPLIT = {ValueListEntry: [560, 560], AnalysisResult: [560, 560]}
 
 
 class TableView(QTableView):
@@ -124,6 +131,30 @@ class ListEditor(QWidget):
                 lambda: self.paste(QApplication.clipboard().text()),
             ),
         ]
+        if main:
+            actions[5:5] = [
+                ("top", "Top", "Move the selected rows to the top", self.to_top),
+                ("bottom", "Bottom", "Move them to the bottom", self.to_bottom),
+            ]
+        if main and model is Term:
+            actions += [
+                ("sort_code", "Sort by code", "Sort the terms", self.sort_by_code),
+                (
+                    "sort_decode",
+                    "Sort by decode",
+                    "Sort the terms",
+                    self.sort_by_decode,
+                ),
+            ]
+        if main and context.can_copy_variables(model):
+            actions.append(
+                (
+                    "copy_from",
+                    "Copy from...",
+                    "Copy variables from another dataset",
+                    context.copy_variables,
+                )
+            )
         if not main:  # the details pane is narrow; Ctrl+V still pastes
             actions = [a for a in actions if a[0] not in ("duplicate", "paste")]
         for name, text, tip, slot in actions:
@@ -151,6 +182,7 @@ class ListEditor(QWidget):
         else:
             self.filter = None
         columns = QToolButton()
+        columns.setObjectName("columns")
         columns.setText("Columns")
         columns.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(columns)
@@ -178,7 +210,19 @@ class ListEditor(QWidget):
         self.model.modelReset.connect(self._apply_filter)
 
         complex_item = any(
-            s.kind in ("object", "list", "one_or_many", "multiline", "yaml", "where")
+            s.kind
+            in (
+                "object",
+                "list",
+                "one_or_many",
+                "multiline",
+                "code",
+                "yaml",
+                "where",
+                "pages",
+                "map",
+                "map2",
+            )
             for s in self.model.specs
         )
         if not (main or complex_item):
@@ -190,16 +234,21 @@ class ListEditor(QWidget):
         inner.addWidget(self.details)
         inner.addStretch()
         if main:
-            split = QSplitter(Qt.Orientation.Horizontal)
+            # code wants width: the expression list goes above it, not beside it
+            stacked = model is Expression
+            split = QSplitter(
+                Qt.Orientation.Vertical if stacked else Qt.Orientation.Horizontal
+            )
+            sizes = [150, 420] if stacked else _SPLIT.get(model, [660, 460])
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setWidget(holder)
             scroll.setMinimumWidth(380)
             split.addWidget(self.view)
             split.addWidget(scroll)
-            split.setStretchFactor(0, 3)
-            split.setStretchFactor(1, 2)
-            split.setSizes([660, 460])
+            split.setStretchFactor(0, 0 if stacked else sizes[0])
+            split.setStretchFactor(1, 1 if stacked else sizes[1])
+            split.setSizes(sizes)
             split.setChildrenCollapsible(False)
             box.addWidget(split, 1)
         else:
@@ -256,7 +305,17 @@ class ListEditor(QWidget):
                 height + rows * self.view.verticalHeader().defaultSectionSize() + 18
             )
             self.view.setVisible(count > 0)
-        for name in ("duplicate", "delete", "up", "down", "rename"):
+        for name in (
+            "duplicate",
+            "delete",
+            "up",
+            "down",
+            "rename",
+            "top",
+            "bottom",
+            "sort_code",
+            "sort_decode",
+        ):
             if name in self.buttons:
                 self.buttons[name].setEnabled(count > 0)
         self._show_row()
@@ -352,6 +411,40 @@ class ListEditor(QWidget):
             return
         items[row], items[row + step] = items[row + step], items[row]
         self._replace(items, row + step)
+
+    def _to_end(self, *, top: bool) -> None:
+        rows = self.selected_rows()
+        if not rows:
+            return
+        self.view.commit()
+        items = copy.deepcopy(self.model.items())
+        moved = [items[r] for r in rows]
+        rest = [v for i, v in enumerate(items) if i not in rows]
+        self._replace(
+            moved + rest if top else rest + moved, 0 if top else len(items) - 1
+        )
+
+    def to_top(self) -> None:
+        self._to_end(top=True)
+
+    def to_bottom(self) -> None:
+        self._to_end(top=False)
+
+    def _sort(self, key: str) -> None:
+        self.view.commit()
+        items = copy.deepcopy(self.model.items())
+
+        def order(item) -> tuple:
+            text = str(item.get(key, "")) if isinstance(item, dict) else ""
+            return text.casefold(), text
+
+        self._replace(sorted(items, key=order), 0)
+
+    def sort_by_code(self) -> None:
+        self._sort("code")
+
+    def sort_by_decode(self) -> None:
+        self._sort("decode")
 
     # -- clipboard --------------------------------------------------------------------
     def paste(self, text: str) -> None:

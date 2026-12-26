@@ -14,6 +14,7 @@ from defineyaml import tree
 from defineyaml_qt.document import Document
 from defineyaml_qt.editor import ObjectEditor
 from defineyaml_qt.forms import Form
+from defineyaml_qt.inputs import ConditionsEditor
 from defineyaml_qt.refs import RefIndex
 from defineyaml_qt.tables import ListEditor
 from defineyaml_qt.widgets import LineEditor, MultilineEditor
@@ -37,7 +38,10 @@ def _objects(root):
 
 def _visit_rows(editor):
     """Show every row's details, so every widget gets every value."""
-    if editor.listing:
+    if isinstance(editor.listing, ConditionsEditor):
+        for row in range(len(editor.listing.table.rows)):
+            editor.listing.focus_path((row,))
+    elif editor.listing:
         for row in range(editor.listing.model.rowCount()):
             editor.listing.select(row)
 
@@ -114,10 +118,14 @@ def test_editing_one_field_changes_one_line(qapp, any_tree):
         before = doc.path.read_text(encoding="utf-8")
         editor = ObjectEditor(doc, refs)
         forms = [editor.form]
-        if editor.listing and editor.listing.model.rowCount():
+        conditions = isinstance(editor.listing, ConditionsEditor)
+        if not conditions and editor.listing and editor.listing.model.rowCount():
             editor.listing.select(editor.listing.model.rowCount() - 1)
             forms.insert(0, editor.listing.details)
-        if not any(map(_type_in_first_text, forms)) and editor.listing:
+        if conditions and editor.listing.table.rows:
+            values = editor.listing.table.values.item(0)
+            values.setText(values.text() + "9")
+        elif not any(map(_type_in_first_text, forms)) and editor.listing:
             _type_in_cell(editor.listing)
         if doc.dirty and not doc.errors():
             doc.save()

@@ -19,7 +19,7 @@ Context keys, all optional and tolerant of wrong types:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 MAX_TEXT = 160
@@ -703,6 +703,58 @@ def _check_line(check: dict) -> Tip:
         "No errors or warnings from lint, build and schema. Enjoy it, nothing good lasts. It isn't a Pinnacle 21 check, for a start.",
         "DEFINEXML.md §4",
     )
+
+
+# Tips are written for the web editor. What the desktop one calls or does differently:
+# (in the text, on the desktop). Texts keep the limit and the facts either way.
+DESKTOP_WORDS = (
+    ("Check saves, then lists", "Check offers to save, then lists"),
+    ("Ctrl/⌘+K or / filters the sidebar, Enter", "Ctrl+P finds anything, Enter"),
+    (
+        "Give a standard a file from your standards folder, and + can build datasets and codelists from it. Typing them by hand",
+        "`define edit`, the web editor, can build datasets and codelists from a standards file. Typing them by hand",
+    ),
+    ("Rename a saved entry with its ✎ and", "Use Rename entry and"),
+    (
+        "⤢ opens one variable as a full form, and Alt+↑/↓ steps through the rest.",
+        "Select a variable and its full form opens beside the table.",
+    ),
+    (
+        "A value outside the codelist shows amber. Codes",
+        "The codelist suggests values. Codes",
+    ),
+    (
+        "or with + Add variable(s) from standards when one is attached.",
+        "or take some from another dataset with Copy from.",
+    ),
+    (
+        "Use Change source… to alter it, or Unlink.",
+        "Unlink keeps the terms and drops the link.",
+    ),
+    (
+        "+ next to Datasets starts one; Switch… can import",
+        "New object starts one; the File menu can import",
+    ),
+    (
+        "Show results links each one to its object.",
+        "Double-click one to open its object.",
+    ),
+    ("The overview tiles show", "The cards show"),
+    ("The Problems panel above the form has", "The check panel has"),
+    ("delete is in the ⋯ menu", "delete is in the Edit menu"),
+    ("Ctrl/⌘+S", "Ctrl+S"),
+)
+
+
+def desktop_tips_for(context: dict) -> list[Tip]:
+    """tips_for, naming the desktop editor's controls."""
+    return [replace(tip, text=_desktop(tip.text)) for tip in tips_for(context)]
+
+
+def _desktop(text: str) -> str:
+    for web, desktop in DESKTOP_WORDS:
+        text = text.replace(web, desktop)
+    return text
 
 
 def tips_for(context: dict) -> list[Tip]:

@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QSettings, QThreadPool
+from PySide6.QtCore import QEvent, QSettings, QThreadPool
 
 from defineyaml.xml_import import import_define_xml
 from defineyaml_qt.app import create_application
@@ -22,6 +22,18 @@ EXAMPLE = REPO / "defineyaml" / "examples" / "define"
 @pytest.fixture(scope="session")
 def qapp():
     return create_application()
+
+
+@pytest.fixture(autouse=True)
+def _no_widgets_left(qapp):
+    """Left-over editors would be restyled by every later theme change."""
+    yield
+    QThreadPool.globalInstance().waitForDone()
+    for widget in qapp.topLevelWidgets():
+        if widget.parent() is None:
+            widget.hide()
+            widget.deleteLater()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture(autouse=True)

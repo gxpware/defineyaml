@@ -73,7 +73,7 @@ class TextEdit(QPlainTextEdit):
     def __init__(self, lines: int = 2, parent: QWidget | None = None):
         super().__init__(parent)
         self.setTabChangesFocus(True)
-        self._lines = lines
+        self._lines, self._most = lines, 12
         self.textChanged.connect(self._fit)
         self._fit()
 
@@ -84,8 +84,12 @@ class TextEdit(QPlainTextEdit):
         # toPlainText() would turn non-breaking spaces into plain ones
         return self.document().toRawText().replace("\u2029", "\n")
 
+    def set_lines(self, least: int, most: int) -> None:
+        self._lines, self._most = least, most
+        self._fit()
+
     def _fit(self) -> None:
-        count = max(self._lines, min(self.blockCount(), 12))
+        count = max(self._lines, min(self.blockCount(), self._most))
         self.setFixedHeight(
             count * self.fontMetrics().lineSpacing() + 2 * self.frameWidth() + 10
         )
@@ -142,6 +146,8 @@ class LineEditor(FieldEditor):
         self.edit = LineEdit()
         self.box.addWidget(self.edit)
         self.focus_on(self.edit)
+        if isinstance(spec.default, str):
+            self.edit.setPlaceholderText(spec.default)
         self.edit.textEdited.connect(self._typed)
 
     def _typed(self, text: str) -> None:
@@ -155,6 +161,8 @@ class LineEditor(FieldEditor):
             typed = MISSING
         if typed is MISSING and value == "":
             return
+        if value is MISSING and same(typed, self.spec.default):
+            return  # the default drops the key; typing may go on ("en" -> "en-GB")
         if not same(typed, value):
             self.edit.setText(display(self.spec, value))
             self.edit.setCursorPosition(0)
@@ -342,12 +350,12 @@ EDITORS: dict[str, type[FieldEditor]] = {
     "bool": BoolEditor,
     "enum": ChoiceEditor,
     "ref": RefEditor,
-    "where": RefEditor,
     "yaml": YamlEditor,
 }
 
 
 def editor_class(spec: FieldSpec) -> type[FieldEditor]:
+    """EDITORS also holds what inputs.py registers."""
     if spec.kind == "text" and spec.choices:
         return ChoiceEditor
     return EDITORS[spec.kind]

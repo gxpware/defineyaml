@@ -171,6 +171,13 @@ QScrollBar::handle:hover {{ background: {hot}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
+#banner {{ background: {raised}; border: 1px solid {gold}; border-radius: 10px; }}
+QLabel[quiet="true"] {{ color: {dim}; }}
+QToolButton#columns {{ background: {raised}; border-color: {border}; border-radius: 8px;
+    padding: 5px 13px; }}
+QToolButton#columns:hover {{ border-color: {hot}; }}
+QToolButton#columns:focus {{ border-color: {gold}; }}
+
 #hero {{ border-radius: 18px;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {hot}, stop:1 {pink}); }}
 #hero QLabel {{ color: {on_hot}; background: transparent; }}

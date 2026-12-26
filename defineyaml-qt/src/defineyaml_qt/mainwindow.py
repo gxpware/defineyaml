@@ -35,6 +35,7 @@ from . import quips
 from .actions import TreeActions
 from .check_dock import CheckPanel
 from .document import ChangedOnDiskError, Document
+from .edit_actions import EditActions
 from .editor import ObjectEditor
 from .effects import animations, set_animations, toast
 from .helper_strip import helpers_on
@@ -46,7 +47,7 @@ from .sidebar import Sidebar
 from .theme import TITLES, theme
 
 
-class MainWindow(TreeActions, QMainWindow):
+class MainWindow(TreeActions, EditActions, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.root: Path | None = None
@@ -62,6 +63,7 @@ class MainWindow(TreeActions, QMainWindow):
         self.launcher = Launcher()
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
+        self.tabs.tabBar().setDrawBase(False)
         self.tabs.setMovable(True)
         self.tabs.setDocumentMode(True)
         self.tabs.tabCloseRequested.connect(self.close_tab)
@@ -100,6 +102,7 @@ class MainWindow(TreeActions, QMainWindow):
         self._make_actions()
         theme.changed.connect(self._theme_changed)
         self._theme_changed()
+        self.init_editing()
         self.statusBar().showMessage("")
 
         settings = QSettings()
@@ -432,6 +435,7 @@ class MainWindow(TreeActions, QMainWindow):
         editor.message.connect(lambda m: self.statusBar().showMessage(m, 6000))
         editor.rename_row_requested.connect(self.rename_row)
         self.editors[(document.kind, document.key)] = editor
+        self.connect_editor(editor)
         self.undo_group.addStack(editor.undo_stack)
         self.tabs.addTab(editor, "")
         self.stack.setCurrentWidget(self.tabs)
@@ -487,6 +491,7 @@ class MainWindow(TreeActions, QMainWindow):
         self._retitle()
         if not self.tabs.count() and self.root is not None:
             self.show_home()
+        self.watch_files()
 
     def close_tab(self, index: int) -> bool:
         editor = self.tabs.widget(index)
@@ -638,6 +643,7 @@ class MainWindow(TreeActions, QMainWindow):
         self.sidebar.load(self.root)
         self.checks.mark_stale()
         self._retitle()
+        self.check_disk()
 
     def reload_current(self) -> None:
         editor = self.current()

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from defineyaml_ui.helpers import tips_for
+from defineyaml_ui.helpers import desktop_tips_for
 
 from .theme import theme
 
@@ -62,7 +62,7 @@ class HelperStrip(QFrame):
         if context == self.context:
             return
         self.context = context
-        self.tips = tips_for(context)
+        self.tips = desktop_tips_for(context)
         # Tips about the current state come first and stay first; the general ones
         # start anywhere, so a page doesn't open with the same joke every time.
         now = bool(self.tips) and "-now-" in self.tips[0].id

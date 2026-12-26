@@ -7,7 +7,7 @@ from __future__ import annotations
 import types
 from dataclasses import dataclass, field
 from functools import cache
-from typing import Any, Literal, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 from pydantic_core import PydanticUndefined
@@ -28,8 +28,10 @@ from defineyaml.models import (
     ValueItem,
     ValueListDef,
     Variable,
+    WhereAny,
     WhereClauseDef,
 )
+from defineyaml.models.common import TranslatableModel
 from defineyaml.models.dataset import Dataset
 
 from .document import MISSING
@@ -39,8 +41,8 @@ from .document import MISSING
 class FieldSpec:
     name: str  # the key as YAML spells it
     label: str
-    # text multiline int number bool enum ref where strlist reflist object list
-    # one_or_many yaml
+    # text multiline code int number bool enum ref where pages strlist reflist
+    # object list one_or_many map (dict of texts) map2 (dict of dicts) yaml
     kind: str
     required: bool = False
     default: Any = MISSING
@@ -134,6 +136,8 @@ _LABELS = {
     "standards_file": "Local CSV",
     "annotated_crf": "Annotated CRF",
     "valuelist": "Value list",
+    "any": "Any of",
+    "schema_location": "Schema location",
 }
 
 _HELP = {
@@ -144,13 +148,16 @@ _HELP = {
     "same_as": "DATASET.VARIABLE this variable shares its definition with.",
     "data_source": "Who provided the value (def:Origin/@Source).",
     "source": "Predecessor origin only: the DATASET.VARIABLE it is copied from.",
-    "pages": "[4, 5] for pages, [section2.1] for destinations, {first: 4, last: 7}.",
+    "language": "The language of every plain text in the tree (xml:lang). Others go in "
+    "Translations. FDA submissions are English.",
+    "schema_location": "xsi:schemaLocation of the ODM element: namespace and location.",
+    "translations": "The same text in other languages, one per language tag (lt, en-GB).",
+    "pages": "Page numbers, PDF bookmarks (named destinations) or a range.",
 }
 
 _MULTILINE = {
     "description",
     "structure",
-    "code",
 }
 
 _REF_TARGETS = {
@@ -201,14 +208,34 @@ def _is_model(tp: Any) -> bool:
     return isinstance(tp, type) and issubclass(tp, BaseModel)
 
 
+def _unwrap(annotation: Any) -> Any:
+    while get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
+    return annotation
+
+
+def _dict_kind(annotation: Any) -> str:
+    """ "map" for dict[str, text], "map2" for dict[str, dict[str, text]]."""
+    args = get_args(annotation)
+    if len(args) != 2:
+        return "yaml"
+    value = _unwrap(args[1])
+    if get_origin(value) is dict:
+        return "map2" if _dict_kind(value) == "map" else "yaml"
+    return "map" if _strip_optional(value)[0] is str else "yaml"
+
+
 def _classify(model: type[BaseModel], name: str, annotation: Any) -> dict:
     args = _strip_optional(annotation)
     target = _REF_TARGETS.get(name, "")
     if set(args) == {str, RefByOid}:
         return {"kind": "ref", "target": target}
     if len(args) > 1:
+        if name == "pages":
+            return {"kind": "pages"}
         if name == "where":
-            return {"kind": "where", "target": target}
+            alternatives = ("any",) if WhereAny in args else ()
+            return {"kind": "where", "target": target, "choices": alternatives}
         models = [a for a in args if _is_model(a)]
         if len(args) == 2 and len(models) == 1:
             other = next(a for a in args if a is not models[0])
@@ -217,11 +244,15 @@ def _classify(model: type[BaseModel], name: str, annotation: Any) -> dict:
         if set(args) == {int, float}:
             return {"kind": "number"}
         return {"kind": "yaml"}
-    tp = args[0]
+    tp = _unwrap(args[0])
+    if get_origin(tp) is dict:
+        return {"kind": _dict_kind(tp)}
     if _is_model(tp):
         return {"kind": "object", "model": tp}
     if get_origin(tp) is list:
         (item,) = get_args(tp)
+        if name == "any":
+            return {"kind": "where"}
         if _is_model(item):
             return {"kind": "list", "model": item}
         if set(_strip_optional(item)) == {str, RefByOid}:
@@ -239,6 +270,8 @@ def _classify(model: type[BaseModel], name: str, annotation: Any) -> dict:
         # str fields that name another object
         if name == "linked_to" or (model is ValueListDef and name == "dataset"):
             return {"kind": "ref", "target": target}
+        if name == "code":
+            return {"kind": "code"}
         long = name in _MULTILINE or (model is ResultDisplay and name == "title")
         return {"kind": "multiline" if long else "text"}
     return {"kind": "yaml"}
@@ -258,6 +291,8 @@ def describe(model: type[BaseModel]) -> tuple[FieldSpec, ...]:
         if model is AnalysisDataset and name == "variables":
             kind = {"kind": "reflist", "target": "variables"}
         choices = kind.pop("choices", ()) or _suggestions(model, name)
+        if issubclass(model, TranslatableModel) and name == "translations":
+            choices = model.translatable
         default = info.get_default(call_default_factory=True)
         specs.append(
             FieldSpec(
@@ -267,7 +302,8 @@ def describe(model: type[BaseModel]) -> tuple[FieldSpec, ...]:
                 default=MISSING if default is PydanticUndefined else default,
                 choices=choices,
                 help=_HELP.get(name, ""),
-                hidden=name in _HIDDEN.get(model, ()),
+                hidden=name in _HIDDEN.get(model, ())
+                or kind["kind"] in ("map", "map2"),
                 advanced=name == "oid",
                 **kind,
             )

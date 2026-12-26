@@ -7,7 +7,17 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from defineyaml import tree
-from defineyaml_ui.helpers import BADGER, GENERAL, MAX_TEXT, RACCOON, Tip, tips_for
+from defineyaml_ui.helpers import (
+    BADGER,
+    DESKTOP_WORDS,
+    GENERAL,
+    MAX_TEXT,
+    RACCOON,
+    Tip,
+    _desktop,
+    desktop_tips_for,
+    tips_for,
+)
 from defineyaml_ui.server import create_app
 
 KINDS = [*tree.KIND_SPECS, "overview"]
@@ -125,6 +135,29 @@ def test_all_tips_are_short_sourced_and_from_the_two_characters():
             }
         )
         assert len(ids) == len(set(ids)), ids
+
+
+def test_desktop_tips_name_desktop_controls():
+    tips = _everything()
+    texts = " ".join(t.text for t in tips)
+    for web, _ in DESKTOP_WORDS:
+        assert web in texts, web  # a reworded tip needs its desktop words again
+    for tip in tips:
+        text = _desktop(tip.text)
+        assert len(text) <= MAX_TEXT, (tip.id, len(text), text)
+        for only_web in (
+            "⤢",
+            "✎",
+            "⋯",
+            "⌘",
+            "Switch…",
+            "Problems panel",
+            "amber",
+            "+ ",
+        ):
+            assert only_web not in text, text
+    context = {"kind": "datasets", "data": {}}
+    assert [t.id for t in desktop_tips_for(context)] == _ids(context)
 
 
 def test_tips_are_frozen():

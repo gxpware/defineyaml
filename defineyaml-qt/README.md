@@ -16,6 +16,13 @@ It needs a desktop session. It is not part of the `define` binaries.
 
 - **Start screen**: recent trees, Open folder, New tree, Import define.xml (with the
   importer's report).
+- **Overview** (Ctrl+H): a card per kind with counts, unused objects and the last check.
+- **Go to anything** (Ctrl+P): type part of a name to open an object or run a command.
+- **Badger and raccoon**: tips about the object on screen, under the object list. *Hide*
+  or View > Badger and raccoon turns them off.
+- **Looks** (View menu): *Dumpster fire* (dark), *Roadkill at dawn* (light), and *My
+  manager is watching*: plain and joke-free. **Ctrl+B** switches to that one and back.
+  Animations can be turned off there too.
 - **Objects** (left): every kind, filterable (Ctrl+K). One tab per open object, `*` while
   unsaved. Each tab has its own undo / redo.
 - **Forms and tables**: the object's fields on top; its variables, terms, results,
@@ -23,22 +30,30 @@ It needs a desktop session. It is not part of the `define` binaries.
   pane. Edit in cells; Add, Duplicate, Delete, Up, Down; paste cells from a spreadsheet
   (Ctrl+V or Paste); right-click a header to show or hide columns.
 - **References** complete from the tree; **Go to** (or Ctrl+click) opens the target.
+  `oid:LITERAL` in a reference field writes `{oid: LITERAL}`.
+- **Where** clauses: a named clause, inline conditions or `any:` alternatives. Conditions
+  are a table of variable, comparator and values, with values suggested from the
+  variable's codelist.
+- **Pages**: numbers, named destinations or a first-last range; several under *Page refs*.
+  *Translations* is a field / language / text table. Program code has a monospace editor.
+- **Codelists**: switch between terms and external dictionary (undoable), link (with a
+  preview) and unlink, sort terms by code or decode.
+- **Tables**: also move rows to Top / Bottom. **Copy from...** copies variables from
+  another dataset. Datasets are reordered by dragging them in the sidebar or with
+  Ctrl+Shift+Up / Down; this writes `dataset_order` in study.yaml.
 - **Save** (Ctrl+S, Ctrl+Shift+S for all) keeps comments, order and untouched fields. A
   file with validation errors is not written. If it changed on disk since you opened it,
-  you choose Reload or Overwrite.
+  you choose Reload or Overwrite; an open file that changes also shows a banner.
 - **New, Delete** (lists what uses the object), **Rename** (F2; updates references), and
   *Rename variable / entry* above a variables, documents or standards table.
 - **Check** (F5): lint, build and XSD; double-click a finding to open it.
 - **Export define.xml** (Ctrl+E) and **Preview define.html** (opened in your browser from
   a temporary file).
 
-Values with no widget of their own (inline where clauses, `any:`, page lists) are edited
-as YAML text.
+Link, unlink, copy and dataset order write files at once, as rename does: they ask you to
+save first and are not on the tab's undo stack.
 
-## Not in the desktop editor yet
+## Not in the desktop editor
 
-Use `define edit` for these: the standards / CT browser, scaffolding from standards,
-editing linked codelists (their terms are shown read-only; `linked_to:` itself is a
-field), copying variables from another dataset, and the where-clause value builder.
-Also missing: switching a codelist between terms and external dictionary, sorting terms,
-reordering datasets by dragging (edit *Dataset order* in Study), and autosave.
+Use `define edit` for the standards / CT browser and scaffolding from standards. There is
+no autosave.

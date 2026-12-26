@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from defineyaml_ui.helpers import tips_for
+from defineyaml_ui.helpers import desktop_tips_for
 
 from . import quips
 from .checks import CheckResult
@@ -125,7 +125,7 @@ class CheckPanel(QWidget):
         self.title.setText(self._verdict[1])
         self.face.setVisible(shown)
         self.title.setVisible(shown)
-        tips = tips_for({"kind": "check", "check": totals}) if totals else []
+        tips = desktop_tips_for({"kind": "check", "check": totals}) if totals else []
         self.tip.setVisible(
             bool(tips) and theme.fun and helpers_on() and not self.stale
         )

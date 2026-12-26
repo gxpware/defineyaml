@@ -7,25 +7,48 @@ error_text(path, exact).
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from pydantic import BaseModel
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QGridLayout,
+    QHBoxLayout,
     QLabel,
+    QPushButton,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from . import inputs  # noqa: F401 - registers its editors
 from .document import MISSING, FieldPath
 from .schema import FieldSpec, describe
 from .values import text_editable
-from .widgets import FieldEditor, YamlEditor, editor_class, error_label
+from .widgets import (
+    FieldEditor,
+    MultilineEditor,
+    YamlEditor,
+    editor_class,
+    error_label,
+)
 
-_WIDE = ("multiline", "strlist", "reflist", "yaml", "object", "list", "one_or_many")
+_WIDE = (
+    "multiline",
+    "code",
+    "where",
+    "pages",
+    "map",
+    "map2",
+    "strlist",
+    "reflist",
+    "yaml",
+    "object",
+    "list",
+    "one_or_many",
+)
 _NESTED = ("object", "list", "one_or_many")
 
 
@@ -79,6 +102,8 @@ class Field(QWidget):
         self.yaml: YamlEditor | None = None
         self.form: Form | None = None
         self.listing = None
+        self.long: MultilineEditor | None = None
+        self.actions: QWidget | None = None
         self.current: QWidget | None = None
         self.error = error_label()
         box.addWidget(self.error)
@@ -116,6 +141,14 @@ class Field(QWidget):
                 return self.form
         if kind in _NESTED:
             return self._yaml()
+        if kind == "text" and isinstance(value, str) and "\n" in value:
+            if self.long is None:
+                self.long = self._adopt(MultilineEditor(spec))
+            return self.long
+        if kind in ("where", "pages", "map", "map2"):
+            if self.editor is None:
+                self.editor = self._adopt(editor_class(spec)(spec))
+            return self.editor if self.editor.accepts(value) else self._yaml()
         # keep the widget while the user is typing a list into it
         typing = (
             kind in ("strlist", "reflist")
@@ -126,7 +159,7 @@ class Field(QWidget):
         if not typing and not (
             kind == "yaml" or text_editable(spec, value, separator="\n")
         ):
-            if kind not in ("bool", "multiline"):
+            if kind not in ("bool", "multiline", "code"):
                 return self._yaml()
             if isinstance(value, (dict, list)):
                 return self._yaml()
@@ -147,11 +180,19 @@ class Field(QWidget):
         value = self.context.document.get(self.path)
         widget = self._widget_for(value)
         if self.current is not widget:
-            for other in (self.editor, self.yaml, self.form, self.listing):
+            for other in (
+                self.editor,
+                self.long,
+                self.yaml,
+                self.form,
+                self.listing,
+            ):
                 if other is not None:
                     other.setVisible(other is widget)
             self.current = widget
         if isinstance(widget, FieldEditor):
+            if hasattr(widget, "bind"):
+                widget.bind(self.context, self.path)
             if self.spec.target:
                 widget.set_names(
                     self.context.refs.names(
@@ -166,11 +207,46 @@ class Field(QWidget):
         if self.section:
             count = f" ({len(value)})" if isinstance(value, list) else ""
             self.section.header.setText(self.spec.label + count)
+            self._show_actions(value)
         exact = isinstance(widget, Form) or self.spec.kind == "list"
         message = self.context.error_text(self.path, exact=exact)
         self.error.setText(message)
         self.error.setVisible(bool(message))
         if message and self.section:
+            self.section.open()
+
+    def _show_actions(self, value: Any) -> None:
+        """Remove an optional object; turn a single item into a list."""
+        removable = not self.spec.required and isinstance(value, dict)
+        multiply = self.spec.kind == "one_or_many" and isinstance(value, dict)
+        if not (removable or multiply):
+            if self.actions is not None:
+                self.actions.hide()
+            return
+        if self.actions is None:
+            self.actions = QWidget()
+            row = QHBoxLayout(self.actions)
+            row.setContentsMargins(0, 0, 0, 0)
+            self.remove_button = QPushButton(f"Remove {self.spec.label.lower()}")
+            self.remove_button.clicked.connect(
+                lambda _=False: self.context.edit(
+                    self.path, MISSING, self.spec, merge=False
+                )
+            )
+            self.another_button = QPushButton("Add another")
+            self.another_button.clicked.connect(lambda _=False: self._another())
+            row.addWidget(self.another_button)
+            row.addWidget(self.remove_button)
+            row.addStretch()
+            self.host.addWidget(self.actions)
+        self.another_button.setVisible(multiply)
+        self.remove_button.setVisible(removable)
+        self.actions.show()
+
+    def _another(self) -> None:
+        value = self.context.document.get(self.path)
+        if isinstance(value, dict):
+            self.context.edit_list(self.path, [copy.deepcopy(value), {}])
             self.section.open()
 
     def _listing(self) -> QWidget:

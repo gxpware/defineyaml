@@ -31,10 +31,29 @@ def list_is_plain(value: Any, separator: str) -> bool:
     )
 
 
+def describe_where(where: Any) -> str:
+    """A `where:` of any form in one line."""
+    if isinstance(where, str) or (isinstance(where, dict) and set(where) == {"oid"}):
+        return ref_text(where) or "(name a where clause)"
+    if isinstance(where, dict) and isinstance(where.get("any"), list):
+        return "  OR  ".join(map(describe_where, where["any"]))
+    if not isinstance(where, list):
+        return " ".join(yaml_text(where).split())
+    parts = [
+        f"{ref_text(r.get('variable')) or '?'} {r.get('comparator', '?')} "
+        f"{', '.join(map(str, r.get('values') or []))}"
+        for r in where
+        if isinstance(r, dict)
+    ]
+    return " and ".join(parts) or "(no conditions yet)"
+
+
 def summary(spec: FieldSpec, value: Any) -> str:
     """A nested value in one table cell."""
     if value is MISSING or value is None:
         return ""
+    if spec.kind == "where":
+        return describe_where(value)
     if spec.kind in ("list", "one_or_many", "object"):
         items = value if isinstance(value, list) else [value]
         return "  +  ".join(_item_summary(spec, item) for item in items)
@@ -58,13 +77,17 @@ def display(spec: FieldSpec, value: Any, *, separator: str = ", ") -> str:
     """The text of a value in a cell or line edit."""
     if value is MISSING or value is None:
         return ""
-    if spec.kind in ("ref", "where"):
+    if spec.kind == "pages":
+        if isinstance(value, list):
+            return separator.join(str(v) for v in value)
+        if isinstance(value, dict) and set(value) == {"first", "last"}:
+            return f"{value['first']} to {value['last']}"
+        return summary(spec, value)
+    if spec.kind == "where":
+        return ref_text(value) if _is_ref(value) else describe_where(value)
+    if spec.kind == "ref":
         if isinstance(value, (str, dict)):
-            return (
-                ref_text(value)
-                if spec.kind == "ref" or _is_ref(value)
-                else summary(spec, value)
-            )
+            return ref_text(value)
         return summary(spec, value)
     if spec.kind in ("strlist", "reflist") and list_is_plain(
         value, separator.strip() or "\n"
@@ -83,7 +106,16 @@ def _is_ref(value: Any) -> bool:
 
 def text_editable(spec: FieldSpec, value: Any, *, separator: str = ", ") -> bool:
     """Whether a one-line editor can hold this value without altering it."""
-    if spec.kind in ("list", "object", "one_or_many", "yaml", "bool"):
+    if spec.kind in (
+        "list",
+        "object",
+        "one_or_many",
+        "yaml",
+        "bool",
+        "pages",
+        "map",
+        "map2",
+    ):
         return False
     if value is MISSING or value is None:
         return True

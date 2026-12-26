@@ -6,6 +6,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 
 from defineyaml import tree
+from defineyaml_qt.inputs import WhereEditor
 from defineyaml_qt.schema import describe
 from defineyaml_qt.widgets import LineEditor, YamlEditor
 from defineyaml_ui import config
@@ -249,24 +250,20 @@ def test_reference_names_complete_and_open(window):
     assert window.current().document.key == "adsl/trtsdt"
 
 
-def test_fields_without_a_widget_are_yaml_and_validated(window):
+def test_a_value_no_widget_can_hold_is_yaml_and_validated(window):
     editor = window.open_object("valuelists", "adlb__aval")
     editor.edit_list(
         ("entries",),
-        [
-            {
-                **editor.document.data["entries"][0],
-                "where": {"any": ["alt-week4", "alt-week24"]},
-            }
-        ],
+        [{**editor.document.data["entries"][0], "where": {"bogus": "x"}}],
     )
     field = editor.listing.details.fields["where"].current
-    assert isinstance(field, YamlEditor) and "alt-week24" in field.edit.toPlainText()
+    assert isinstance(field, YamlEditor) and "bogus" in field.edit.toPlainText()
     field.edit.setPlainText("{any: [")
     assert not field.problem.isHidden()
-    assert editor.document.data["entries"][0]["where"]["any"][0] == "alt-week4"
+    assert editor.document.data["entries"][0]["where"] == {"bogus": "x"}
     field.edit.setPlainText("{any: [alt-week24]}")
     assert editor.document.data["entries"][0]["where"] == {"any": ["alt-week24"]}
+    assert isinstance(editor.listing.details.fields["where"].current, WhereEditor)
 
 
 def test_unexpected_shapes_and_unknown_keys_survive(window, tree_dir):

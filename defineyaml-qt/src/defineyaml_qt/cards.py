@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .theme import theme
+
 
 def _label(name: str, text: str = "", *, wrap: bool = False) -> QLabel:
     label = QLabel(text)
@@ -59,7 +61,7 @@ class Card(QPushButton):
         box.setSpacing(3)
         top = QHBoxLayout()
         box.addLayout(top)
-        top.addWidget(_label("cardFace", face))
+        top.addWidget(_label("cardFace", face if theme.fun else ""))
         top.addStretch()
         if number:
             top.addWidget(_label("cardNumber", number))
