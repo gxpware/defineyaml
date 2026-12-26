@@ -5,20 +5,23 @@ byte-identical before and after.
 
 from __future__ import annotations
 
+import copy
 import re
 import shutil
+from io import StringIO
 from pathlib import Path
 from textwrap import dedent
 
 import pytest
+from ruamel.yaml import YAML
 from typer.testing import CliRunner
 
 from defineyaml import cli
-from defineyaml.fmt import format_text, format_tree
+from defineyaml.fmt import format_data, format_text, format_tree
+from defineyaml.io.yaml_io import dumps
 from defineyaml.models import Dataset, MethodDef, parse_codelist
 from defineyaml.scaffold import scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
-from defineyaml.xml_import import import_define_xml
 
 FIXTURE_TREE = (
     Path(__file__).resolve().parents[2] / "defineyaml" / "examples" / "define"
@@ -271,9 +274,9 @@ def test_cli_missing_source_is_an_error(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["adam", "sdtm"])
-def test_imported_tree_is_already_canonical(tmp_path, name):
+def test_imported_tree_is_already_canonical(tmp_path, name, imported_example):
     dest = tmp_path / "tree"
-    import_define_xml(EXAMPLES / f"{name}.xml", dest)
+    imported_example(name, dest)
     assert format_tree(dest, check=True).changed == []
 
 
@@ -290,3 +293,23 @@ def test_scaffolded_tree_is_already_canonical(tmp_path):
     )
     result = format_tree(dest, check=True)
     assert result.changed == [] and result.errors == []
+
+
+@pytest.mark.parametrize("value", ["Is it ok?", "? x", "a?b"])
+def test_value_with_a_question_mark_formats(value):
+    text = f'name: DM\nlabel: "{value}"\nstructure: s\nvariables: []\n'
+    assert YAML(typ="safe").load(StringIO(_fmt(text)))["label"] == value
+
+
+def test_format_data_matches_dump_then_format():
+    data = {
+        "name": "MT.X",
+        "type": "Computation",
+        "description": "Is it\nok?",
+        "documents": [{"ref": "a: b", "pages": [1, 2], "title": "No"}],
+        "expressions": [{"context": "SAS", "code": "x = 1;\r\ny = 2;\n"}],
+    }
+    old = dumps(copy.deepcopy(data)).replace("\r\n", "\n")
+    assert format_data(data, MethodDef.model_validate) == format_text(
+        old, MethodDef.model_validate
+    )

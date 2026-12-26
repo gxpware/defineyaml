@@ -68,3 +68,21 @@ def test_schema_enums_come_from_core():
     assert enums["standard_statuses"] == list(ct.STANDARD_STATUSES)
     assert enums["data_types"] == list(ct.DEFINE_DATA_TYPES)
     assert enums["method_types"] == list(ct.DEFINE_METHOD_TYPES)
+
+
+def test_check_names_the_variable_a_dataset_finding_is_about(tmp_path):
+    root = tmp_path / "tree"
+    import_define_xml(ADAM, root)
+    key = tree.list_items(root, "datasets")[0]["key"]
+    data = tree.read_object(root, "datasets", key)
+    var = data["variables"][0]
+    var["type"] = "float"
+    var.pop("significant_digits", None)
+    tree.save_object(root, "datasets", key, data)
+    findings = _route(create_app(root), "/api/check")()["findings"]
+    (f,) = [
+        f for f in findings if f["rule"] == "significant-digits" and f.get("key") == key
+    ]
+    assert f["variable"] == var["name"]
+    # A finding about the dataset itself names none.
+    assert all("variable" not in f for f in findings if f["rule"] == "submission-keys")

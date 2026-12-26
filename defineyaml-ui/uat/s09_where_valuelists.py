@@ -3,7 +3,7 @@ conditions, variable check)."""
 
 import re
 
-from lib import expect
+from lib import REPO, expect
 
 
 def run(s):
@@ -241,3 +241,28 @@ def run(s):
             len(chips) == 2 and comparator == "IN", "two ticked values, comparator IN"
         )
         s.discard()
+
+    @s.case(
+        "W-08",
+        "Key Sequence on a value's item: saved, built as ItemRef/@KeySequence, removed when cleared",
+        "value lists",
+    )
+    def _(ev):
+        # W-06 leaves this clause joining two datasets with no comment (won't build).
+        clause = "whereclauses/alt-week24.yaml"
+        original = REPO / "defineyaml/examples/define" / clause
+        (s.tree / clause).write_text(original.read_text())
+        s.open("valuelists", "adlb__aval")
+        s.field("Key Sequence").fill("2")
+        s.save()
+        ev.append(f"status: {s.status()}")
+        expect("key_sequence: 2" in s.file("valuelists/adlb__aval.yaml"), "saved")
+        xml = s.srv.get("/api/render/xml", raw=True)
+        vl = xml[xml.find('ValueListDef OID="VL.ADLB.AVAL"') :]
+        vl = vl[: vl.find("</def:ValueListDef>")]
+        ev.append(vl[:300])
+        expect(vl.count('KeySequence="2"') == 1, "in the XML, on one ItemRef")
+        s.field("Key Sequence").fill("")
+        s.save()
+        text = s.file("valuelists/adlb__aval.yaml")
+        expect("key_sequence" not in text, "key gone once cleared")

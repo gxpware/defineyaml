@@ -127,8 +127,9 @@ function withDatalist(input, suggestions) {
 
 function stringListControl(value, onChange, opts = {}) {
   onChange = notified(onChange);
-  const input = el("input", { type: "text", placeholder: opts.placeholder || "", oninput: (e) => onChange(e.target.value ? e.target.value.split(",").map((s) => s.trim()).filter(Boolean) : []) });
-  input.value = (value || []).join(", ");
+  // Entries may be literal references ({oid: ...}), shown and typed as oid:LITERAL.
+  const input = el("input", { type: "text", placeholder: opts.placeholder || "", oninput: (e) => onChange(e.target.value ? e.target.value.split(",").map((s) => s.trim()).filter(Boolean).map(textToRef) : []) });
+  input.value = (value || []).map(refToText).join(", ");
   return input;
 }
 function stringListField(label, value, onChange, hint) {
@@ -183,6 +184,18 @@ function pagesField(item, key, ctx = {}) {
   return box;
 }
 
+// def:PDFPageRef/@Type, written only when set: normally it follows from the pages
+// (numbers and ranges are PhysicalRef, names NamedDestination). item[key] holds it.
+const PAGE_TYPES = ["PhysicalRef", "NamedDestination"];
+function pageTypeField(item, key, ctx = {}) {
+  const control = selectControl(item[key], PAGE_TYPES, (v) => {
+    if (v) item[key] = v;
+    else delete item[key];
+  }, { placeholder: "auto" });
+  if (ctx.cell) return control;
+  return fieldRow("Page type", control, "Only when the pages don't say: e.g. a bookmark named “12”.");
+}
+
 // A list-of-DocumentRef editor ({ref, pages, title}) - used wherever the model nests
 // `list[DocumentRef]` (MethodDef.documents, CommentDef.documents). `pages`/`title` map to
 // the optional def:PDFPageRef child.
@@ -191,6 +204,7 @@ function documentRefListEditor(viewKey, list) {
     { key: "ref", label: "Document", kind: "ref", hint: "A document from documents.yaml, by name.", suggest: () => documentNames() },
     { key: "pages", label: "Pages", kind: "custom", render: (item, ctx) => pageRefsCell(item, ctx) },
     { key: "title", label: "Page-link title", kind: "text", hint: "def:PDFPageRef/@Title - an optional, more descriptive label for the page link." },
+    { key: "type", label: "Page type", kind: "custom", hidden: true, render: (item, ctx) => pageTypeField(item, "type", ctx) },
   ], {
     newItem: () => ({ ref: null }),
     addLabel: "+ Add document reference",
@@ -212,8 +226,8 @@ function pageRefsCell(item, ctx = {}) {
       box.appendChild(el("button", {
         class: "link-btn", style: "margin-left:6px;font-size:11px;", type: "button", title: "Several page references (e.g. a page range and a bookmark)",
         onclick: () => {
-          item.page_refs = [{ pages: item.pages ?? null, ...(item.title ? { title: item.title } : {}) }, { pages: null }];
-          delete item.pages; delete item.title;
+          item.page_refs = [{ pages: item.pages ?? null, ...(item.title ? { title: item.title } : {}), ...(item.type ? { type: item.type } : {}) }, { pages: null }];
+          delete item.pages; delete item.title; delete item.type;
           notifyDirty();
           openEditor();
         },
@@ -226,12 +240,17 @@ function pageRefsCell(item, ctx = {}) {
   const openEditor = () => openModal("Page references (def:PDFPageRef)", () => toggleableListEditor("documents.page_refs", item.page_refs, [
     { key: "pages", label: "Pages", kind: "custom", render: (r, c) => pagesField(r, "pages", c) },
     { key: "title", label: "Title", kind: "text" },
+    { key: "type", label: "Page type", kind: "custom", render: (r, c) => pageTypeField(r, "type", c) },
   ], { newItem: () => ({ pages: null }), addLabel: "+ Add page reference" }), () => {
     const refs = (item.page_refs || []).filter((r) => r.pages != null && r.pages !== "");
     if (refs.length > 1) item.page_refs = refs;
     else {
       delete item.page_refs;
-      if (refs.length) { item.pages = refs[0].pages; if (refs[0].title) item.title = refs[0].title; }
+      if (refs.length) {
+        item.pages = refs[0].pages;
+        if (refs[0].title) item.title = refs[0].title;
+        if (refs[0].type) item.type = refs[0].type;
+      }
     }
     notifyDirty();
     render();

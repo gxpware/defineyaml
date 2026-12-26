@@ -8,8 +8,6 @@ model, so SubClass.name is Literal-enforced rather than left as free text.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from lxml import etree
 from pydantic import ValidationError
@@ -31,30 +29,21 @@ def test_subclass_parent_class_is_optional():
     assert sub.parent_class == "OCCURRENCE DATA STRUCTURE"
 
 
-def test_adae_fixture_imports_subclass(tmp_path):
+def test_adae_fixture_imports_subclass(tmp_path, imported_example):
     from ruamel.yaml import YAML
 
-    from defineyaml.xml_import import import_define_xml
-
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "adam.xml",
-        dest_tree,
-    )
+    imported_example("adam", dest_tree)
     data = YAML(typ="safe").load((dest_tree / "datasets" / "adae.yaml").read_text())
     assert data["class"] == "OCCURRENCE DATA STRUCTURE"
     assert data["subclasses"] == [{"name": "ADVERSE EVENT"}]
 
 
-def test_subclass_roundtrips_through_emit(tmp_path):
+def test_subclass_roundtrips_through_emit(tmp_path, imported_example):
     from defineyaml.xml_emit import write_define_xml
-    from defineyaml.xml_import import import_define_xml
 
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "adam.xml",
-        dest_tree,
-    )
+    imported_example("adam", dest_tree)
     rebuilt_xml = tmp_path / "define.xml"
     write_define_xml(dest_tree, rebuilt_xml)
     rebuilt = etree.parse(str(rebuilt_xml))

@@ -117,12 +117,20 @@ async function refreshStandardsCache() {
     standardsCache = [];
   }
 }
-// Names a `standard:` reference can use: only a Name unique across standards.yaml
-// resolves by name (core linker.standard_lookup_key); a shared one needs oid:LITERAL.
+// The shortest `standard:` reference to each entry: its Name or, where several share it,
+// with the publishing set and/or version ("CDISC/NCI ADaM"). Mirrors core standard_ref.py.
 function standardNames(type) {
-  const counts = {};
-  for (const st of standardsCache) counts[st.name] = (counts[st.name] || 0) + 1;
-  return standardsCache.filter((st) => (!type || st.type === type) && st.name && counts[st.name] === 1).map((st) => st.name);
+  const forms = (st) => {
+    const text = (...parts) => [st.name, ...parts].filter(Boolean).join(" ");
+    return [text(), text(st.publishing_set), text(st.version), text(st.publishing_set, st.version)];
+  };
+  const named = standardsCache.filter((st) => st.name);
+  const matching = (ref) => {
+    const want = refSlug(ref);
+    const exact = named.filter((st) => refSlug(st.name) === want);
+    return exact.length ? exact : named.filter((st) => forms(st).some((f) => refSlug(f) === want));
+  };
+  return named.filter((st) => !type || st.type === type).map((st) => forms(st).find((f) => matching(f).length === 1)).filter(Boolean);
 }
 
 // documents.yaml's document names, for suggestions on every document reference.

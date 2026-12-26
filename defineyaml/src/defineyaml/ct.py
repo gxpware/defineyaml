@@ -8,6 +8,8 @@ is where these belong: flag a value outside the set as a warning, not a build-bl
 
 from __future__ import annotations
 
+import re
+
 ANALYSIS_REASON_CT = (
     "SPECIFIED IN PROTOCOL",
     "SPECIFIED IN SAP",
@@ -109,3 +111,11 @@ ODM_DATA_TYPES = (
 # allows only the first two (lint warns on the rest).
 DEFINE_METHOD_TYPES = ("Computation", "Imputation")
 ODM_METHOD_TYPES = (*DEFINE_METHOD_TYPES, "Transpose", "Other")
+
+
+def is_sas_name(text: str) -> bool:
+    """ODM's sasName (ODM1-3-2-foundation.xsd): 1-8 characters, no leading digit."""
+    return _SAS_NAME.fullmatch(text) is not None
+
+
+_SAS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,7}")

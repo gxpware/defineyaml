@@ -36,8 +36,10 @@ hostile. A one-file-per-variable layout was planned but never built.
   single value.
 - **Collisions fail** rather than get a suffix: a suffix depends on build order, so it
   would change between merges.
-- **Repeated Standard names** are real (both CDISC examples have them), so only
-  ambiguous names fall back to `{oid:}`.
+- **Repeated Standard names** are real (both CDISC examples have them): a study with SDTM
+  and ADaM CT has two `CDISC/NCI`. A reference adds the publishing set or version
+  (`CDISC/NCI ADaM`, `standard_ref.py`), because `{oid:}` was unreadable for the common
+  case. Derived OIDs aren't qualified: adding a second CT would change the first's OID.
 - **Two escape hatches are needed together.** `oid:` keeps an imported object's own
   OID; `{oid:}` keeps references to objects that have no name to recover
   (`def:WhereClauseDef` has no `Name`). Inventing names would bake an arbitrary label
@@ -86,6 +88,12 @@ All done.
     output is identical before and after.
   - `import`/`init` format what they write. Editor saves don't: they keep hand style, and
     `fmt` runs as the pre-commit hook.
+  - `import` writes each file once (`format_data`), without a dump and re-parse. Its
+    output must stay byte-identical to dumping and then running `format_tree`.
+- **Read-only loads use libyaml** (`yaml_io.load_plain`), because parsing dominated build
+  time. Anything libyaml rejects, or may read differently, goes to the round-trip loader,
+  so values and errors stay those of `load()`. Without `ruamel.yaml.clib` it still works,
+  only slower. Gate: `tests/test_load_plain.py`.
 - **define.html**: build, XML view and HTML view share `build_document_tree`, so they
   can't disagree. The stylesheet is vendored (no runtime fetch). Stylesheet names are
   checked against the folder listing, which also blocks path traversal.
@@ -123,9 +131,9 @@ an Excel cell. `expressions:` is always a list (one shape for the emitter and `f
 CDATA, because most parsers drop it and import would be lossy. No code in where
 clauses: validators and the stylesheet expect `Comparator`.
 
-A repeated `context:` was a model error until the spec was checked: Define-XML 2.1 doesn't
-forbid it, and CDISC's own SDTM example (`MT.BMISN`) has one, so every test had to patch
-that file before it would build. Now a lint warning.
+A repeated `context:` was a model error, so every test had to patch CDISC's own SDTM example
+(`MT.BMISN` has one) before it would build. ODM §3.1.1.3.9 does forbid it, but a real file
+must still import: a lint warning.
 
 ### 7.6 Linked codelists
 
@@ -182,3 +190,17 @@ without `def:Class`, a ResultDisplay without a DocumentRef). All are modelled no
   IsNonStandard="Yes", flagging every extensible CDISC list it created as non-standard.
   The old key still loads (a `before` validator); `fmt` and editor saves rename it in
   place (`rename_legacy_keys`, comment kept), so no tree breaks and no flag day.
+- **ARM was modelled too strictly**: `arm-ns.xsd` lets `ProgrammingCode` hold `Code` (0..1)
+  and `DocumentRef` (0..*) together, and an `AnalysisDataset` have no `AnalysisVariable`
+  (0..*). So code and documents are no longer exclusive, and `variables:` is optional.
+
+### 8.2 What the ODM and IG check found (2026-12-26)
+
+- **A rule goes in only if standard metadata passes it.** The ADaM label rules (checks
+  506-520) contradict about 50 labels of the IG itself; run as written they would have
+  flagged `TRTSDT` in every study. `lint_ig.py` was run on all ADaM variables in the CDISC
+  Library copy and on both CDISC examples (`test_cdisc_examples_have_no_ig_errors`).
+- **Companion variables are a table, not "ends in N"**: `REGION1N` needs `REGION1`, but
+  plenty of names end in N by chance.
+- **An equal CORE report proves nothing about define.xml**: a damaged file gave the same
+  one. So `tools/core_check.py` compares what the engine's reader extracts, not reports.

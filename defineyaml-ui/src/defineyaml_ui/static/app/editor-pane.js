@@ -28,7 +28,7 @@ function renderOverview(notice) {
   clear(editorEl);
   document.title = treeTitle || "define edit";
   const wrap = el("div", { class: "overview" });
-  if (notice) wrap.appendChild(el("div", { class: "overview-notice" }, notice));
+  if (notice) wrap.appendChild(el("div", { class: "overview-notice", role: "alert" }, notice));
   wrap.appendChild(el("h1", { class: "overview-title" }, treeTitle || "Define tree"));
   if (treeSource) wrap.appendChild(el("div", { class: "overview-path" }, treeSource));
 
@@ -38,6 +38,8 @@ function renderOverview(notice) {
     el("button", { class: "secondary", type: "button", onclick: () => window.open("/api/render/xml", "_blank") }, "View define.xml ↗"),
   ]);
   wrap.appendChild(actionRow);
+  const summary = el("div", { id: "check-summary" });
+  wrap.appendChild(summary);
 
   const tiles = el("div", { class: "overview-grid" });
   for (const meta of state.kinds) {
@@ -64,7 +66,7 @@ function renderOverview(notice) {
     }, [
       el("div", { class: "tile-label" }, meta.label),
       el("div", { class: "tile-value" }, String(items.length)),
-      el("div", { class: "tile-sub" }, unused ? el("span", { class: "orphan-badge" }, `${unused} unused`) : items.length ? "all referenced" : "none yet"),
+      el("div", { class: "tile-sub" }, unused ? el("span", { class: "orphan-badge" }, `${unused} unused`) : !items.length ? "none yet" : TOP_LEVEL_KINDS.has(meta.kind) ? "" : "all referenced"),
     ]));
   }
   wrap.appendChild(el("h2", { class: "overview-h2" }, "Contents"));
@@ -80,9 +82,11 @@ function renderOverview(notice) {
     [["Esc"], "Close a dialog / clear the filter"],
   ].map(([keys, what]) => el("div", { class: "shortcut" }, [el("span", {}, keys.map((k) => el("kbd", {}, k))), el("span", {}, what)]))));
   editorEl.appendChild(wrap);
+  renderCheckSummary();
 }
 
 function revealGroup(kind) {
+  setSidebarOpen(true);
   sidebarCollapsed.delete(kind);
   if (sidebarFilter) sidebarFilter = "";
   renderSidebar();
@@ -446,8 +450,11 @@ function renderEditor() {
   header.appendChild(actions);
   editorEl.appendChild(header);
 
+  editorEl.appendChild(el("div", { id: "problems-host" }));
+  renderProblemsPanel();
   if (!isNew && !SINGLETON_KINDS[kind]) {
-    editorEl.appendChild(renderUsagesPanel(state.usages));
+    const panel = renderUsagesPanel(state.usages);
+    if (panel) editorEl.appendChild(panel);
   }
 
   let rawTa = null;

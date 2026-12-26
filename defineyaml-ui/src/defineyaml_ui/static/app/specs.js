@@ -186,11 +186,12 @@ function originFields(o) {
     revalidateOnEdit(box, doc); // the whole origin form: Type and Source drive the rule
     docBox.appendChild(el("div", { class: "two-col" }, [doc, pagesField(o, "pages")]));
     docBox.appendChild(textField("Page-link title", o.pages_title, (v) => (o.pages_title = v), { hint: "Optional label for the page link (def:PDFPageRef/@Title)." }));
+    docBox.appendChild(pageTypeField(o, "pages_type"));
     docBox.appendChild(el("button", {
       class: "link-btn", type: "button", style: "font-size:11px;", title: "def:Origin can cite several documents, or several page references in one",
       onclick: () => {
-        const first = o.document != null ? { ref: o.document, ...(o.pages != null ? { pages: o.pages } : {}), ...(o.pages_title ? { title: o.pages_title } : {}) } : null;
-        delete o.document; delete o.pages; delete o.pages_title;
+        const first = o.document != null ? { ref: o.document, ...(o.pages != null ? { pages: o.pages } : {}), ...(o.pages_title ? { title: o.pages_title } : {}), ...(o.pages_type ? { type: o.pages_type } : {}) } : null;
+        delete o.document; delete o.pages; delete o.pages_title; delete o.pages_type;
         o.documents = first ? [first, { ref: null }] : [{ ref: null }, { ref: null }];
         notifyDirty();
         renderDocs();
@@ -217,6 +218,7 @@ function normalizeOriginDocuments(o) {
   o.document = d.ref;
   if (d.pages != null) o.pages = d.pages;
   if (d.title) o.pages_title = d.title;
+  if (d.type) o.pages_type = d.type;
 }
 
 // A one-line summary of what an origin says, for the chip.
@@ -249,13 +251,29 @@ function originField(item, ctx = {}) {
       }, "+ Add origin"));
       return;
     }
+    const summary = list.map(originSummary).join("  +  ");
     box.appendChild(el("button", {
-      class: "origin-chip", type: "button", title: "Edit origin",
+      class: "origin-chip", type: "button", title: `${summary} - click to edit the origin`,
       onclick: () => openOriginOverlay(item, render),
-    }, list.map(originSummary).join("  +  ")));
+    }, summary));
   }
   render();
   return box;
+}
+
+// A value-level item: a variable's fields, plus the KeySequence that datasets state in
+// keys: instead.
+function valueItemFieldSpecs() {
+  return [
+    ...variableFieldSpecs(),
+    {
+      key: "key_sequence", label: "Key Sequence", kind: "custom",
+      render: (item) => numberField("Key Sequence", item.key_sequence, (v) => {
+        if (v == null) delete item.key_sequence;
+        else item.key_sequence = v;
+      }, { hint: "ItemRef/@KeySequence - only if this value is part of the dataset's key." }),
+    },
+  ];
 }
 
 // Every origin of one variable. Define-XML allows several (def:Origin is unbounded) -
@@ -345,7 +363,11 @@ function toggleableListEditor(viewKey, list, fields, opts) {
   const wrap = el("div", {});
   const body = el("div", {});
   const toggle = el("button", { class: "secondary", type: "button", style: "font-size:11px;padding:3px 8px;margin-bottom:8px;" });
+  // An empty list is just its "+ Add" button - nothing to view two ways.
+  const syncToggle = () => (toggle.hidden = !list.length);
+  body.addEventListener("click", () => setTimeout(syncToggle, 0));
   function render() {
+    syncToggle();
     const isTable = listViewState[viewKey] !== false; // absent -> table (the default)
     toggle.textContent = isTable ? "Card view" : "Table view";
     clear(body);

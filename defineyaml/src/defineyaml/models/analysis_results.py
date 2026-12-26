@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from pydantic import Field, model_validator
 
-from .common import DefineBaseModel, Ref
+from ..oid import slugify
+from .common import DefineBaseModel, Ref, RefByOid
 from .documents import DocumentRef, single_or_list
 from .whereclause import RangeCheck
 
@@ -21,12 +22,9 @@ class ProgrammingCode(DefineBaseModel):
         return single_or_list(self.document, self.documents, where="programming_code")
 
     @model_validator(mode="after")
-    def _exactly_one_source(self) -> ProgrammingCode:
-        has_docs = bool(self.document_refs())
-        if bool(self.code) == has_docs:
-            raise ValueError(
-                "programming_code needs exactly one of code: or document:/documents:"
-            )
+    def _one_form(self) -> ProgrammingCode:
+        # arm-ns.xsd: arm:Code 0..1, def:DocumentRef 0..* - a Context alone is valid too
+        self.document_refs()
         return self
 
 
@@ -47,7 +45,8 @@ class Documentation(DefineBaseModel):
 class AnalysisDataset(DefineBaseModel):
     dataset: Ref
     where: Ref | list[RangeCheck] | None = None
-    variables: list[Ref]
+    # ARM §5.3.7.2: 0..* per dataset; "at least one per result" is a lint rule
+    variables: list[Ref] = Field(default_factory=list)
 
 
 class AnalysisResult(DefineBaseModel):
@@ -64,7 +63,11 @@ class AnalysisResult(DefineBaseModel):
 
     @model_validator(mode="after")
     def _join_comment_required_for_multi_dataset(self) -> AnalysisResult:
-        if len(self.datasets) > 1 and not self.join_comment:
+        names = {
+            d.dataset.oid if isinstance(d.dataset, RefByOid) else slugify(d.dataset)
+            for d in self.datasets
+        }
+        if len(names) > 1 and not self.join_comment:
             raise ValueError(
                 "join_comment is required when a result spans more than one dataset"
             )

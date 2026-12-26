@@ -340,3 +340,11 @@ def test_literal_oid_reference_is_not_tracked_as_a_usage(scratch_tree: Path):
         u["kind"] == "datasets" and u["key"] == "oid-ref-test"
         for u in result["used_by"]
     )
+
+
+@pytest.mark.parametrize("kind", ["datasets", "analysis_results"])
+def test_top_level_content_is_never_unused(scratch_tree: Path, kind: str):
+    # Nothing has to reference a dataset or a result display.
+    assert usages.orphan_keys(scratch_tree, kind) == set()
+    for item in tree.list_items(scratch_tree, kind):
+        assert usages.usages_for(scratch_tree, kind, item["key"])["orphan"] is False

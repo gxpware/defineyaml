@@ -1,7 +1,7 @@
 name: "NY"                                # -> CL.NY
 label: No Yes Response
 type: text
-standard: CDISC/NCI
+standard: CDISC/NCI SDTM
 nci_code: "C66742"
 is_non_standard: false
 terms:

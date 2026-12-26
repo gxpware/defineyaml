@@ -20,7 +20,6 @@ from defineyaml.html_render import (
 )
 from defineyaml.linker import LinkError
 from defineyaml.xml_emit import render_xml_bytes, write_define_xml
-from defineyaml.xml_import import import_define_xml
 
 FIXTURES = Path(__file__).resolve().parents[2] / "define-xml"
 EXAMPLES = {
@@ -35,26 +34,28 @@ def test_stylesheet_is_vendored_and_parses_as_xslt():
     etree.XSLT(xslt_doc)  # raises XSLTParseError if the file isn't valid XSLT
 
 
-def test_render_xml_bytes_matches_write_define_xml(tmp_path):
+def test_render_xml_bytes_matches_write_define_xml(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     output = tmp_path / "define.xml"
     write_define_xml(dest_tree, output)
     assert render_xml_bytes(dest_tree) == output.read_bytes()
 
 
-def test_render_xml_bytes_is_well_formed(tmp_path):
+def test_render_xml_bytes_is_well_formed(tmp_path, imported_example):
 
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["sdtm"], dest_tree)
+    imported_example("sdtm", dest_tree)
     data = render_xml_bytes(dest_tree)
     root = etree.fromstring(data)
     assert etree.QName(root).localname == "ODM"
 
 
-def test_render_xml_bytes_raises_link_error_on_unresolved_reference(tmp_path):
+def test_render_xml_bytes_raises_link_error_on_unresolved_reference(
+    tmp_path, imported_example
+):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     adsl = dest_tree / "datasets" / "adsl.yaml"
     adsl.write_text(
         adsl.read_text().replace("method: adsl-trtsdt", "method: does-not-exist")
@@ -63,9 +64,11 @@ def test_render_xml_bytes_raises_link_error_on_unresolved_reference(tmp_path):
         render_xml_bytes(dest_tree)
 
 
-def test_render_html_produces_real_html_with_dataset_content(tmp_path):
+def test_render_html_produces_real_html_with_dataset_content(
+    tmp_path, imported_example
+):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     html = render_html(dest_tree)
     assert html.startswith(b"<!DOCTYPE html")
     parsed = etree.fromstring(html, etree.HTMLParser())
@@ -74,9 +77,11 @@ def test_render_html_produces_real_html_with_dataset_content(tmp_path):
     assert "ADSL" in text
 
 
-def test_render_html_raises_link_error_on_unresolved_reference(tmp_path):
+def test_render_html_raises_link_error_on_unresolved_reference(
+    tmp_path, imported_example
+):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     adsl = dest_tree / "datasets" / "adsl.yaml"
     adsl.write_text(
         adsl.read_text().replace("method: adsl-trtsdt", "method: does-not-exist")
@@ -104,9 +109,9 @@ def test_stylesheet_label_is_human_readable():
     assert stylesheet_label("house-style") == "House Style"
 
 
-def test_render_html_accepts_a_named_stylesheet(tmp_path):
+def test_render_html_accepts_a_named_stylesheet(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     for name in available_stylesheets():
         html = render_html(dest_tree, name)
         assert html[:20].lower().startswith(b"<!doctype html") or html.startswith(
@@ -115,16 +120,16 @@ def test_render_html_accepts_a_named_stylesheet(tmp_path):
         assert b"ADSL" in html
 
 
-def test_render_html_rejects_an_unknown_stylesheet(tmp_path):
+def test_render_html_rejects_an_unknown_stylesheet(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     with pytest.raises(ValueError):
         render_html(dest_tree, "../../../etc/passwd")
     with pytest.raises(ValueError):
         render_html(dest_tree, "no-such-stylesheet")
 
 
-def test_bundled_html_render_still_defaults_without_a_name(tmp_path):
+def test_bundled_html_render_still_defaults_without_a_name(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     assert render_html(dest_tree) == render_html(dest_tree, DEFAULT_STYLESHEET)

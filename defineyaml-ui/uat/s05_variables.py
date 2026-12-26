@@ -216,3 +216,43 @@ def run(s):
         item = item[: item.find("</ItemDef>")]
         ev.append(f"DocumentRef in IT.DM.SUBJID: {item.count('<def:DocumentRef')}")
         expect(item.count("<def:DocumentRef") == 2, "two def:DocumentRef")
+
+    @s.case(
+        "V-08",
+        "Page type: a bookmark named 12 is built as a NamedDestination; auto writes no key",
+        "variables",
+    )
+    def _(ev):
+        def origin():
+            s.open("datasets", "dm")
+            row_of(s, "ARMCD").locator("td[data-col=origin] button.origin-chip").click()
+            pg.wait_for_timeout(400)
+            return s.modal()
+
+        def field(m, label, tag):
+            return m.locator(f".field-row:has(> label:text-is('{label}')) {tag}").first
+
+        def page_ref():
+            xml = s.srv.get("/api/render/xml", raw=True)
+            item = xml[xml.find('ItemDef OID="IT.DM.ARMCD"') :]
+            item = item[: item.find("</ItemDef>")]
+            return re.search(r"<def:PDFPageRef[^>]*>", item).group(0)
+
+        m = origin()
+        field(m, "Origin Type", "select").select_option("Collected")
+        field(m, "Source", "select").select_option("Investigator")
+        field(m, "Document", "input").fill("acrf")
+        field(m, "Pages", "input").fill("12")
+        field(m, "Page type", "select").select_option("NamedDestination")
+        s.modal_click("Done")
+        s.save()
+        ev.append(f"{s.status()}; {page_ref()}")
+        text = " ".join(s.file("datasets/dm.yaml").split())  # the line may wrap
+        expect("pages_type: NamedDestination" in text, "saved")
+        expect('Type="NamedDestination"' in page_ref(), "built with that type")
+        field(origin(), "Page type", "select").select_option("")
+        s.modal_click("Done")
+        s.save()
+        ev.append(f"auto: {page_ref()}")
+        expect("pages_type" not in s.file("datasets/dm.yaml"), "no key for auto")
+        expect('Type="PhysicalRef"' in page_ref(), "type follows the page number")

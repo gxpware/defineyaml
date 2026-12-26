@@ -13,7 +13,6 @@ import pytest
 
 from defineyaml.linker import LinkError, build_symbol_table, load_tree
 from defineyaml.xml_emit import build_odm
-from defineyaml.xml_import import import_define_xml
 
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE_TREE = REPO / "defineyaml" / "examples" / "define"
@@ -77,10 +76,12 @@ def test_inline_value_list_where_spanning_datasets_without_comment_fails(tree):
     _build(tree)
 
 
-def test_imported_cdisc_cross_dataset_clause_requires_its_comment(tmp_path):
+def test_imported_cdisc_cross_dataset_clause_requires_its_comment(
+    tmp_path, imported_example
+):
     # CDISC's SDTM example has four VS+DM where clauses, each with a join comment.
     root = tmp_path / "sdtm"
-    import_define_xml(SDTM, root)
+    imported_example("sdtm", root)
     _build(root)
     wc = next((root / "whereclauses").glob("vs-vstestcd-height-*-cmetric.yaml"))
     wc.write_text(

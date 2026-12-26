@@ -11,6 +11,7 @@ the XSD gets a chance to produce an opaque one" boundary (§7.2).
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 from pydantic import BaseModel
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
+from .io import yaml_io
 from .io.yaml_io import LOAD_ERRORS, dump, load, uses_indented_sequences
 from .models import (
     CommentDef,
@@ -90,10 +92,11 @@ SINGLETON_KEY = {kind: kind for kind, spec in KIND_SPECS.items() if spec.singlet
 def _path_for(root: Path, spec: KindSpec, key: str) -> Path:
     if spec.singleton:
         return root / spec.filename
-    safe_key = key.replace(
-        "..", ""
-    )  # a key is always a path relative_to()-derived stem; belt and braces
-    return root / spec.subdir / f"{safe_key}.yaml"
+    # A key is a relative_to()-derived stem; anything that could leave the folder (".."
+    # or an absolute or drive path, in either OS's spelling) names no object.
+    if not key or Path(key).anchor or ".." in re.split(r"[\\/]", key):
+        raise NotFoundError(f"{spec.kind}/{key} not found")
+    return root / spec.subdir / f"{key}.yaml"
 
 
 def _to_plain(obj: Any) -> Any:
@@ -119,7 +122,7 @@ def _load_plain_shared(path: Path) -> Any:
     hit = _PLAIN_CACHE.get(path)
     if hit and hit[0] == sig:
         return hit[1]
-    data = _to_plain(load(path))
+    data = _to_plain(yaml_io.load_plain(path))
     _PLAIN_CACHE[path] = (sig, data)
     return data
 
@@ -129,13 +132,61 @@ def load_plain(path: Path) -> Any:
     return copy.deepcopy(_load_plain_shared(path))
 
 
-def _name_and_label(path: Path, key: str) -> tuple[str | None, str]:
+_COMPARATOR_SIGNS = {
+    "EQ": "=",
+    "NE": "≠",
+    "LT": "<",
+    "LE": "≤",
+    "GT": ">",
+    "GE": "≥",
+    "IN": "in",
+    "NOTIN": "not in",
+}
+
+
+def _condition_text(condition: Any) -> str:
+    """`PARAMCD = ALT` for one raw where-clause condition; "" if it isn't one."""
+    if not isinstance(condition, dict) or not isinstance(
+        condition.get("variable"), str
+    ):
+        return ""
+    variable = condition["variable"].split(".", 1)[-1]
+    comparator = str(condition.get("comparator") or "")
+    values = condition.get("values")
+    joined = ", ".join(str(v) for v in values) if isinstance(values, list) else ""
+    if comparator in ("IN", "NOTIN"):
+        joined = f"({joined})"
+    sign = _COMPARATOR_SIGNS.get(comparator, comparator)
+    return f"{variable} {sign} {joined}"
+
+
+def _summary(kind: str, data: dict) -> str:
+    """What tells apart the entries of the kinds that have no name of their own."""
+    text = ""
+    if kind == "comments":
+        description = data.get("description")
+        text = description if isinstance(description, str) else ""
+    elif kind == "whereclauses":
+        conditions = data.get("conditions")
+        if isinstance(conditions, list):
+            text = ", ".join(filter(None, map(_condition_text, conditions)))
+    elif kind == "valuelists":
+        dataset, variable = data.get("dataset"), data.get("variable")
+        text = f"{dataset}.{variable}" if dataset and variable else ""
+    text = " ".join(text.split())
+    return text[:60] + "…" if len(text) > 60 else text
+
+
+def _name_and_label(kind: str, path: Path, key: str) -> tuple[str | None, str]:
     try:
         data = _load_plain_shared(path)
     except LOAD_ERRORS:
         return None, key
     if not isinstance(data, dict):
         return None, key
+    if kind in ("comments", "whereclauses", "valuelists"):
+        summary = _summary(kind, data)
+        return None, f"{key} - {summary}" if summary else key
     name = data.get("name")
     label = data.get("label") or data.get("description") or data.get("title")
     if name and label:
@@ -190,7 +241,7 @@ def list_items(root: Path, kind: str) -> list[dict]:
     items = []
     for path in sorted(directory.rglob("*.yaml")):
         key = path.relative_to(directory).with_suffix("").as_posix()
-        name, label = _name_and_label(path, key)
+        name, label = _name_and_label(kind, path, key)
         items.append({"key": key, "label": label, "name": name})
     if kind == "datasets":
         items = _apply_dataset_order(root, items)
@@ -326,30 +377,27 @@ def _merge(existing: Any, new: Any) -> Any:
             existing[key] = _merge(existing[key], value) if key in existing else value
         return existing
     if isinstance(existing, CommentedSeq) and isinstance(new, list):
-        by_identity = {
-            ident: item for item in existing if (ident := _identity(item)) is not None
-        }
-        # Items with no identity key (a where-clause condition, an ARM analysis
-        # dataset, a DocumentRef) can't be matched by name; an *unchanged* one is
-        # matched by equal content instead, so it keeps its node - comments, flow
-        # style, quoting - rather than being rewritten on every save.
-        unmatched = [item for item in existing if _identity(item) is None]
-        merged_items = []
-        for item in new:
-            ident = _identity(item)
-            if ident is not None and ident in by_identity:
-                merged_items.append(_merge(by_identity[ident], item))
-                continue
-            same = (
-                next((old for old in unmatched if _plain(old) == item), None)
-                if ident is None
-                else None
-            )
-            if same is not None:
-                unmatched.remove(same)
-                merged_items.append(same)
+        # Each node on disk is used once: names repeat (two CDISC/NCI standards), and
+        # merging both rows into one node would save the same row twice.
+        pool: dict[Any, list] = {}
+        for node in existing:
+            pool.setdefault(_identity(node), []).append(node)
+        merged_items: list = [None] * len(new)
+        changed = []
+        # Unchanged rows first: they keep their node - comments, flow style, quoting. It's
+        # also the only match for a row with no identity (a where-clause condition, an ARM
+        # analysis dataset, a DocumentRef).
+        for i, item in enumerate(new):
+            nodes = pool.get(_identity(item), [])
+            at = next((n for n, old in enumerate(nodes) if _plain(old) == item), None)
+            if at is None:
+                changed.append(i)
             else:
-                merged_items.append(item)
+                merged_items[i] = nodes.pop(at)
+        for i in changed:
+            ident = _identity(new[i])
+            nodes = pool.get(ident) if ident is not None else None
+            merged_items[i] = _merge(nodes.pop(0), new[i]) if nodes else new[i]
         existing[:] = merged_items
         return existing
     return new

@@ -1,4 +1,4 @@
-// Tree identity, sidebar actions, check panel, boot().
+// Tree identity, sidebar actions, boot().
 // Part of the editor frontend: classic scripts sharing one global scope, loaded in
 // order by index.html (no build step). See core.js for the editing model.
 
@@ -77,11 +77,13 @@ function renderSidebarActions() {
   if (!box) return;
   clear(box);
   box.appendChild(el("button", {
+    id: "check-button",
     class: "sidebar-action-link primary-action wide",
     type: "button",
     title: "Lint the tree, build define.xml and validate it against the Define-XML 2.1 schema",
     onclick: () => openCheckPanel(),
   }, "✓ Check define.xml"));
+  updateCheckButton();
   const htmlLink = el("a", { class: "sidebar-action-link", href: htmlHref, target: "_blank", title: "Build define.xml and render define.html from it" }, ["define.html", el("span", { class: "ext" }, "↗")]);
   box.appendChild(htmlLink);
   box.appendChild(el("a", { class: "sidebar-action-link", href: "/api/render/xml", target: "_blank", title: "Build define.xml from the current tree and open it" }, ["define.xml", el("span", { class: "ext" }, "↗")]));
@@ -122,57 +124,6 @@ function renderSidebarActions() {
   );
 }
 
-// "Check define.xml": GET /api/check - lint findings, the build, then XSD validation of
-// the built document. Saved files only, so unsaved edits are saved (or flagged) first.
-async function openCheckPanel() {
-  if (state.dirty && currentSave) await currentSave();
-  const body = el("div", {}, [loadingBlock("Building and validating…")]);
-  const close = openModal("Check define.xml", () => body);
-  let r;
-  try {
-    r = await apiGet("/api/check");
-  } catch (err) {
-    clear(body);
-    body.appendChild(el("div", { class: "error-list" }, describeError(err)));
-    return;
-  }
-  clear(body);
-  const go = (kind, key) => async () => {
-    close();
-    await navigateTo(kind, key); // asks about unsaved edits itself
-  };
-  const errors = r.findings.filter((f) => f.severity === "error");
-  const xsdErrors = r.xsd || [];
-  let verdict;
-  if (r.build_error) verdict = ["error", "define.xml can't be built - fix the error below first."];
-  else if (!r.xsd_available) verdict = ["warn", "define.xml builds, but schema validation didn't run: the Define-XML schemas weren't found (set DEFINEYAML_SCHEMA_DIR to the define-xml/schema folder)."];
-  else if (xsdErrors.length) verdict = ["error", `define.xml builds but is not schema-valid: ${xsdErrors.length} error(s).`];
-  else verdict = ["ok", "define.xml builds and is valid against the Define-XML 2.1 / ARM 1.0 schema."];
-  body.appendChild(el("div", { class: `check-verdict ${verdict[0]}` }, verdict[1]));
-  if (verdict[0] === "ok" && errors.length) body.appendChild(el("div", { class: "field-hint" }, "Lint still reports errors below - rules the schema can't express."));
-
-  const section = (title, rows) => {
-    if (!rows.length) return;
-    body.appendChild(el("h4", { class: "sub-heading" }, `${title} (${rows.length})`));
-    body.appendChild(el("div", { class: "check-list" }, rows));
-  };
-  if (r.build_error) section("Build", [el("div", { class: "check-row error" }, r.build_error)]);
-  section("Schema (XSD)", xsdErrors.map((e) => el("div", { class: "check-row error" }, [
-    el("div", {}, e.message.replace(/\{https?:[^}]*\}/g, "")),
-    el("div", { class: "field-hint" }, `${e.context ? e.context + " · " : ""}define.xml line ${e.line}`),
-  ])));
-  const order = { error: 0, warning: 1, info: 2 };
-  const findings = [...r.findings].sort((a, b) => order[a.severity] - order[b.severity]);
-  section("Lint", findings.map((f) => el("div", { class: `check-row ${f.severity}` }, [
-    el("div", {}, [el("b", {}, `${f.severity} · ${f.rule}`), "  ", f.message]),
-    f.kind ? el("a", { href: "#", class: "field-hint", onclick: (e) => { e.preventDefault(); go(f.kind, f.key)(); } }, `open ${f.kind}/${f.key}`) : null,
-  ])));
-  body.appendChild(el("div", { style: "margin-top:10px;display:flex;gap:8px;" }, [
-    el("button", { class: "secondary", type: "button", onclick: () => { close(); openCheckPanel(); } }, "Re-check"),
-    el("button", { class: "secondary", type: "button", onclick: () => window.open("/api/render/xml", "_blank") }, "View define.xml"),
-  ]));
-}
-
 async function boot() {
   // First run (bare `define`, no remembered tree): the server is up but has no tree -
   // show the folder picker instead of the editor, then this page reloads once a tree
@@ -188,6 +139,7 @@ async function boot() {
     return;
   }
 
+  initSidebarToggle();
   await applyTreeIdentity();
   try {
     Object.assign(ENUMS, await apiGet("/api/schema/enums"));
@@ -218,7 +170,12 @@ async function boot() {
   } catch {
     // no saved state yet - nothing to restore
   }
-  if (!state.selection) {
+  if (state.selection) return;
+  // A link or reload naming an object the tree doesn't have keeps its URL (a reload
+  // says so again) and says what's missing.
+  const missing = parseHash();
+  if (missing) renderOverview(missingNotice(missing.kind, missing.key));
+  else {
     setHash(null, null, { replace: true });
     renderOverview();
   }

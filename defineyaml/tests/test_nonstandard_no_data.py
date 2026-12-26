@@ -8,14 +8,11 @@ so they're modeled as plain bool = False, only emitted when true.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from lxml import etree
 from ruamel.yaml import YAML
 
 from defineyaml.models.dataset import Dataset, Variable
 from defineyaml.xml_emit import DEF_NS, ODM_NS, write_define_xml
-from defineyaml.xml_import import import_define_xml
 
 _NS = {"odm": ODM_NS, "def": DEF_NS}
 
@@ -31,12 +28,9 @@ def test_dataset_and_variable_default_to_false():
     assert var.has_no_data is False
 
 
-def test_sdtm_fixture_imports_itemgroupdef_flags(tmp_path):
+def test_sdtm_fixture_imports_itemgroupdef_flags(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     xs = YAML(typ="safe").load((dest_tree / "datasets" / "xs.yaml").read_text())
     assert xs["is_non_standard"] is True
     assert "has_no_data" not in xs
@@ -46,12 +40,9 @@ def test_sdtm_fixture_imports_itemgroupdef_flags(tmp_path):
     assert xx["has_no_data"] is True
 
 
-def test_sdtm_fixture_imports_itemref_has_no_data(tmp_path):
+def test_sdtm_fixture_imports_itemref_has_no_data(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     xs = YAML(typ="safe").load((dest_tree / "datasets" / "xs.yaml").read_text())
     by_name = {v["name"]: v for v in xs["variables"]}
     assert by_name["XSORRESU"]["has_no_data"] is True
@@ -59,13 +50,10 @@ def test_sdtm_fixture_imports_itemref_has_no_data(tmp_path):
     assert "has_no_data" not in by_name["XSORRES"]
 
 
-def test_flags_roundtrip_through_emit(tmp_path):
+def test_flags_roundtrip_through_emit(tmp_path, imported_example):
 
     dest_tree = tmp_path / "tree"
-    import_define_xml(
-        Path(__file__).resolve().parents[2] / "define-xml" / "examples" / "sdtm.xml",
-        dest_tree,
-    )
+    imported_example("sdtm", dest_tree)
     rebuilt_xml = tmp_path / "define.xml"
     write_define_xml(dest_tree, rebuilt_xml)
     rebuilt = etree.parse(str(rebuilt_xml))

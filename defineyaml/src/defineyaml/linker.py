@@ -13,7 +13,8 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from . import oid as oidmod
-from .io.yaml_io import LOAD_ERRORS, load
+from . import standard_ref
+from .io.yaml_io import LOAD_ERRORS, load_plain
 from .models import (
     CodeList,
     CommentDef,
@@ -24,6 +25,7 @@ from .models import (
     Ref,
     RefByOid,
     ResultDisplay,
+    StandardDef,
     StandardsFile,
     StudyFile,
     ValueListDef,
@@ -67,9 +69,9 @@ def _validate(model_validate, data, path: Path):
 
 
 def _load(path: Path):
-    """load(), with an unreadable or malformed file reported as a LinkError naming it."""
+    """load_plain(), with an unreadable or malformed file reported as a LinkError naming it."""
     try:
-        return load(path)
+        return load_plain(path)
     except LOAD_ERRORS as exc:
         raise LinkError(f"{path}: {exc}") from exc
 
@@ -82,6 +84,22 @@ def _load_dir(root: Path, subdir: str, parse):
     for path in sorted(directory.rglob("*.yaml")):
         rel = path.relative_to(directory).with_suffix("").as_posix()
         result[rel] = (path, _validate(parse, _load(path), path))
+    return result
+
+
+def _unique(
+    by_path: dict[str, tuple[Path, object]], kind: str, name_of
+) -> dict[str, tuple[Path, object]]:
+    """Re-key files by their object's own name; two files with one name is an error,
+    not a silent overwrite."""
+    result: dict[str, tuple[Path, object]] = {}
+    for path, obj in by_path.values():
+        name = name_of(obj)
+        if name in result:
+            raise LinkError(
+                f"duplicate {kind} name {name!r}: defined in {result[name][0]} and {path}"
+            )
+        result[name] = (path, obj)
     return result
 
 
@@ -113,10 +131,10 @@ def expand_linked_codelists(
     the way every other reference does (slugified). The derived list is re-validated, so
     two source terms sharing a decode fail here as a duplicate code, naming the link.
     """
-    by_slug: dict[str, tuple[Path, CodeList]] = {}
+    by_slug: dict[str, list[tuple[Path, CodeList]]] = {}
     for name, entry in codelists.items():
         try:
-            by_slug.setdefault(_norm(name), entry)
+            by_slug.setdefault(_norm(name), []).append(entry)
         except ValueError:  # an unsluggable name - build_symbol_table reports it
             continue
     expanded = dict(codelists)
@@ -125,12 +143,15 @@ def expand_linked_codelists(
             continue
         where = f"{path}: linked_to: {cl.linked_to!r}"
         try:
-            source_entry = by_slug.get(_norm(cl.linked_to))
+            matches = by_slug.get(_norm(cl.linked_to), [])
         except ValueError:
-            source_entry = None
-        if source_entry is None:
+            matches = []
+        if not matches:
             raise LinkError(f"{where} - no codelist with that name")
-        source = source_entry[1]
+        if len(matches) > 1:
+            files = ", ".join(str(p) for p, _ in matches)
+            raise LinkError(f"{where} - ambiguous, several codelists match: {files}")
+        source = matches[0][1]
         if source is cl:
             raise LinkError(f"{where} - a codelist can't be linked to itself")
         if not isinstance(source, EnumeratedCodeList):
@@ -175,13 +196,13 @@ def load_tree(root: Path) -> LoadedTree:
 
     datasets_by_path = _load_dir(root, "datasets", Dataset.model_validate)
     datasets = _ordered_datasets(
-        {ds.name: (path, ds) for path, ds in datasets_by_path.values()},
+        _unique(datasets_by_path, "dataset", lambda ds: ds.name),
         study.dataset_order,
     )
 
     codelists_by_path = _load_dir(root, "codelists", parse_codelist)
     codelists = expand_linked_codelists(
-        {cl.name: (path, cl) for path, cl in codelists_by_path.values()}
+        _unique(codelists_by_path, "codelist", lambda cl: cl.name)
     )
 
     methods = _load_dir(root, "methods", MethodDef.model_validate)
@@ -190,10 +211,9 @@ def load_tree(root: Path) -> LoadedTree:
     analysis_results = _load_dir(root, "analysis-results", ResultDisplay.model_validate)
 
     valuelists_by_path = _load_dir(root, "valuelists", ValueListDef.model_validate)
-    valuelists = {
-        f"{vl.dataset}/{vl.variable}": (path, vl)
-        for path, vl in valuelists_by_path.values()
-    }
+    valuelists = _unique(
+        valuelists_by_path, "valuelist", lambda vl: f"{vl.dataset}/{vl.variable}"
+    )
 
     return LoadedTree(
         root=root,
@@ -225,6 +245,12 @@ class SymbolTable:
         self._by_key: dict[tuple[str, str], _Registration] = {}
         self._by_oid: dict[str, _Registration] = {}
         self._referenced: set[tuple[str, str]] = set()
+        # Names several objects share (allowed with different OIDs): no reference.
+        self.ambiguous: set[tuple[str, str]] = set()
+        # (kind, slug of a longer reference form) -> the key it means (standard_ref.py)
+        self.aliases: dict[tuple[str, str], str] = {}
+        # ItemDef OID -> the datasets (normalised) with an ItemRef to it
+        self._item_datasets: dict[str, set[str]] = {}
 
     def register(
         self, kind: str, key: str, derived_oid: str, override: str | None, path: Path
@@ -253,12 +279,23 @@ class SymbolTable:
         self._referenced.add((kind, key))
         return reg.oid
 
-    def item_dataset(self, oid_value: str) -> str | None:
-        """The (normalised) dataset name owning a registered ItemDef OID, else None."""
+    def add_item_ref(self, oid_value: str, dataset: str) -> None:
+        self._item_datasets.setdefault(oid_value, set()).add(dataset)
+
+    def item_datasets(self, oid_value: str) -> set[str]:
+        """The (normalised) names of the datasets containing an ItemDef: its owner and,
+        for one shared with same_as: (split datasets), every other. Empty if unknown.
+        """
         reg = self._by_oid.get(oid_value)
         if reg is None or reg.kind != "item":
-            return None
-        return reg.key.split(".")[0]
+            return set()
+        return {reg.key.split(".")[0]} | self._item_datasets.get(oid_value, set())
+
+    def mark_oid(self, oid_value: str) -> None:
+        """A literal {oid: ...} reference uses its target too."""
+        reg = self._by_oid.get(oid_value)
+        if reg is not None:
+            self._referenced.add((reg.kind, reg.key))
 
     def lookup_own(self, kind: str, key: str) -> str | None:
         """Like lookup(), but for an object retrieving its own registered OID during
@@ -298,16 +335,10 @@ def standard_name_counts(tree: LoadedTree) -> dict[str, int]:
 def standard_lookup_key(
     counts: dict[str, int], name: str, publishing_set: str | None, version: str
 ) -> str:
-    """Symbol-table key for a `standard`, keeping registration (build_symbol_table) and
-    lookup (xml_emit's def:Standards loop) in sync. A bare Name is the key whenever it's
-    unique - that's what a hand-authored `standard: <name>` reference resolves through, per
-    CLAUDE.md's derivation table (STD.<name>), and the only form worth writing by hand. Two
-    def:Standard entries can still legitimately share a Name on import - most commonly two
-    versions of the same CT or IG standard, coexisting because different parts of the
-    submission were built against different vintages - distinguished by PublishingSet and/or
-    Version; those get a qualified key instead, reachable only by {oid: ...} (nothing needs
-    to reference one of them by bare name, since dataset.standard: always targets exactly one,
-    unambiguously-named IG standard by convention).
+    """Symbol-table key for a `standard`, shared by registration (build_symbol_table) and
+    xml_emit's def:Standards loop: the bare Name while it's unique, else with the
+    PublishingSet and Version (two CT versions, or SDTM's and ADaM's CT, share a Name).
+    What a `standard:` reference may say is standard_ref.py's job.
     """
     plain = _norm(name)
     if counts.get(plain, 0) == 1:
@@ -319,6 +350,21 @@ def standard_lookup_key(
     return ".".join(parts)
 
 
+def codelist_counts(tree: LoadedTree) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for name in tree.codelists:
+        key = _norm(name)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def codelist_lookup_key(counts: dict[str, int], name: str) -> str:
+    """Like standard_lookup_key: the slug while only one codelist has it; codelists
+    sharing one ("Unit (mg)", "Unit mg") get a key no name reference can produce."""
+    slug = _norm(name)
+    return slug if counts.get(slug, 0) <= 1 else f"{slug}\0{name}"
+
+
 def build_symbol_table(tree: LoadedTree) -> SymbolTable:
     table = SymbolTable()
 
@@ -328,6 +374,7 @@ def build_symbol_table(tree: LoadedTree) -> SymbolTable:
             std_name_counts, name, std.publishing_set, std.version
         )
         table.register("standard", key, oidmod.standard_oid(name), std.oid, path)
+    _register_standard_forms(table, tree.standards.standards, std_name_counts)
 
     for name, (path, doc) in _iter_documents(tree):
         table.register(
@@ -336,6 +383,10 @@ def build_symbol_table(tree: LoadedTree) -> SymbolTable:
 
     for name, (path, ds) in tree.datasets.items():
         table.register("dataset", _norm(name), oidmod.itemgroup_oid(name), ds.oid, path)
+        if ds.leaf is not None:
+            table.register(
+                "leaf", _norm(name), oidmod.leaf_dataset_oid(name), ds.leaf.oid, path
+            )
         for var in ds.variables:
             if var.same_as is not None:
                 # An alias variable has no ItemDef, and so no OID, of its own:
@@ -350,8 +401,11 @@ def build_symbol_table(tree: LoadedTree) -> SymbolTable:
                 path,
             )
 
+    cl_counts = codelist_counts(tree)
     for name, (path, cl) in tree.codelists.items():
-        table.register("codelist", _norm(name), oidmod.codelist_oid(name), cl.oid, path)
+        key = codelist_lookup_key(cl_counts, name)
+        table.register("codelist", key, oidmod.codelist_oid(name), cl.oid, path)
+    table.ambiguous |= {("codelist", k) for k, n in cl_counts.items() if n > 1}
 
     for relpath, (path, md) in tree.methods.items():
         table.register(
@@ -382,32 +436,31 @@ def build_symbol_table(tree: LoadedTree) -> SymbolTable:
         )
         for entry in vl.entries:
             item_key = f"{_norm(vl.dataset)}.{_norm(vl.variable)}.{_norm(entry.name)}"
-            table.register(
-                "item",
-                item_key,
-                oidmod.item_value_level_oid(vl.dataset, vl.variable, entry.name),
-                entry.item.oid,
-                path,
-            )
-            if isinstance(entry.where, list):
+            if entry.item.same_as is None:  # else: an ItemRef to another's ItemDef
                 table.register(
-                    "whereclause",
+                    "item",
+                    item_key,
+                    oidmod.item_value_level_oid(vl.dataset, vl.variable, entry.name),
+                    entry.item.oid,
+                    path,
+                )
+            if isinstance(entry.where, list) and entry.where:
+                _register_inline_where(
+                    table,
                     item_key,
                     oidmod.whereclause_inline_oid(vl.dataset, vl.variable, entry.name),
-                    None,
                     path,
                 )
             elif isinstance(entry.where, WhereAny):
                 # Inline branch n of a where: {any: [...]} (xml_emit uses the same OID).
                 for n, branch in enumerate(entry.where.any, start=1):
                     if isinstance(branch, list):
-                        table.register(
-                            "whereclause",
+                        _register_inline_where(
+                            table,
                             f"{item_key}.{n}",
                             oidmod.whereclause_inline_oid(
                                 vl.dataset, vl.variable, f"{entry.name}.{n}"
                             ),
-                            None,
                             path,
                         )
 
@@ -428,7 +481,46 @@ def build_symbol_table(tree: LoadedTree) -> SymbolTable:
                 path,
             )
 
+    # Every dataset's ItemRefs to another's ItemDef, now that all are registered.
+    for name, (_path, ds) in tree.datasets.items():
+        for var in ds.variables:
+            if var.same_as is None:
+                continue
+            if isinstance(var.same_as, RefByOid):
+                target = var.same_as.oid
+            else:
+                key = ".".join(_norm(p) for p in var.same_as.split("."))
+                target = table.lookup_own("item", key)
+            if target is not None:  # else the emitter reports the unresolved reference
+                table.add_item_ref(target, _norm(name))
+
     return table
+
+
+def _register_standard_forms(
+    table: SymbolTable, standards: list[StandardDef], counts: dict[str, int]
+) -> None:
+    """Every form a `standard:` reference may take: an alias where it means one entry,
+    ambiguous where it means several."""
+    for std in standards:
+        for form in standard_ref.forms(std):
+            found = standard_ref.matching(standards, form)
+            slug = _norm(form)
+            if len(found) > 1:
+                table.ambiguous.add(("standard", slug))
+            else:
+                (one,) = found
+                table.aliases["standard", slug] = standard_lookup_key(
+                    counts, one.name, one.publishing_set, one.version
+                )
+
+
+def _register_inline_where(
+    table: SymbolTable, key: str, derived_oid: str, path: Path
+) -> None:
+    table.register("whereclause", key, derived_oid, None, path)
+    # nothing looks it up by name: its value list entry is its reference
+    table.lookup("whereclause", key)
 
 
 def _iter_standards(tree: LoadedTree):
@@ -450,11 +542,20 @@ def resolve_ref(
     if ref is None:
         return None
     if isinstance(ref, RefByOid):
+        table.mark_oid(ref.oid)
         return ref.oid
     key = (
         _norm_path(ref) if kind in ("method", "comment", "whereclause") else _norm(ref)
     )
-    oid_value = table.lookup(kind, key)
+    if (kind, key) in table.ambiguous:
+        hint = "{oid: ...}"
+        if kind == "standard":
+            hint = f"its publishing set and/or version ('CDISC/NCI ADaM'), or {hint}"
+        raise LinkError(
+            f"ambiguous reference: several {kind}s are called {ref!r} - use "
+            f"{hint} ({context})"
+        )
+    oid_value = table.lookup(kind, table.aliases.get((kind, key), key))
     if oid_value is None:
         raise LinkError(f"unresolved reference: {kind} {ref!r} ({context})")
     return oid_value

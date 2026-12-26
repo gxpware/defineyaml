@@ -1,7 +1,7 @@
 name: "AESEV"
 label: Severity/Intensity Scale for Adverse Events
 type: text
-standard: CDISC/NCI
+standard: CDISC/NCI SDTM
 terms:
 - code: "MILD"
   nci_code: "C41338"

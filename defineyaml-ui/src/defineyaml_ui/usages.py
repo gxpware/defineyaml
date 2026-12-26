@@ -28,6 +28,12 @@ from defineyaml import oid as oidmod
 from defineyaml import tree as treemod
 from defineyaml.io.yaml_io import LOAD_ERRORS
 
+# Kinds that exist only to be referenced. Datasets and analysis results are top-level
+# submission content, so nothing pointing at them doesn't make them unused.
+_ORPHAN_KINDS = frozenset(
+    {"codelists", "methods", "comments", "whereclauses", "valuelists"}
+)
+
 # Trailing field name -> the kind of object a string value there names. Fields not
 # listed are walked into (if a dict/list) but never treated as a reference themselves.
 _FIELD_TARGET_KIND = {
@@ -231,7 +237,7 @@ def usages_for(root: Path, kind: str, key: str) -> dict:
             {"kind": u.kind, "key": u.key, "label": u.label, "field": u.field}
             for u in used_by
         ],
-        "orphan": len(used_by) == 0,
+        "orphan": kind in _ORPHAN_KINDS and not used_by,
     }
 
 
@@ -240,7 +246,7 @@ def orphan_keys(root: Path, kind: str) -> set[str]:
     indicator. Builds the whole-tree graph once per call; callers listing several
     kinds' items should still expect one scan per kind, not several per kind.
     """
-    if treemod.KIND_SPECS[kind].singleton:
+    if kind not in _ORPHAN_KINDS:
         return set()
     graph = build_usage_graph(root)
     referenced = {key for (k, key) in graph if k == kind and graph[(k, key)]}

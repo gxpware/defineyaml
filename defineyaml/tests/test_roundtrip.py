@@ -28,7 +28,6 @@ import pytest
 from lxml import etree
 
 from defineyaml.xml_emit import ARM_NS, DEF_NS, ODM_NS, XLINK_NS, write_define_xml
-from defineyaml.xml_import import import_define_xml
 
 FIXTURES = Path(__file__).resolve().parents[2] / "define-xml"
 SCHEMA_PATH = FIXTURES / "schema" / "cdisc-arm-1.0" / "arm1-0-0.xsd"
@@ -101,11 +100,10 @@ class RoundTrip:
 
 
 @pytest.fixture(scope="module", params=sorted(EXAMPLES))
-def roundtrip(request, tmp_path_factory) -> RoundTrip:
+def roundtrip(request, tmp_path_factory, pristine_example) -> RoundTrip:
     name = request.param
     source_xml = EXAMPLES[name]
-    dest_tree = tmp_path_factory.mktemp(f"{name}-tree")
-    import_define_xml(source_xml, dest_tree)
+    dest_tree = pristine_example(name)  # read only
     rebuilt_xml = tmp_path_factory.mktemp(f"{name}-out") / "define.xml"
     write_define_xml(dest_tree, rebuilt_xml)
     return RoundTrip(

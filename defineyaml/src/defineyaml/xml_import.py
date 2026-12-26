@@ -12,14 +12,17 @@ known set for that object kind - is reported to the console as
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from lxml import etree
 
 from . import oid as oidmod
-from .fmt import format_tree
-from .io.yaml_io import dump
+from . import standard_ref
+from .ct import is_sas_name
+from .fmt import format_data, parser_for
+from .models import PageRange, inferred_page_type
 from .xml_emit import ARM_NS, DEF_NS, ODM_NS, XLINK_NS, XML_NS, _a, _d, _o, _x  # noqa: F401  (namespace helpers)
 
 
@@ -62,7 +65,11 @@ class ImportContext:
         texts = container.findall(_o("TranslatedText"))
         if not texts:
             return None
-        en_texts = [t for t in texts if t.get(f"{{{XML_NS}}}lang") in (None, "en")]
+        # "en-GB" etc. is English too; plain "en" (or no tag) is preferred.
+        en_texts = sorted(
+            (t for t in texts if _is_english(t.get(f"{{{XML_NS}}}lang"))),
+            key=lambda t: t.get(f"{{{XML_NS}}}lang") not in (None, "en"),
+        )
         other_texts = [t for t in texts if t not in en_texts]
         for t in other_texts:
             lang = t.get(f"{{{XML_NS}}}lang")
@@ -90,10 +97,54 @@ class ImportContext:
                     )
                 )
         if en_texts:
+            lang = en_texts[0].get(f"{{{XML_NS}}}lang")
+            if lang not in (None, "en"):
+                _report(
+                    "TranslatedText",
+                    xpath,
+                    f"xml:lang={lang!r} (imported as English; build writes 'en')",
+                )
             return en_texts[0].text
         if self.force_lang_en and texts:
             return texts[0].text
         return None
+
+
+def _is_english(lang: str | None) -> bool:
+    return lang is None or lang.lower().split("-")[0] == "en"
+
+
+class _Keys:
+    """Unique, safe keys (file names, or document and result names) for one kind.
+    Two objects wanting one key get `-2`, `-3`, ... (their oid: keeps them apart).
+    Unique ignoring case (macOS, Windows), and also by `identity`, what a reference
+    to the key would resolve by.
+    """
+
+    def __init__(self, identity: Callable[[str], str] | None = None) -> None:
+        self._identity = identity
+        self._used: set[str] = set()
+
+    def claim(self, text: str) -> str:
+        base = key = oidmod.file_key(text)
+        n = 1
+        while True:
+            forms = {key}
+            if self._identity is not None:
+                forms.add(f"\0{self._identity(key)}")
+            if not forms & self._used:
+                break
+            n += 1
+            key = f"{base}-{n}"
+        self._used |= forms
+        return key
+
+
+def _in_order(elements: list[etree._Element]) -> list[etree._Element]:
+    """By OrderNumber; document order if any lacks it (Rank is not a display order)."""
+    if all(e.get("OrderNumber") for e in elements):
+        return sorted(elements, key=lambda e: float(e.get("OrderNumber")))
+    return elements
 
 
 def _slug_tail(oid_value: str) -> str:
@@ -271,6 +322,7 @@ def import_define_xml(
         if ig_el.find(_d("leaf")) is not None
     }
     documents_data: list[dict] = []
+    document_names = _Keys(_slugify)
     for leaf_el in mdv_el.findall(_d("leaf")):
         leaf_id = leaf_el.get("ID")
         if leaf_id in dataset_leaf_ids:
@@ -278,7 +330,7 @@ def import_define_xml(
         xpath = f"/.../leaf[@ID={leaf_id!r}]"
         title = leaf_el.findtext(_d("title")) or ""
         href = leaf_el.get(_x("href"))
-        name = _slug_tail(leaf_id)
+        name = document_names.claim(_slug_tail(leaf_id))
         documents_data.append(
             {"name": name, "href": href, "title": title, "oid": leaf_id}
         )
@@ -289,11 +341,12 @@ def import_define_xml(
     # ahead of def:Standards (which can reference one via def:CommentOID) so that reference
     # resolves to a clean name rather than falling back to {oid: ...} for lack of an index entry.
     comments_data: dict[str, dict] = {}
+    comment_keys = _Keys(_path_to_slug)
     for com_el in mdv_el.findall(_d("CommentDef")):
         oid_value = com_el.get("OID")
         xpath = f"/.../CommentDef[@OID={oid_value!r}]"
         text = ctx.text_of(com_el, _o("Description"), xpath=xpath) or ""
-        key = _slug_tail(oid_value)
+        key = comment_keys.claim(_slug_tail(oid_value))
         entry: dict = {"description": text, "oid": oid_value}
         doc_ref_els = com_el.findall(_d("DocumentRef"))
         if doc_ref_els:
@@ -313,14 +366,6 @@ def import_define_xml(
     standards_el = mdv_el.find(_d("Standards"))
     if standards_el is not None:
         std_els = standards_el.findall(_d("Standard"))
-        # Two def:Standard entries can legitimately share a Name - most commonly two CT
-        # versions, one per model, distinguished only by PublishingSet (CLAUDE.md §3's
-        # standard_key). A bare-name reference can't recover which one it means, so an
-        # ambiguous name gets no name-based reverse-index entry: any codelist referencing it
-        # falls back to {oid: ...} below, the same escape hatch a nameless WhereClauseDef uses.
-        name_counts: dict[str, int] = {}
-        for std_el in std_els:
-            name_counts[std_el.get("Name")] = name_counts.get(std_el.get("Name"), 0) + 1
         for std_el in std_els:
             entry: dict = {
                 "name": std_el.get("Name"),
@@ -337,8 +382,6 @@ def import_define_xml(
             actual = std_el.get("OID")
             if actual != derived:
                 entry["oid"] = actual
-            if name_counts[entry["name"]] == 1:
-                index.add(actual, "standard", entry["name"])
             _check_unknown(
                 std_el,
                 {
@@ -354,13 +397,19 @@ def import_define_xml(
                 f"/.../Standards/Standard[@OID={actual!r}]",
             )
             standards_data.append(entry)
+        # Two may share a Name (one CT version per model): a reference then adds the
+        # publishing set and/or version, or falls back to {oid: ...}.
+        for std_el, entry in zip(std_els, standards_data, strict=True):
+            ref = standard_ref.shortest(standards_data, entry)
+            if ref is not None:
+                index.add(std_el.get("OID"), "standard", ref)
         _check_unknown(standards_el, set(), {_d("Standard")}, "/.../Standards")
 
     def _document_refs(container_el: etree._Element, xpath: str) -> list:
         refs = []
         for i, doc_ref_el in enumerate(container_el.findall(_d("DocumentRef"))):
             doc_ref = _import_document_ref(doc_ref_el, index)
-            if "pages" in doc_ref:
+            if doc_ref_el.find(_d("PDFPageRef")) is not None:
                 _report(
                     "element",
                     f"{xpath}/DocumentRef[{i}]",
@@ -383,6 +432,7 @@ def import_define_xml(
 
     # def:WhereClauseDef* - no Name either; same treatment.
     whereclauses_data: dict[str, dict] = {}
+    whereclause_keys = _Keys(_path_to_slug)
     for wc_el in mdv_el.findall(_d("WhereClauseDef")):
         oid_value = wc_el.get("OID")
         xpath = f"/.../WhereClauseDef[@OID={oid_value!r}]"
@@ -409,7 +459,7 @@ def import_define_xml(
                 {_o("CheckValue")},
                 xpath + "/RangeCheck",
             )
-        key = _slug_tail(oid_value)
+        key = whereclause_keys.claim(_slug_tail(oid_value))
         entry = {"conditions": conditions, "oid": oid_value}
         comment_oid_value = wc_el.get(_d("CommentOID"))
         if comment_oid_value:
@@ -420,6 +470,10 @@ def import_define_xml(
 
     # CodeList*
     codelists_data: dict[str, dict] = {}
+    codelist_keys = _Keys()
+    cl_names = [el.get("Name") for el in mdv_el.findall(_o("CodeList"))]
+    cl_slugs = [_slugify(n) for n in cl_names]
+    _report_repeated_names("CodeList", cl_names)
     for cl_el in mdv_el.findall(_o("CodeList")):
         oid_value = cl_el.get("OID")
         name = cl_el.get("Name")
@@ -453,24 +507,23 @@ def import_define_xml(
                 _o("EnumeratedItem")
             )
             terms = []
-            for item_el in sorted(
-                item_els,
-                key=lambda e: float(e.get("OrderNumber") or e.get("Rank") or 0),
-            ):
+            for item_el in _in_order(item_els):
                 is_enumerated = item_el.tag == _o("EnumeratedItem")
                 term: dict = {"code": item_el.get("CodedValue")}
                 if not is_enumerated:
-                    decode_el = item_el.find(_o("Decode"))
-                    decode_text = None
-                    if decode_el is not None:
-                        tts = decode_el.findall(_o("TranslatedText"))
-                        decode_text = tts[0].text if tts else None
+                    decode_text = ctx.text_of(item_el, _o("Decode"), xpath=xpath)
                     term["decode"] = decode_text or ""
                 nci_code, sponsor_aliases = _import_aliases(item_el)
                 if nci_code:
                     term["nci_code"] = nci_code
                 if sponsor_aliases:
                     term["aliases"] = sponsor_aliases
+                if len(item_el.findall(_o("Description"))) > 1:
+                    _report(
+                        "element",
+                        f"{xpath}/{item_el.get('CodedValue')!r}",
+                        "Description (only the first of a term's is modelled)",
+                    )
                 term_desc = ctx.text_of(item_el, _o("Description"), xpath=xpath)
                 if term_desc:
                     term["description"] = term_desc
@@ -517,8 +570,10 @@ def import_define_xml(
         derived = f"CL.{_slugify(name)}"
         if oid_value != derived:
             entry["oid"] = oid_value
-        index.add(oid_value, "codelist", name.lower())
-        codelists_data[name.lower()] = entry
+        # A name two codelists share can't say which: references use {oid: ...}.
+        if cl_slugs.count(_slugify(name)) == 1:
+            index.add(oid_value, "codelist", name.lower())
+        codelists_data[codelist_keys.claim(name)] = entry
         known_children = (
             {_o("ExternalCodeList"), _o("Alias")}
             if ext_el is not None
@@ -541,6 +596,7 @@ def import_define_xml(
 
     # MethodDef*
     methods_data: dict[str, dict] = {}
+    method_keys = _Keys(_path_to_slug)
     expression_contexts: list[str] = []
     for md_el in mdv_el.findall(_o("MethodDef")):
         oid_value = md_el.get("OID")
@@ -566,7 +622,7 @@ def import_define_xml(
             entry["documents"] = [
                 _import_document_ref(dr_el, index) for dr_el in method_doc_refs
             ]
-        key = _slug_tail(oid_value)
+        key = method_keys.claim(_slug_tail(oid_value))
         derived = f"MT.{_path_to_slug(key)}"
         if oid_value != derived:
             entry["oid"] = oid_value
@@ -590,6 +646,10 @@ def import_define_xml(
     # time, since two objects can't share one OID).
     datasets_data: dict[str, dict] = {}
     item_oid_owner_dataset: dict[str, str] = {}
+    dataset_keys = _Keys()
+    _report_repeated_names(
+        "ItemGroupDef", [el.get("Name") for el in mdv_el.findall(_o("ItemGroupDef"))]
+    )
     for ig_el in mdv_el.findall(_o("ItemGroupDef")):
         oid_value = ig_el.get("OID")
         name = ig_el.get("Name")
@@ -605,8 +665,9 @@ def import_define_xml(
         }
         if ig_el.get("Domain"):
             entry["domain"] = ig_el.get("Domain")
-        if ig_el.get("SASDatasetName") not in (None, name):
-            entry["sas_dataset_name"] = ig_el.get("SASDatasetName")
+        sas_name = ig_el.get("SASDatasetName")
+        if sas_name and (sas_name != name or not is_sas_name(sas_name)):
+            entry["sas_dataset_name"] = sas_name
         if ig_el.get(_d("IsNonStandard")) == "Yes":
             entry["is_non_standard"] = True
         if ig_el.get(_d("HasNoData")) == "Yes":
@@ -633,24 +694,33 @@ def import_define_xml(
         if ig_comment_oid_value:
             entry["comment"] = index.ref_or_oid(ig_comment_oid_value)
         leaf_el = ig_el.find(_d("leaf"))
+        location = ig_el.get(_d("ArchiveLocationID"))
+        leaf_id = leaf_el.get("ID") if leaf_el is not None else None
+        if location != leaf_id:
+            _report(
+                "attribute",
+                xpath,
+                f"def:ArchiveLocationID={location!r} (build writes this dataset's own "
+                f"def:leaf ID: {leaf_id!r})",
+            )
         if leaf_el is not None:
             href = leaf_el.get(_x("href"))
             title = leaf_el.findtext(_d("title")) or ""
             leaf_entry: dict = {"href": href}
             if title and title != Path(href).name:
                 leaf_entry["title"] = title
+            if leaf_id != oidmod.leaf_dataset_oid(name):
+                leaf_entry["oid"] = leaf_id
             entry["leaf"] = leaf_entry
             _check_unknown(leaf_el, {"ID", _x("href")}, {_d("title")}, xpath + "/leaf")
         if oid_value != derived:
             entry["oid"] = oid_value
         index.add(oid_value, "dataset", name.lower())
 
-        item_refs = sorted(
-            ig_el.findall(_o("ItemRef")),
-            key=lambda e: int(e.get("OrderNumber", "0") or 0),
-        )
+        item_refs = _in_order(ig_el.findall(_o("ItemRef")))
         keys: list[tuple[int, str]] = []
         variables: list[dict] = []
+        listed: set[str] = set()
         for ir_el in item_refs:
             item_oid_value = ir_el.get("ItemOID")
             var_xpath = f"{xpath}/ItemRef[@ItemOID={item_oid_value!r}]"
@@ -667,31 +737,31 @@ def import_define_xml(
                     _d("IsNonStandard"),
                     _d("HasNoData"),
                 },
-                {_d("WhereClauseRef")},
+                set(),  # a WhereClauseRef belongs in a value list only
                 var_xpath,
             )
-            owner_dataset = item_oid_owner_dataset.get(item_oid_value)
-            if owner_dataset is not None:
+            if item_oid_value in listed:
+                _report(
+                    "element",
+                    var_xpath,
+                    "a second ItemRef to one ItemDef in a dataset (XSD: unique) - "
+                    "not imported",
+                )
+                continue
+            listed.add(item_oid_value)
+            if item_oid_value in item_oid_owner_dataset:
                 target_def = item_defs_by_oid.get(item_oid_value)
-                target_name = (
+                # The same ItemDef reused from another dataset (e.g. STUDYID shared
+                # across every SDTM domain): an alias under the same name and label.
+                alias_name = (
                     target_def.get("Name") if target_def is not None else "ALIAS"
                 )
-                if owner_dataset == name:
-                    # Disjunction: a second ItemRef against an already-emitted ItemDef in this
-                    # same dataset (CLAUDE.md §3, "No OR").
-                    alias_name = f"{target_name}_ALIAS"
-                    alias_label = f"Alias of {target_name}"
-                else:
-                    # The same ItemDef reused verbatim from a different dataset (e.g. STUDYID
-                    # shared across every SDTM domain) - not a disjunction, so the alias keeps
-                    # the real name and label rather than reading as an "OR" branch.
-                    alias_name = target_name
-                    alias_label = (
-                        ctx.text_of(target_def, _o("Description"), xpath=var_xpath)
-                        or target_name
-                        if target_def is not None
-                        else target_name
-                    )
+                alias_label = (
+                    ctx.text_of(target_def, _o("Description"), xpath=var_xpath)
+                    or alias_name
+                    if target_def is not None
+                    else alias_name
+                )
                 var_entry = _import_alias_variable(
                     alias_name,
                     alias_label,
@@ -734,7 +804,7 @@ def import_define_xml(
             entry["aliases"] = [
                 {"context": a.get("Context"), "name": a.get("Name")} for a in alias_els
             ]
-        datasets_data[name.lower()] = entry
+        datasets_data[dataset_keys.claim(name)] = entry
         _check_unknown(
             ig_el,
             {
@@ -779,13 +849,12 @@ def import_define_xml(
 
     # def:ValueListDef* -> valuelists/<dataset>__<variable>.yaml
     valuelists_data: dict[str, dict] = {}
+    valuelist_keys = _Keys()
+    value_items: set[str] = set()  # ItemDefs a value list owns
     for vl_el in mdv_el.findall(_d("ValueListDef")):
         oid_value = vl_el.get("OID")
         xpath = f"/.../ValueListDef[@OID={oid_value!r}]"
-        item_refs = sorted(
-            vl_el.findall(_o("ItemRef")),
-            key=lambda e: int(e.get("OrderNumber", "0") or 0),
-        )
+        item_refs = _in_order(vl_el.findall(_o("ItemRef")))
         if not item_refs:
             _report("element", xpath, "ValueListDef with no ItemRef")
             continue
@@ -804,6 +873,7 @@ def import_define_xml(
                 "no ItemDef references this ValueListDef via def:ValueListRef; guessing dataset",
             )
         entries = []
+        listed = set()
         for i, ir_el in enumerate(item_refs, start=1):
             var_xpath = f"{xpath}/ItemRef[{i}]"
             _check_unknown(
@@ -812,6 +882,7 @@ def import_define_xml(
                     "ItemOID",
                     "OrderNumber",
                     "Mandatory",
+                    "KeySequence",
                     "MethodOID",
                     "Role",
                     "RoleCodeListOID",
@@ -830,27 +901,57 @@ def import_define_xml(
                     f"ItemRef with no matching ItemDef OID={item_oid_value!r}",
                 )
                 continue
-            var_entry = _import_variable(
-                item_el,
-                ir_el,
-                index,
-                ctx,
-                xpath=f"/.../ItemDef[@OID={item_oid_value!r}]",
-            )
+            if item_oid_value in listed:
+                _report(
+                    "element",
+                    var_xpath,
+                    "a second ItemRef to one ItemDef in a value list - not imported",
+                )
+                continue
+            listed.add(item_oid_value)
+            if (
+                item_oid_value in item_oid_owner_dataset
+                or item_oid_value in value_items
+            ):  # defined elsewhere: same_as, not a second ItemDef
+                label = ctx.text_of(item_el, _o("Description"), xpath=var_xpath)
+                var_entry = _import_alias_variable(
+                    item_el.get("Name"),
+                    label or item_el.get("Name"),
+                    ir_el,
+                    index,
+                    item_oid_value,
+                    context=var_xpath,
+                )
+                var_entry["type"] = item_el.get("DataType")
+            else:
+                value_items.add(item_oid_value)
+                var_entry = _import_variable(
+                    item_el,
+                    ir_el,
+                    index,
+                    ctx,
+                    xpath=f"/.../ItemDef[@OID={item_oid_value!r}]",
+                )
+            if ir_el.get("KeySequence"):
+                var_entry["key_sequence"] = int(ir_el.get("KeySequence"))
             entry_name = f"ENTRY{i}"
             wc_refs = [
                 index.ref_or_oid(w.get("WhereClauseOID"))
                 for w in ir_el.findall(_d("WhereClauseRef"))
             ]
             # Several def:WhereClauseRef = logical OR (§5.3.9.2.1) -> where: {any: [...]}.
-            where_ref = (
-                wc_refs[0] if len(wc_refs) == 1 else {"any": wc_refs} if wc_refs else []
-            )
+            where_ref = wc_refs[0] if len(wc_refs) == 1 else {"any": wc_refs}
             var_entry_oid = var_entry.pop("__oid__", None)
             item_data = {k: v for k, v in var_entry.items()}
             if var_entry_oid:
                 item_data["oid"] = var_entry_oid
-            entries.append({"name": entry_name, "where": where_ref, "item": item_data})
+            entries.append(
+                {
+                    "name": entry_name,
+                    **({"where": where_ref} if wc_refs else {}),
+                    "item": item_data,
+                }
+            )
         key = f"{(dataset_name or 'unknown').lower()}__{variable_name.lower()}"
         vl_entry: dict = {
             "dataset": dataset_name or "UNKNOWN",
@@ -863,17 +964,41 @@ def import_define_xml(
         derived = f"VL.{_slugify(vl_entry['dataset'])}.{_slugify(variable_name)}"
         if oid_value != derived:
             vl_entry["oid"] = oid_value
-        valuelists_data[key] = vl_entry
+        valuelists_data[valuelist_keys.claim(key)] = vl_entry
         _check_unknown(vl_el, {"OID"}, {_o("ItemRef"), _o("Description")}, xpath)
+
+    for item_oid_value in item_defs_by_oid:
+        if (
+            item_oid_value not in item_oid_owner_dataset
+            and item_oid_value not in value_items
+        ):
+            _report(
+                "element",
+                f"/.../ItemDef[@OID={item_oid_value!r}]",
+                "ItemDef that no ItemRef references - not imported",
+            )
 
     # arm:AnalysisResultDisplays -> analysis-results/<name>.yaml
     analysis_results_data: dict[str, dict] = {}
     displays_el = mdv_el.find(_a("AnalysisResultDisplays"))
+    display_keys = _Keys(_path_to_slug)
+    dataset_names = {
+        el.get("OID"): el.get("Name") for el in mdv_el.findall(_o("ItemGroupDef"))
+    }
+
+    def _variable_of(item_oid_value: str, ig_oid_value: str) -> str | dict:
+        """A bare name only for the dataset's own variable; a value-level item, or one
+        shared from another dataset, stays a literal OID."""
+        owner = item_oid_owner_dataset.get(item_oid_value)
+        if owner is not None and owner == dataset_names.get(ig_oid_value):
+            return item_defs_by_oid[item_oid_value].get("Name")
+        return {"oid": item_oid_value}
+
     if displays_el is not None:
         for rd_el in displays_el.findall(_a("ResultDisplay")):
             oid_value = rd_el.get("OID")
             xpath = f"/.../ResultDisplay[@OID={oid_value!r}]"
-            key = _slug_tail(oid_value)
+            key = display_keys.claim(_slug_tail(oid_value))
             rd_entry: dict = {
                 "name": rd_el.get("Name"),
                 "title": ctx.text_of(rd_el, _o("Description"), xpath=xpath) or "",
@@ -883,10 +1008,11 @@ def import_define_xml(
             if oid_value != derived:
                 rd_entry["oid"] = oid_value
             results = []
+            result_names = _Keys(_slugify)
             for ar_el in rd_el.findall(_a("AnalysisResult")):
-                results.append(
-                    _import_analysis_result(ar_el, index, ctx, item_defs_by_oid)
-                )
+                result = _import_analysis_result(ar_el, index, ctx, _variable_of)
+                result["name"] = result_names.claim(result["name"]).upper()
+                results.append(result)
             rd_entry["results"] = results
             analysis_results_data[key] = rd_entry
             _check_unknown(
@@ -919,73 +1045,99 @@ def import_define_xml(
             )
     destination.mkdir(parents=True)
 
-    _write(destination / "study.yaml", study_data)
+    _write(destination, "study.yaml", study_data)
     if standards_data:
-        _write(destination / "standards.yaml", {"standards": standards_data})
+        _write(destination, "standards.yaml", {"standards": standards_data})
     if documents_data or annotated_crf_data or supplemental_docs_data:
         documents_file: dict = {"documents": documents_data}
         if annotated_crf_data:
             documents_file["annotated_crf"] = annotated_crf_data
         if supplemental_docs_data:
             documents_file["supplemental_docs"] = supplemental_docs_data
-        _write(destination / "documents.yaml", documents_file)
+        _write(destination, "documents.yaml", documents_file)
     for name, entry in datasets_data.items():
-        _write(destination / "datasets" / f"{name}.yaml", entry)
+        _write(destination, f"datasets/{name}.yaml", entry)
     for name, entry in codelists_data.items():
-        _write(destination / "codelists" / f"{name}.yaml", entry)
+        _write(destination, f"codelists/{name}.yaml", entry)
     for relpath, entry in methods_data.items():
-        _write(destination / "methods" / f"{relpath}.yaml", entry)
+        _write(destination, f"methods/{relpath}.yaml", entry)
     for relpath, entry in comments_data.items():
-        _write(destination / "comments" / f"{relpath}.yaml", entry)
+        _write(destination, f"comments/{relpath}.yaml", entry)
     for relpath, entry in whereclauses_data.items():
-        _write(destination / "whereclauses" / f"{relpath}.yaml", entry)
+        _write(destination, f"whereclauses/{relpath}.yaml", entry)
     for key, entry in valuelists_data.items():
-        _write(destination / "valuelists" / f"{key}.yaml", entry)
+        _write(destination, f"valuelists/{key}.yaml", entry)
     for relpath, entry in analysis_results_data.items():
-        _write(destination / "analysis-results" / f"{relpath}.yaml", entry)
+        _write(destination, f"analysis-results/{relpath}.yaml", entry)
 
     if expression_contexts:
         study_data["expression_contexts"] = expression_contexts
-        _write(destination / "study.yaml", study_data)
-
-    # Leave a freshly imported tree already canonical, so the first `define fmt`
-    # after an import isn't a whole-tree diff. (destination was cleared above, so
-    # everything in it is this import's own output.) A file that fails model
-    # validation - real source-data defects do - is simply left as written.
-    format_tree(destination)
+        _write(destination, "study.yaml", study_data)
 
 
-def _write(path: Path, data: dict) -> None:
+def _write(destination: Path, relpath: str, data: dict) -> None:
+    """Write one file already canonical, so the first `define fmt` after an import isn't
+    a whole-tree diff. A file that fails model validation - real source-data defects
+    do - is written as built.
+    """
+    path = destination / relpath
+    if not path.resolve().is_relative_to(destination.resolve()):
+        raise ImportError_(f"refusing to write outside {destination}: {relpath!r}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    dump(data, path)
+    text = format_data(data, parser_for(Path(relpath)))
+    path.write_text(text, encoding="utf-8")
 
 
 _slugify = oidmod.slugify
 _path_to_slug = oidmod.path_to_slug
 
 
-def _import_page_ref(page_el: etree._Element) -> dict:
-    result: dict = {}
-    if page_el.get("FirstPage") and page_el.get("LastPage"):
-        result["pages"] = {
-            "first": int(page_el.get("FirstPage")),
-            "last": int(page_el.get("LastPage")),
-        }
-    elif page_el.get("PageRefs"):
-        refs = page_el.get("PageRefs").split()
-        # A PhysicalRef's PageRefs are real page numbers (list[int]); a
-        # NamedDestination's are PDF bookmark names, e.g. "section2.1" (list[str]) -
-        # Pages' own docstring is what xml_emit later infers Type back out from.
-        result["pages"] = (
-            [int(r) for r in refs] if all(r.isdigit() for r in refs) else refs
+def _report_repeated_names(tag: str, names: list[str]) -> None:
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        print(
+            f"warning: {names.count(name)} {tag}s are named {name!r} - all are "
+            "imported, but define build needs unique names: rename them"
         )
+
+
+def _import_page_ref(page_el: etree._Element) -> dict | None:
+    """One def:PDFPageRef: PageRefs, or FirstPage with LastPage. What neither shape
+    holds is reported; None if nothing is left to point at."""
+    first, last = page_el.get("FirstPage"), page_el.get("LastPage")
+    refs = page_el.get("PageRefs", "").split()
+    result: dict = {}
+    xpath = "/.../PDFPageRef"
+    if first and last:
+        result["pages"] = {"first": int(first), "last": int(last)}
+        if refs:
+            _report("attribute", xpath, f"PageRefs={' '.join(refs)!r} beside a range")
+        shape = PageRange(**result["pages"])
+    elif refs:
+        # Real page numbers are list[int]; bookmark names (and "007", "3-5", which an
+        # int would rewrite) stay strings.
+        numbers = all(r.isascii() and r.isdigit() and str(int(r)) == r for r in refs)
+        shape = result["pages"] = [int(r) for r in refs] if numbers else refs
+        for attr, value in (("FirstPage", first), ("LastPage", last)):
+            if value:
+                _report("attribute", xpath, f"{attr}={value!r} without the other")
+    else:
+        lost = ", ".join(f"{k}={v!r}" for k, v in page_el.attrib.items())
+        _report(
+            "element",
+            xpath,
+            f"PDFPageRef with neither PageRefs nor FirstPage+LastPage ({lost})",
+        )
+        return None
     if page_el.get("Title"):
         result["title"] = page_el.get("Title")
+    page_type = page_el.get("Type")
+    if page_type and page_type != inferred_page_type(shape):
+        result["type"] = page_type
     _check_unknown(
         page_el,
         {"PageRefs", "FirstPage", "LastPage", "Type", "Title"},
         set(),
-        "/.../PDFPageRef",
+        xpath,
     )
     return result
 
@@ -995,7 +1147,11 @@ def _import_document_ref(doc_ref_el: etree._Element, index: ReverseIndex) -> dic
     several (maxOccurs="unbounded")."""
     leaf_id = doc_ref_el.get("leafID")
     result: dict = {"ref": index.ref_or_oid(leaf_id)}
-    page_refs = [_import_page_ref(p) for p in doc_ref_el.findall(_d("PDFPageRef"))]
+    page_refs = [
+        ref
+        for p in doc_ref_el.findall(_d("PDFPageRef"))
+        if (ref := _import_page_ref(p)) is not None
+    ]
     if len(page_refs) == 1:
         result.update(page_refs[0])
     elif page_refs:
@@ -1043,7 +1199,7 @@ def _import_variable(
         "type": item_el.get("DataType"),
     }
     sas_field_name = item_el.get("SASFieldName")
-    if sas_field_name and sas_field_name != name:
+    if sas_field_name and (sas_field_name != name or not is_sas_name(sas_field_name)):
         entry["sas_field_name"] = sas_field_name
     if item_el.get("Length"):
         entry["length"] = int(item_el.get("Length"))
@@ -1170,6 +1326,8 @@ def _import_origin(
             entry["pages"] = doc_refs[0]["pages"]
         if "title" in doc_refs[0]:
             entry["pages_title"] = doc_refs[0]["title"]
+        if "type" in doc_refs[0]:
+            entry["pages_type"] = doc_refs[0]["type"]
     elif doc_refs:
         entry["documents"] = doc_refs
     _check_unknown(
@@ -1182,7 +1340,7 @@ def _import_analysis_result(
     ar_el: etree._Element,
     index: ReverseIndex,
     ctx: ImportContext,
-    item_defs_by_oid: dict,
+    variable_of: Callable[[str, str], str | dict],
 ) -> dict:
     oid_value = ar_el.get("OID")
     xpath = f"/.../AnalysisResult[@OID={oid_value!r}]"
@@ -1209,14 +1367,9 @@ def _import_analysis_result(
                 ds_entry["where"] = index.ref_or_oid(wc_ref_el.get("WhereClauseOID"))
             variables = []
             for av_el in ad_el.findall(_a("AnalysisVariable")):
-                item_oid_value = av_el.get("ItemOID")
-                item_el = item_defs_by_oid.get(item_oid_value)
-                variables.append(
-                    item_el.get("Name")
-                    if item_el is not None
-                    else {"oid": item_oid_value}
-                )
-            ds_entry["variables"] = variables
+                variables.append(variable_of(av_el.get("ItemOID"), ig_oid_value))
+            if variables:
+                ds_entry["variables"] = variables
             datasets.append(ds_entry)
             _check_unknown(
                 ad_el,

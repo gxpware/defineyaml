@@ -201,3 +201,102 @@ def run(s):
         pg.click(".sidebar-header-title")
         pg.wait_for_timeout(900)
         expect(pg.locator(".overview").count() == 1, "overview shown")
+
+    @s.case(
+        "N-10",
+        "A URL naming a missing object says so, also after a reload or a typed hash",
+        "navigation",
+    )
+    def _(ev):
+        notice = pg.locator(".overview-notice")
+        s.go("codelists/race")
+        ev.append(f"notice: {notice.all_inner_texts()}")
+        expect("codelists/race" in notice.inner_text(), "names the missing object")
+        pg.reload()
+        pg.wait_for_timeout(1300)
+        expect("codelists/race" in notice.inner_text(), "still there after reload")
+        s.open("codelists", "sex")
+        pg.evaluate("location.hash = '#/methods/nope'")
+        pg.wait_for_timeout(1300)
+        expect("methods/nope" in notice.inner_text(), "typed hash")
+        pg.click(".sidebar-header-title")
+        pg.wait_for_timeout(500)
+        expect(notice.count() == 0 and pg.url.endswith("#/"), "dismissed by Home")
+
+    @s.case(
+        "N-11",
+        "Sidebar toggles and is remembered; narrow windows start collapsed and overlay it; Ctrl+K reveals",
+        "navigation",
+    )
+    def _(ev):
+        toggle = pg.locator("#sidebar-toggle")
+        tree = pg.locator("#sidebar-tree")
+
+        def editor_width():
+            return pg.locator("#editor").bounding_box()["width"]
+
+        s.go("")
+        expect(toggle.get_attribute("aria-expanded") == "true", "open when wide")
+        toggle.focus()
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(300)
+        expect(toggle.get_attribute("aria-expanded") == "false", "keyboard collapses")
+        expect(not tree.is_visible(), "tree hidden")
+        s.go("")
+        expect(not tree.is_visible(), "remembered")
+        pg.keyboard.press("Control+k")
+        pg.wait_for_timeout(300)
+        focused = pg.evaluate("document.activeElement.id")
+        expect(tree.is_visible() and focused == "sidebar-filter-input", "Ctrl+K")
+        pg.evaluate("localStorage.clear()")
+        pg.set_viewport_size({"width": 800, "height": 900})
+        try:
+            s.go("")
+            expect(not tree.is_visible(), "narrow starts collapsed")
+            closed = editor_width()
+            toggle.click()
+            pg.wait_for_timeout(300)
+            ev.append(f"editor width {closed} -> {editor_width()} with sidebar open")
+            expect(tree.is_visible() and editor_width() == closed, "overlays")
+            s.sidebar_item("datasets", "dm").click()
+            pg.wait_for_timeout(1200)
+            expect(not tree.is_visible(), "out of the way after picking an object")
+            s.go("")
+            expect(tree.is_visible(), "the user's choice to open it is remembered")
+        finally:
+            pg.evaluate("localStorage.clear()")
+            pg.set_viewport_size({"width": 1400, "height": 950})
+
+    @s.case(
+        "N-12",
+        "Datasets and results are never 'unused'; unnamed kinds are labelled and filterable",
+        "navigation",
+    )
+    def _(ev):
+        s.go("")
+        for kind in ("datasets", "analysis_results"):
+            n = pg.locator(f"#sidebar-tree [data-kind='{kind}'] .orphan-badge").count()
+            expect(n == 0, f"no unused badge on {kind}")
+        tiles = pg.locator(".overview-tile").all_inner_texts()
+        expect(
+            not any("unused" in t for t in tiles if t.startswith(("Datasets", "Anal"))),
+            "no unused count",
+        )
+        s.open("datasets", "dm")
+        expect("unused" not in pg.locator("#editor").inner_text(), "no unused panel")
+        labels = {
+            key: s.sidebar_item(kind, key).inner_text()
+            for kind, key in (
+                ("comments", "studyid_com"),
+                ("whereclauses", "alt-week4"),
+                ("valuelists", "adlb__aval"),
+            )
+        }
+        ev.append(f"labels: {labels}")
+        expect("Always XYZ-123" in labels["studyid_com"], "comment snippet")
+        expect("PARAMCD = ALT, AVISITN = 4" in labels["alt-week4"], "conditions")
+        expect("ADLB.AVAL" in labels["adlb__aval"], "value list variable")
+        pg.fill("#sidebar-filter-input", "avisitn = 4")
+        pg.wait_for_timeout(300)
+        expect(s.sidebar_item("whereclauses", "alt-week4").count() == 1, "filtered")
+        pg.fill("#sidebar-filter-input", "")

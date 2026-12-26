@@ -375,3 +375,33 @@ def run(s):
         expect("reference" in msg, "reference count warned")
         s.modal_click("Cancel")
         expect((s.tree / "datasets/adsl.yaml").exists(), "cancel keeps it")
+
+    @s.case(
+        "D-13",
+        "Variable buttons line up; no view toggle on an empty list; clipped cells have a tooltip",
+        "datasets",
+    )
+    def _(ev):
+        s.open("datasets", "dm")
+        a = pg.locator("button:text-is('+ Add variable(s) from standards')")
+        b = pg.locator("button:text-is('Copy variables from...')")
+        boxes = [a.bounding_box(), b.bounding_box()]
+        ev.append(f"boxes: {boxes}")
+        expect(boxes[0]["y"] == boxes[1]["y"], "same top")
+        expect(boxes[0]["height"] == boxes[1]["height"], "same height")
+        chip = pg.locator(".table-list td[data-col='origin'] .origin-chip").first
+        title = chip.get_attribute("title")
+        expect(title.startswith(chip.inner_text()), "origin chip title")
+        cell = pg.locator(".table-list td[data-col='label'] input").first
+        cell.fill("A label far too long to fit in the visible width of the cell " * 3)
+        cell.hover()
+        expect(cell.get_attribute("title") == cell.input_value(), "clipped cell title")
+        pg.click("button.section-collapse")
+        subclasses = pg.locator("h4:text-is('Subclasses (def:SubClass)') ~ div").last
+        toggle = subclasses.locator("button:text-is('Card view')")
+        expect(not toggle.is_visible(), "hidden while empty")
+        pg.click("button.row-add:text-is('+ Add subclass')")
+        pg.wait_for_timeout(300)
+        expect(toggle.is_visible(), "shown with a row")
+        s.go("")
+        s.discard()

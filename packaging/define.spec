@@ -11,7 +11,9 @@ a = Analysis(
     # via Path(__file__).parent, so they must land in the mirrored package layouts.
     datas=collect_data_files("defineyaml") + collect_data_files("defineyaml_ui"),
     # uvicorn imports its protocol/loop backends lazily by string.
-    hiddenimports=collect_submodules("uvicorn"),
+    # _ruamel_yaml: libyaml parser (ruamel.yaml.clib), a top-level C module imported in
+    # a try block - without it the binary silently falls back to the slow pure loader.
+    hiddenimports=collect_submodules("uvicorn") + ["_ruamel_yaml"],
     excludes=["pytest", "PyInstaller"],
 )
 

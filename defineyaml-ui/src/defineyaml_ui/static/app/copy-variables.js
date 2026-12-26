@@ -16,7 +16,6 @@ function copyVariablesButton(targetDatasetKey, getExistingVariableNames, onCopie
     {
       class: "secondary",
       type: "button",
-      style: "margin-top:8px;margin-left:8px;",
       // Read the current name set fresh on click, not once at render time - the user
       // may have added/removed variables since this button was drawn.
       onclick: () => openCopyVariablesModal(targetDatasetKey, getExistingVariableNames(), onCopied),

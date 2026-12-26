@@ -1,15 +1,24 @@
 from __future__ import annotations
 
+from pydantic import Field
+
 from .common import DefineBaseModel, Ref
 from .dataset import Variable
 from .whereclause import RangeCheck, WhereAny
 
 
+class ValueItem(Variable):
+    """A value-level variable: a Variable, plus what a dataset states in `keys:`."""
+
+    key_sequence: int | None = Field(default=None, ge=1)  # -> ItemRef/@KeySequence
+
+
 class ValueListEntry(DefineBaseModel):
     name: str
-    where: Ref | list[RangeCheck] | WhereAny
+    # Every value needs one (§5.3.9.2.1, lint), but an imported ItemRef may have none.
+    where: Ref | list[RangeCheck] | WhereAny | None = None
     comment: Ref | None = None
-    item: Variable
+    item: ValueItem
 
 
 class ValueListDef(DefineBaseModel):

@@ -103,20 +103,25 @@ def run(s):
 
     @s.case(
         "A-05",
-        "Programming code: written here vs. a submitted file; code saved as block scalar",
+        "Programming code: inline code and submitted program files can be given together",
         "analysis results",
     )
     def _(ev):
         s.open("analysis_results", "t14-2-1")
-        txt = pg.locator("#editor-body").inner_text()
-        ev.append(f"has 'Code is': {'Code is' in txt}")
-        radios = pg.locator(
-            "fieldset:has(legend:has-text('Programming code')) input[type=radio]"
-        )
-        ev.append(
-            f"radios: {radios.evaluate_all('rs => rs.map(r => r.value + (r.checked ? "*" : ""))')}"
-        )
-        expect(radios.count() >= 2, "two modes")
+        box = pg.locator("fieldset:has(> legend:text-is('Programming code'))").first
+        expect(box.locator("input[type=radio]").count() == 0, "no either/or")
+        box.locator("button.row-add:has-text('Add document reference')").click()
+        pg.wait_for_timeout(400)
+        ref = box.locator("td[data-col='ref'] input, td[data-col='ref'] select").first
+        ref.fill("sap")
+        ref.press("Tab")
+        expect("proc mixed" in box.locator("textarea").input_value(), "code kept")
+        s.save()
+        ev.append(f"status: {s.status()}")
+        text = s.file("analysis-results/t14-2-1.yaml")
+        pc = text.split("programming_code:", 1)[1].split("- name:", 1)[0]
+        ev.append(pc)
+        expect("code: |" in pc and "sap" in pc, "both saved")
 
     @s.case(
         "A-06", "Untouched analysis result saves byte-identical", "analysis results"

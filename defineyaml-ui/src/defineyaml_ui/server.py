@@ -55,6 +55,38 @@ def _object_for_path(root: Path, path: str | None) -> dict:
     return {}
 
 
+def _variable_for_finding(data: dict, key: str, message: str) -> str | None:
+    """The variable of one dataset a lint finding is about. Core's per-variable rules
+    open their message with `DATASET.VARIABLE:` (or `file:VARIABLE `); only an exact
+    match against the dataset's own variable names counts."""
+    for var in data.get("variables") or []:
+        name = var.get("name") if isinstance(var, dict) else None
+        if name and message.startswith(
+            (f"{data.get('name')}.{name}:", f"{key}:{name} ")
+        ):
+            return name
+    return None
+
+
+def _finding(root: Path, f, datasets: dict[str, object]) -> dict:
+    """One lint finding as JSON. `datasets` caches the datasets read across findings."""
+    out = {"severity": f.severity, "rule": f.rule, "message": f.message}
+    out.update(_object_for_path(root, f.path))
+    if out.get("kind") == "datasets":
+        key = out["key"]
+        if key not in datasets:
+            try:
+                datasets[key] = tree.read_object(root, "datasets", key)
+            except (*LOAD_ERRORS, tree.NotFoundError):
+                datasets[key] = None
+        data = datasets[key]
+        if isinstance(data, dict):
+            variable = _variable_for_finding(data, key, f.message)
+            if variable:
+                out["variable"] = variable
+    return out
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     yield
@@ -458,15 +490,8 @@ def create_app(source: Path | None) -> FastAPI:
         # what the build produced. `xsd` is null when no schema was found - the
         # frontend must say validation didn't run, never imply it passed.
         root = app.state.root
-        findings = [
-            {
-                "severity": f.severity,
-                "rule": f.rule,
-                "message": f.message,
-                **_object_for_path(root, f.path),
-            }
-            for f in run_lint(root)
-        ]
+        datasets: dict[str, object] = {}
+        findings = [_finding(root, f, datasets) for f in run_lint(root)]
         build_error = None
         xsd_errors = None
         try:

@@ -16,7 +16,6 @@ from ruamel.yaml import YAML
 from defineyaml.linker import _ordered_datasets, load_tree
 from defineyaml.models.study import StudyFile
 from defineyaml.xml_emit import render_xml_bytes
-from defineyaml.xml_import import import_define_xml
 
 FIXTURES = Path(__file__).resolve().parents[2] / "define-xml"
 EXAMPLES = {
@@ -57,23 +56,25 @@ def _itemgroupdef_names(xml_bytes: bytes) -> list[str]:
     return re.findall(r"<ItemGroupDef[^>]*?Name=\"([^\"]*)\"", xml_bytes.decode())
 
 
-def test_sdtm_fixture_import_captures_non_alphabetical_order(tmp_path):
+def test_sdtm_fixture_import_captures_non_alphabetical_order(
+    tmp_path, imported_example
+):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["sdtm"], dest_tree)
+    imported_example("sdtm", dest_tree)
     data = YAML(typ="safe").load((dest_tree / "study.yaml").read_text())
     assert data["dataset_order"][:3] == ["TS", "DI", "DM"]
 
 
-def test_adam_fixture_roundtrips_dataset_order_exactly(tmp_path):
+def test_adam_fixture_roundtrips_dataset_order_exactly(tmp_path, imported_example):
     original_names = _itemgroupdef_names(EXAMPLES["adam"].read_bytes())
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     rebuilt_names = _itemgroupdef_names(render_xml_bytes(dest_tree))
     assert rebuilt_names == original_names
 
 
-def test_load_tree_applies_dataset_order_from_study_yaml(tmp_path):
+def test_load_tree_applies_dataset_order_from_study_yaml(tmp_path, imported_example):
     dest_tree = tmp_path / "tree"
-    import_define_xml(EXAMPLES["adam"], dest_tree)
+    imported_example("adam", dest_tree)
     tree = load_tree(dest_tree)
     assert next(iter(tree.datasets.keys())) == "ADSL"

@@ -1,0 +1,7 @@
+name: "treatment_n"
+label: 'Treatments (N)'
+type: integer
+is_non_standard: true
+terms:
+- code: "0"
+  decode: Placebo

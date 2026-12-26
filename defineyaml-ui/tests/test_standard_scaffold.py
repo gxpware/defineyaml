@@ -356,3 +356,20 @@ def test_missing_referenced_codelists_and_create(scratch):
     assert created
     still_missing = ss.missing_referenced_codelists(scratch)["missing"]
     assert not [m for m in still_missing if m["standard"] == "SDTMCT"]
+
+
+def test_two_cts_with_one_name_are_told_apart(scratch):
+    data = tree.read_object(scratch, "standards", "standards")
+    ct = next(s for s in data["standards"] if s["type"] == "CT")
+    ct.update(name="CDISC/NCI", publishing_set="SDTM")
+    adam = {"name": "CDISC/NCI", "type": "CT", "publishing_set": "ADaM"}
+    data["standards"].insert(0, {**adam, "version": "2026-09-25", "oid": "STD.ADAM"})
+    tree.save_object(scratch, "standards", "standards", data)
+
+    names = [s["name"] for s in ss.standards_with_files(scratch) if s["kind"] == "ct"]
+    assert names == ["CDISC/NCI SDTM"]
+    assert ss.create_codelists(scratch, names[0], ["SEX"])["created"] == ["sex"]
+    # Without standard: the new codelist would fail lint and build no def:StandardOID.
+    assert tree.read_object(scratch, "codelists", "sex")["standard"] == names[0]
+    with pytest.raises(ValueError, match="several standards"):
+        ss.list_ct_codelists(scratch, "CDISC/NCI", None)

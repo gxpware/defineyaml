@@ -87,10 +87,17 @@ variables:
   mandatory: false
   origin: {type: Derived, data_source: Sponsor}
   method: adlb/chg
+- name: "TRTP"
+  label: Planned Treatment
+  type: text
+  length: 20
+  mandatory: false
+  origin: {type: Predecessor, source: ADSL.TRT01P}
+  codelist: treatment
 - name: "TRTPN"
   label: Planned Treatment (N)
   type: integer
   length: 5
   mandatory: false
   origin: {type: Predecessor, source: ADSL.TRT01PN}
-  codelist:
+  codelist: treatment_n

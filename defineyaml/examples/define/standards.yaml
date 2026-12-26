@@ -5,6 +5,12 @@ standards:
   version: '2026-03-27'
   status: Final
   standards_file: terminology/sdtm/SDTM_CT_2026-03-27.csv
+- name: "CDISC/NCI"
+  type: CT
+  publishing_set: ADaM
+  version: '2026-09-25'
+  status: Final
+  oid: "STD.CDISC.NCI.ADAM"                 # both CTs derive STD.CDISC.NCI; one needs its own
 - name: "SDTMIG"
   type: IG
   version: '3.4'
