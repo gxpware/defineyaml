@@ -35,6 +35,11 @@ The exit code is 0 only when every case passes.
 - **Network.** `s14_ct_browser` B-04/B-05 list and download the ADaM release from NCI
   EVS (it is ~100 KB). Every other case runs offline.
 
+## README GIF
+
+`uv run --with playwright python -I defineyaml-ui/uat/readme_gif.py` retakes
+`defineyaml-ui/docs/editor.gif` (needs `ffmpeg`). Run it when the editor's look changes.
+
 ## Areas
 
 | Suite | Covers |

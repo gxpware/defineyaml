@@ -18,6 +18,27 @@ submission that already exists and bail out later if you hate it.
 There's also a local web editor (`define`, or `define edit`) and a define.html preview,
 because apparently that's the bar now.
 
+![The DefineYAML web editor: study overview, the ADSL variable table, a derivation method
+with its SAS and R code, an analysis result, the Check dialog, and the define.html
+preview](defineyaml-ui/docs/editor.gif)
+
+What you are looking at, annotated by the 🦝 raccoons, who are **furious**:
+
+- **Overview.** Counts everything and flags what nobody uses. 🦝 *"Those codelists are not
+  unused. We were SAVING them."*
+- **ADSL.** Every variable in one table. 🦝 *"There were 240 hidden columns in the
+  spreadsheet and we LIVED in there."*
+- **Methods.** The derivation next to the code that does it. 🦝 *"Now they can see it says
+  `if trtsdt = .` and that it was us."*
+- **Analysis results.** Traced from the table back to the variable. 🦝 *"TRACED. Like
+  common criminals."*
+- **Check.** Names the rule, the object and the spec section, then takes you there. 🦝
+  *"Rule this, section that. We were told there would be bins."*
+- **define.html.** What the reviewer gets, before the reviewer gets it. 🦝 *Refuses to
+  comment. Is biting the stylesheet.*
+
+The 🦡 badgers have read the same six screens and would like to discuss section 5.3.11.
+
 ## Many hands, one define.xml, zero screaming
 
 A define.xml is produced by people who would rather not be in the same room: the CT
