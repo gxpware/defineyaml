@@ -96,7 +96,7 @@ What was found and why each fix took its shape:
 Every model field is editable through widgets (2026-12-26). Open:
 
 - [x] Standards hints and CT completion, as in the web editor.
-- [ ] A "Used by" list, check badges in the sidebar, an object's own problems in its tab.
+- [x] A "Used by" list, check badges in the sidebar, an object's own problems in its tab.
 - [ ] GUI binaries, never run: the release workflow, the macOS, Windows and aarch64
   builds, and replacing Qt in a built folder.
 - [ ] Try on real Windows, macOS and Wayland desktops: tested offscreen on Linux only.
