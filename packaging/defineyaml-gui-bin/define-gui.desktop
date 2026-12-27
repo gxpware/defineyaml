@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DefineYAML
+GenericName=Define-XML Editor
+Comment=Edit Define-XML v2.1 metadata as a tree of YAML files
+Exec=define-gui
+Icon=text-xml
+Terminal=false
+Categories=Office;
+Keywords=define.xml;CDISC;SDTM;ADaM;YAML;

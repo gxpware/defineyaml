@@ -1,0 +1,20 @@
+pkgbase = defineyaml-bin
+	pkgdesc = Define-XML v2.1 editor: converts define.xml to and from a tree of YAML files
+	pkgver = 0.2.0
+	pkgrel = 1
+	url = https://github.com/gxpware/defineyaml
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	depends = glibc
+	depends = zlib
+	provides = defineyaml=0.2.0
+	conflicts = defineyaml
+	options = !strip
+	options = !debug
+	source_x86_64 = defineyaml-0.2.0-x86_64.tar.gz::https://github.com/gxpware/defineyaml/releases/download/v0.2.0/define-linux-x86_64.tar.gz
+	sha256sums_x86_64 = abae2c6427f5e46a780f814dbe163beafb8434b1691d5b680d199306f65a6036
+	source_aarch64 = defineyaml-0.2.0-aarch64.tar.gz::https://github.com/gxpware/defineyaml/releases/download/v0.2.0/define-linux-aarch64.tar.gz
+	sha256sums_aarch64 = 18a3ad6c6052815e843fca61050e6911f8c4853898f845deb3b1fb3a280df5d0
+
+pkgname = defineyaml-bin

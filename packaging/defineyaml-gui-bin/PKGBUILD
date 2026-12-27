@@ -1,0 +1,36 @@
+# Maintainer: Tomas Demčenko <tomdem@protonmail.com>
+# AUR package `defineyaml-gui-bin`: repackages the released `define-gui` folder.
+
+pkgname=defineyaml-gui-bin
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Define-XML v2.1 desktop editor (Qt): edits define.xml as a tree of YAML files'
+arch=('x86_64' 'aarch64')
+url='https://github.com/gxpware/defineyaml'
+# MIT: DefineYAML. LGPL: the bundled Qt, PySide6 and Shiboken. The rest: THIRD_PARTY_NOTICES.
+license=('MIT AND LGPL-3.0-only')
+# Libraries the release leaves to the system (packaging/gui_notices.py), libbsd for the
+# bundled libXdmcp, and the keyboard data the bundled libxkbcommon reads.
+depends=('dbus' 'fontconfig' 'freetype2' 'gcc-libs' 'glib2' 'glibc' 'libbsd' 'libglvnd'
+         'libx11' 'libxcb' 'wayland' 'xkeyboard-config' 'zlib' 'zstd')
+optdepends=('git: version control of a tree under git'
+            'subversion: version control of a tree under svn'
+            'xdg-utils: open previews in the browser')
+provides=("defineyaml-gui=$pkgver")
+conflicts=('defineyaml-gui')
+# Shipped as released: stripping cuts off the archive PyInstaller appends to the executable.
+options=('!strip' '!debug')
+source=('define-gui.desktop')
+source_x86_64=("defineyaml-gui-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/define-gui-linux-x86_64.tar.gz")
+source_aarch64=("defineyaml-gui-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/define-gui-linux-aarch64.tar.gz")
+sha256sums=('eb56bd0b3995c02a8cdada8484f0e95fb634169b439fe961cec6c97b8134eedb')
+sha256sums_x86_64=('4bd8ddd66f3803b25250fddcea383acd6c91ec634dd0cdaf5bcc9eb285a148de')
+sha256sums_aarch64=('4b50dd75f56eac0a91c5988a983a04d46f667dc1d16d993667fbeea64cefa975')
+
+package() {
+  install -d "$pkgdir/opt" "$pkgdir/usr/bin"
+  cp -r --no-preserve=ownership define-gui "$pkgdir/opt/$pkgname"
+  ln -s "/opt/$pkgname/define-gui" "$pkgdir/usr/bin/define-gui"
+  install -Dm644 define-gui.desktop -t "$pkgdir/usr/share/applications/"
+  install -Dm644 define-gui/{LICENSE,THIRD_PARTY_NOTICES} -t "$pkgdir/usr/share/licenses/$pkgname/"
+}
