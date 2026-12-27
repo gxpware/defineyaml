@@ -100,8 +100,10 @@ All done.
   can't disagree. The stylesheet is vendored (no runtime fetch). Stylesheet names are
   checked against the folder listing, which also blocks path traversal.
 - **`define2-1-periodic.xsl`** is ours, written from scratch: datasets as periodic-table
-  tiles, search, previews, back-references. The CDISC sheet stays the default, because it is
-  what reviewers know. Every feature works on the rendered HTML alone: Chromium 159 no longer
+  tiles, search, previews, back-references. It is the default for our own define.html
+  (2026-12-27; it also renders a 10 MB file in seconds where the CDISC sheet takes minutes).
+  Reviewers know the CDISC sheet, so `define init` still names that one in define.xml's PI,
+  and both editors can switch back. Every feature works on the rendered HTML alone: Chromium 159 no longer
   runs XSLT and shows a define.xml as source, whatever its stylesheet (seen 2026-12-27;
   classic sheet too). Hrefs come from the file, so only relative, http(s) and file URLs become
   links. Gate: `tests/test_periodic_stylesheet.py`.

@@ -94,6 +94,19 @@ Why the editor and the CT browser work the way they do. What they do: [UI.md](UI
   turns unsaved; an unchanged context isn't sent again. No `aria-live`, so navigation
   isn't narrated.
 
+### Preferences, Help and About
+
+- **Texts in one UI-independent module** (`manual.py`), like the helpers and with their
+  voice rules. Fact and joke are separate fields, so plain mode (helpers off; the desktop's
+  manager theme) drops every joke and loses no fact (`test_preferences_manual.py`).
+  Shortcuts are not in it: the desktop lists its real menu actions, which can't go stale.
+- **Preferences are per machine** (`preferences.py`, config.json), not per tree: a
+  stylesheet is a matter of taste, not of the study. Autosave, helpers and version control
+  stay per tree. A value that no longer exists reads as the default and is not deleted.
+- **Light or dark is written into the page by the server** (`data-appearance`) and resolved
+  by `appearance.js` before the CSS loads. Rejected: fetching it at start (the page flashes
+  in the wrong one) and localStorage (each run may use another port, so another origin).
+
 ### References and renames
 
 - **"Used by" scans raw YAML, not the linker** (`usages.py`): the linker needs the whole

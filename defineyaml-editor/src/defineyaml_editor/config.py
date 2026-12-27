@@ -13,20 +13,21 @@ CONFIG_PATH = Path.home() / ".config" / "defineyaml" / "config.json"
 MAX_RECENT = 10
 
 
-def _load() -> dict:
+def load() -> dict:
     try:
-        return json.loads(CONFIG_PATH.read_text())
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        data = json.loads(CONFIG_PATH.read_text())
+    except (json.JSONDecodeError, OSError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
-def _save(data: dict) -> None:
+def save(data: dict) -> None:
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(data, indent=2))
 
 
 def _stored_paths() -> list[str]:
-    data = _load()
+    data = load()
     raw = data.get("recent_trees")
     if isinstance(raw, list):
         return [p for p in raw if isinstance(p, str) and p]
@@ -61,7 +62,7 @@ def remember_tree(source: Path) -> None:
     """Move `source` to the front of the recent list, cap it, and persist."""
     resolved = str(Path(source).resolve())
     kept = [p for p in _stored_paths() if p != resolved]
-    data = _load()
+    data = load()
     data.pop("last_tree", None)
     data["recent_trees"] = [resolved, *kept][:MAX_RECENT]
-    _save(data)
+    save(data)

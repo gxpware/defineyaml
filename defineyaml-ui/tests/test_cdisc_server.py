@@ -359,7 +359,7 @@ def test_standards_raw_route(std_app, csv_folder):
 
 def test_cdisc_viewer_page_route_exists(app):
     response = _route(app, "/cdisc-viewer").endpoint()
-    assert Path(response.path).name == "cdisc-viewer.html"
+    assert b"<title>Standards</title>" in response.body
 
 
 # --- scaffold-from-standard routes ---------------------------------------------

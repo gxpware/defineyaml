@@ -1,6 +1,8 @@
 """define.html via XSLT (CLAUDE.md build order step 6).
 
-The bundled stylesheet (`stylesheets/define2-1.xsl`) is vendored from
+The default is our own `stylesheets/define2-1-periodic.xsl`; both editors let the user pick
+another (defineyaml_editor/preferences.py). The CDISC one, `stylesheets/define2-1.xsl`, is
+vendored from
 https://github.com/lexjansen/define-xml-2.1-stylesheets (the `cdisc-2019/stylesheets`
 tree - `STYLESHEET_VERSION` inside the file itself is "2019-02-11"), MIT-licensed
 (`stylesheets/define2-1.xsl.LICENSE.TXT`), and self-contained - no `xsl:import`/
@@ -22,10 +24,13 @@ from lxml import etree
 from .xml_emit import build_document_tree
 
 STYLESHEET_DIR = Path(__file__).parent / "stylesheets"
-DEFAULT_STYLESHEET = "define2-1"
+DEFAULT_STYLESHEET = "define2-1-periodic"
 STYLESHEET_PATH = STYLESHEET_DIR / f"{DEFAULT_STYLESHEET}.xsl"
 
-_LABELS = {DEFAULT_STYLESHEET: "Classic (CDISC 2019 stylesheet)"}
+_LABELS = {
+    "define2-1-periodic": "Periodic",
+    "define2-1": "Classic (CDISC 2019 stylesheet)",
+}
 
 _transforms: dict[str, etree.XSLT] = {}
 

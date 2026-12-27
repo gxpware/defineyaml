@@ -104,7 +104,8 @@ def test_available_stylesheets_lists_every_xsl_default_first():
 
 
 def test_stylesheet_label_is_human_readable():
-    assert stylesheet_label(DEFAULT_STYLESHEET) == "Classic (CDISC 2019 stylesheet)"
+    assert stylesheet_label(DEFAULT_STYLESHEET) == "Periodic"
+    assert stylesheet_label("define2-1") == "Classic (CDISC 2019 stylesheet)"
     assert stylesheet_label("define2-1-modern") == "Modern"
     assert stylesheet_label("house-style") == "House Style"
 

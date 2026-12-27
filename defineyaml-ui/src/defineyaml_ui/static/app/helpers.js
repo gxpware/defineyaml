@@ -106,6 +106,15 @@ function renderHelperTip() {
   for (const node of helperSpeech(tip)) line.appendChild(node);
 }
 
+// Also from the Preferences dialog, so the open object's own switch follows.
+function setAutosave(on) {
+  state.autosave = on;
+  API.putEditorState({ autosave: on }).catch(() => {});
+  const toggle = document.getElementById("autosave-toggle");
+  if (toggle) toggle.checked = on;
+  if (on && state.dirty && currentSave) currentSave({ keepName: true });
+}
+
 function setHelpers(on) {
   helpersOn = on;
   helperSent = "";

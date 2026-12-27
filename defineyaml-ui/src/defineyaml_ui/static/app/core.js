@@ -132,7 +132,7 @@ async function apiSend(method, url, data) {
     if (!r.ok) throw { status: r.status, body };
     // Everything sent this way except editor preferences and opening a tree writes files.
     // /api/vcs/ reports its own writes (versioning.js).
-    if (url !== "/api/state" && !url.startsWith("/api/setup/") && !url.startsWith("/api/vcs/")) {
+    if (url !== "/api/state" && url !== "/api/preferences" && !url.startsWith("/api/setup/") && !url.startsWith("/api/vcs/")) {
       markCheckStale();
       vcsAfterWrite(url, r.headers.get("X-Vcs"));
     }
@@ -168,6 +168,10 @@ const API = {
   refs: () => apiGet("/api/refs"),
   getEditorState: () => apiGet("/api/state"),
   putEditorState: (data) => apiSend("PUT", "/api/state", data),
+  getPreferences: () => apiGet("/api/preferences"),
+  putPreferences: (data) => apiSend("PUT", "/api/preferences", data),
+  stylesheets: () => apiGet("/api/render/stylesheets"),
+  manual: (plain) => apiGet(`/api/manual${plain ? "?plain=1" : ""}`),
   putDatasetOrder: (order) => apiSend("PUT", "/api/datasets/order", { order }),
   setupStatus: () => apiGet("/api/setup/status"),
   setupRecent: () => apiGet("/api/setup/recent"),

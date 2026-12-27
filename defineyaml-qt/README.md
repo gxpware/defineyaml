@@ -25,6 +25,12 @@ separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)
 - **Looks** (View menu): *Dumpster fire* (dark), *Roadkill at dawn* (light), and *My
   manager is watching*: plain and joke-free. **Ctrl+B** switches to that one and back.
   Animations can be turned off there too.
+- **Preferences** (Edit menu, Ctrl+,): look, animations, tips, and the stylesheet of
+  define.html (shared with the web editor). Autosave and version control belong to the
+  tree: *Version control > Settings*.
+- **Help** (F1) and **About** (Help menu): first steps, what to do when something goes
+  wrong, a glossary, every shortcut, licences, and a badger with opinions. Ctrl+B works
+  in them too.
 - **Objects** (left): every kind, filterable (Ctrl+K). One tab per open object, `*` while
   unsaved. Each tab has its own undo / redo.
 - **Forms and tables**: the object's fields on top; its variables, terms, results,
@@ -109,7 +115,7 @@ separate download, `define-gui` ([README](../README.md#install-it-now-well-wait)
   problems (a click goes to the field). After an edit both are marked out of date: the
   counts turn italic in brackets.
 - **Export define.xml** (Ctrl+E) and **Preview define.html** (opened in your browser from
-  a temporary file).
+  a temporary file, with the stylesheet chosen in Preferences).
 
 Link, unlink, copy, dataset order and the new datasets and codelists from a standard write
 files at once, as rename does: they ask you to save first and are not on the tab's undo

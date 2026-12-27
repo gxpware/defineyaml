@@ -109,6 +109,7 @@ NOT_RECORDED: dict[tuple[str, str], str] = {
     ("POST", "/api/setup/init"): "writes a new tree, whose settings are all off",
     ("POST", "/api/setup/import"): "writes a new tree, whose settings are all off",
     ("PUT", "/api/state"): "editor preferences, outside the tree",
+    ("PUT", "/api/preferences"): "editor preferences, outside the tree",
     ("POST", "/api/helpers"): "reads only",
     ("POST", "/api/cdisc/nci-evs/{standard}/download"): "the NCI cache",
     ("POST", "/api/cdisc/nci-evs/{standard}/save-to-folder"): "a CSV, not YAML",

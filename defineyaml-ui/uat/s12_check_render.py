@@ -233,3 +233,68 @@ def run(s):
             )
         finally:
             p.write_text(good)
+
+    @s.case(
+        "K-20",
+        "Preferences: the stylesheet and dark mode apply at once and survive a reload",
+        "preferences",
+    )
+    def _(ev):
+        s.go("")
+        pg.click("#sidebar-foot button:has-text('Preferences')")
+        pg.select_option("#pref-stylesheet", "define2-1")
+        pg.check("input[name=pref-appearance][value=dark]")
+        pg.wait_for_timeout(400)
+        pg.keyboard.press("Escape")
+        pg.reload()
+        pg.wait_for_selector("#stylesheet-select")
+        now = (
+            pg.evaluate("document.documentElement.dataset.theme"),
+            pg.input_value("#stylesheet-select"),
+        )
+        ev.append(f"after a reload: {now}")
+        expect(now == ("dark", "define2-1"), "remembered")
+        same = pg.evaluate(
+            """async () => {
+              const read = async (url) => (await fetch(url)).text();
+              const link = await read(document.getElementById("html-link").href);
+              const by = (name) => read(`/api/render/html?stylesheet=${name}`);
+              return [link === await by("define2-1"), link === await by("define2-1-periodic")];
+            }"""
+        )
+        ev.append(f"the link renders classic, periodic: {same}")
+        expect(same == [True, False], "the link renders the chosen one")
+        pg.click("#sidebar-foot button:has-text('Preferences')")
+        pg.select_option("#pref-stylesheet", "define2-1-periodic")
+        pg.check("input[name=pref-appearance][value=system]")
+        pg.wait_for_timeout(400)
+        pg.keyboard.press("Escape")
+
+    @s.case("K-21", "? opens Help; About tells jokes until helpers are hidden", "help")
+    def _(ev):
+        s.go("")
+        pg.keyboard.press("?")
+        tabs = pg.locator(".modal [role=tab]")
+        tabs.first.wait_for()
+        pg.keyboard.press("ArrowRight")
+        chosen = pg.locator(".modal [role=tab][aria-selected=true]").inner_text()
+        ev.append(f"{tabs.count()} tabs, arrow key to {chosen!r}")
+        expect("wrong" in chosen, "arrow keys")
+        pg.keyboard.press("Escape")
+        pg.click("#sidebar-foot button:has-text('About')")
+        joke = pg.locator(".about-joke")
+        joke.wait_for()
+        first = joke.inner_text()
+        pg.click(".modal button:has-text('Another one')")
+        ev.append(f"{first!r} -> {joke.inner_text()!r}")
+        expect(first != joke.inner_text(), "another one")
+        pg.keyboard.press("Escape")
+        pg.evaluate("setHelpers(false)")
+        try:
+            pg.click("#sidebar-foot button:has-text('About')")
+            pg.locator(".about-hero").wait_for()
+            expect(joke.count() == 0, "no jokes")
+            expect("MIT" in s.modal().inner_text(), "the facts stay")
+            pg.keyboard.press("Escape")
+        finally:
+            pg.evaluate("setHelpers(true)")
