@@ -74,14 +74,7 @@ function renderOverview(notice) {
   wrap.appendChild(tiles);
 
   wrap.appendChild(el("h2", { class: "overview-h2" }, "Shortcuts"));
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-  const mod = isMac ? "⌘" : "Ctrl";
-  wrap.appendChild(el("div", { class: "shortcut-list" }, [
-    [[mod, "K"], "Find an object (also /)"],
-    [[mod, "S"], "Save the open object"],
-    [["Alt", "←"], "Back to the previous object"],
-    [["Esc"], "Close a dialog / clear the filter"],
-  ].map(([keys, what]) => el("div", { class: "shortcut" }, [el("span", {}, keys.map((k) => el("kbd", {}, k))), el("span", {}, what)]))));
+  wrap.appendChild(shortcutList());
   wrap.appendChild(el("div", { id: "helpers-restore" }));
   editorEl.appendChild(wrap);
   renderCheckSummary();
@@ -123,6 +116,10 @@ document.addEventListener("keydown", (e) => {
     if (document.querySelector(".modal-overlay")) return;
     e.preventDefault();
     focusSidebarFilter();
+  }
+  if (key === "?" && !inField && !mod && !document.querySelector(".modal-overlay")) {
+    e.preventDefault();
+    openHelp();
   }
 });
 
@@ -332,6 +329,7 @@ async function renderSetup() {
     errLine,
     recentBox,
     folderPanel,
+    footLinks(),
   ]));
 
   await go(null);
@@ -375,11 +373,8 @@ function renderEditor() {
   const autosaveToggle = el("input", {
     type: "checkbox",
     role: "switch",
-    onchange: (e) => {
-      state.autosave = e.target.checked;
-      API.putEditorState({ autosave: state.autosave }).catch(() => {});
-      if (state.autosave && state.dirty) currentSave({ keepName: true });
-    },
+    id: "autosave-toggle",
+    onchange: (e) => setAutosave(e.target.checked),
   });
   autosaveToggle.checked = state.autosave;
   actions.appendChild(el("label", { class: "toggle", title: "Save automatically ~1s after each edit (a Name change still waits for Save)" }, [autosaveToggle, "Autosave"]));

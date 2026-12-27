@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from defineyaml import tree
 from defineyaml.io.yaml_io import LOAD_ERRORS
-from defineyaml_editor import config, usages
+from defineyaml_editor import config, preferences, usages
 
 from . import quips
 from .actions import TreeActions
@@ -40,6 +40,7 @@ from .document import ChangedOnDiskError, Document
 from .edit_actions import EditActions
 from .editor import ObjectEditor
 from .effects import animations, set_animations, toast
+from .help_dialogs import AboutDialog, HelpDialog, PreferencesDialog
 from .helper_strip import helpers_on
 from .hints import StandardHints
 from .home import FACES, Home, face_icon
@@ -120,6 +121,7 @@ class MainWindow(
         self.init_standards()
         self.init_versioning()
         self.init_autosave()
+        self._help_menu()
         self.statusBar().showMessage("")
 
         settings = QSettings()
@@ -263,14 +265,72 @@ class MainWindow(
         boss.triggered.connect(lambda _=False: theme.toggle_manager())
         view.addAction(boss)
         view.addSeparator()
-        moving = QAction("&Animations", self, checkable=True, checked=animations())
-        moving.triggered.connect(set_animations)
+        self.animation_action = QAction(
+            "&Animations", self, checkable=True, checked=animations()
+        )
+        self.animation_action.triggered.connect(set_animations)
         self.helper_action = QAction(
             "&Badger and raccoon", self, checkable=True, checked=helpers_on()
         )
         self.helper_action.triggered.connect(self.sidebar.helper.set_on)
         self.helper_action.triggered.connect(self._helpers_switched)
-        view.addActions([moving, self.helper_action])
+        view.addActions([self.animation_action, self.helper_action])
+
+    def _help_menu(self) -> None:
+        """After every other menu exists: Help is the last one."""
+        edit = next(a.menu() for a in self.menuBar().actions() if a.text() == "&Edit")
+        role = QAction.MenuRole
+        settings = self._action(
+            "Pre&ferences...", self.show_preferences, "Ctrl+,", tree_only=False
+        )
+        settings.setMenuRole(role.PreferencesRole)
+        edit.addSeparator()
+        edit.addAction(settings)
+        menu = self.menuBar().addMenu("&Help")
+        help_ = self._action(
+            "DefineYAML &help",
+            self.show_help,
+            QKeySequence.StandardKey.HelpContents,
+            tree_only=False,
+        )
+        help_.setMenuRole(role.NoRole)
+        about = self._action("&About DefineYAML", self.show_about, tree_only=False)
+        about.setMenuRole(role.AboutRole)
+        menu.addActions([help_, about])
+
+    def show_help(self) -> None:
+        shortcuts = [
+            (keys, action.text().replace("&", "").removesuffix("..."))
+            for menu in self.menuBar().findChildren(QMenu)
+            for action in menu.actions()
+            if (
+                keys := action.shortcut().toString(
+                    QKeySequence.SequenceFormat.NativeText
+                )
+            )
+        ]
+        self.run_dialog(HelpDialog(shortcuts, self))
+
+    def show_about(self) -> None:
+        self.run_dialog(AboutDialog(self))
+
+    def show_preferences(self) -> None:
+        dialog = PreferencesDialog(self, tree_open=self.root is not None)
+        if not self.run_dialog(dialog):
+            return
+        try:
+            preferences.update({"stylesheet": dialog.stylesheet.currentData()})
+        except OSError as exc:
+            self.show_error("Preferences not saved", str(exc))
+        set_animations(dialog.animations.isChecked())
+        self.animation_action.setChecked(dialog.animations.isChecked())
+        if dialog.helpers.isChecked() != helpers_on():
+            self.sidebar.helper.set_on(dialog.helpers.isChecked())
+            self._helpers_switched()
+        if dialog.theme.currentData() != theme.name:
+            theme.use(dialog.theme.currentData())
+        if dialog.wants_tree_settings:
+            self.version_settings()
 
     def _helpers_switched(self, *_) -> None:
         self.helper_action.setChecked(helpers_on())

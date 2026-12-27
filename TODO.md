@@ -72,6 +72,11 @@ What was found and why each fix took its shape:
 - [x] Badger / raccoon tips in the web editor and Check dialog, texts in
   `defineyaml_editor/helpers.py` (design log §1 "Helpers").
 
+## Done (2026-12-27): Periodic by default, Preferences, Help, About
+
+- [x] Both editors; texts in `defineyaml_editor/manual.py`, choices in `preferences.py`
+  (design log §1 "Preferences, Help and About").
+
 ## Done (2026-12-26): git / svn built in
 
 - [x] Both editors: commit per action with an automatic message, pull, push, conflicts,

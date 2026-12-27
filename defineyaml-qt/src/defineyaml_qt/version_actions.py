@@ -103,6 +103,8 @@ class VersionActions:
         self.tree_history_action = add("History of the &tree...", self.tree_history)
         self.vcs_menu.addSeparator()
         self.settings_action = add("Se&ttings...", self.version_settings)
+        # macOS moves an action called "Settings" to the program's menu: Preferences is it
+        self.settings_action.setMenuRole(QAction.MenuRole.NoRole)
 
         self.vcs_button = QToolButton()
         self.vcs_button.setObjectName("vcs")

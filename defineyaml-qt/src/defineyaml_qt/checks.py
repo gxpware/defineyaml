@@ -13,6 +13,7 @@ from defineyaml.io.yaml_io import LOAD_ERRORS
 from defineyaml.linker import LinkError
 from defineyaml.lint import run_lint
 from defineyaml.xml_emit import render_xml_bytes, write_define_xml
+from defineyaml_editor import preferences
 from defineyaml_editor.findings import finding_dict
 
 # Everything a build of a broken tree is known to raise.
@@ -63,5 +64,5 @@ def preview_html(root: Path, directory: Path | None = None) -> Path:
     """define.html in a private temporary folder, for the system browser."""
     directory = directory or Path(tempfile.mkdtemp(prefix="defineyaml-"))
     out = directory / "define.html"
-    out.write_bytes(html_render.render_html(root))
+    out.write_bytes(html_render.render_html(root, preferences.get()["stylesheet"]))
     return out

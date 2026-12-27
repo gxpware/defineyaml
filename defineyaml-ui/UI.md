@@ -24,11 +24,17 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
 - The URL holds the open object (`#/datasets/dm`): reload, links and Back/Forward work.
 - **Ctrl/⌘+S** saves; optional autosave. Leaving with unsaved edits asks first.
 - Tables with 12+ rows get **Filter rows**. Name and row actions stay visible when
-  scrolling sideways. Follows the system light/dark setting.
+  scrolling sideways.
+- **Preferences** (foot of the sidebar, and the start screen): define.html stylesheet;
+  light, dark or the system's setting; and for the open tree autosave, helpers and version
+  control. Each applies at once.
+- **Help** (also `?`) and **About** are next to it: first steps, what to do when something
+  goes wrong, a glossary, shortcuts, version and licences. Facts first, then a joke.
 
 - **Helpers**: at the foot of the sidebar a 🦡 badger (rules) or 🦝 raccoon (mess, next
   steps) gives a tip about what's open; **Next tip** cycles. The Check dialog adds one
-  line above its results. **Hide** turns both off (remembered per tree); **Show
+  line above its results. **Hide** turns both off, and the jokes in Help and About
+  (remembered per tree); **Show
   helpers** on the overview brings them back. They never change or replace a message.
 
 ## Checking and output
@@ -37,9 +43,11 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
   the same error `define build` prints. define.xml is served as `define.xml` (Save As
   keeps the name); its `xml-stylesheet` PI resolves when it names a bundled stylesheet,
   so a browser that still runs XSLT renders it (Chromium 159 doesn't: use define.html).
-  A picker chooses the stylesheet: the CDISC one (default), **Periodic** (datasets as
-  periodic-table tiles, search, filters, codelist previews, dark mode) or any other
-  self-contained XSLT 1.0 file in `src/defineyaml/stylesheets/`.
+  A picker, also in **Preferences**, chooses the stylesheet: **Periodic** (default:
+  datasets as periodic-table tiles, search, filters, codelist previews, dark mode),
+  **Classic** (the CDISC one) or any other self-contained XSLT 1.0 file in
+  `src/defineyaml/stylesheets/`. The choice is remembered per user, for both editors; the
+  stylesheet define.xml itself names is `odm: stylesheet`.
 - **Check define.xml** saves, then reports build errors, XSD errors (with the object's
   OID) and lint findings, each linking to the object, grouped by severity and rule, with a
   filter for long lists. XSDs are found in a checkout,

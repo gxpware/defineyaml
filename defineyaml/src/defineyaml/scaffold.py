@@ -33,7 +33,8 @@ SCAFFOLD_SUBDIRS = (
 
 SOURCE_SYSTEM = "DefineYAML"
 # The rendering stylesheet's href (Define-XML spec §5.3.2's <?xml-stylesheet?> PI). Matches
-# the file vendored at src/defineyaml/stylesheets/define2-1.xsl and html_render's default;
+# the CDISC file vendored at src/defineyaml/stylesheets/define2-1.xsl, which reviewers know -
+# deliberately not html_render's default, which only decides what our own define.html uses;
 # a submission ships the .xsl alongside define.xml so a browser can render it directly.
 STYLESHEET_HREF = "define2-1.xsl"
 
@@ -42,7 +43,7 @@ class ScaffoldError(Exception):
     """The destination already exists, or the given study fields don't validate."""
 
 
-def _tool_version() -> str:
+def tool_version() -> str:
     # Normal install: read the version hatch-vcs computed from the git tag.
     try:
         return version("defineyaml")
@@ -98,7 +99,7 @@ def scaffold_tree(
                 as_of_datetime=now_iso(),
                 originator=_current_user(),
                 source_system=SOURCE_SYSTEM,
-                source_system_version=_tool_version(),
+                source_system_version=tool_version(),
                 stylesheet=STYLESHEET_HREF,
             ),
             study=Study(oid=study_oid, name=study_name, protocol_name=protocol_name),

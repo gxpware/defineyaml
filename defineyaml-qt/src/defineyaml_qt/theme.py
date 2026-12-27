@@ -214,6 +214,9 @@ QToolButton#columns:focus {{ border-color: {gold}; }}
 #verdict[level="clean"] {{ border-color: {good}; }}
 #verdict QLabel {{ background: transparent; }}
 #verdictTitle {{ font-size: 17px; font-weight: 900; }}
+#joke {{ background: {raised}; border: 1px dashed {gold}; border-radius: 12px; }}
+#joke QLabel {{ background: transparent; }}
+#joke #jokeText {{ font-size: 15px; }}
 #toast {{ background: {text}; color: {back}; border-radius: 14px; padding: 11px 18px;
     font-weight: 700; }}
 #palette {{ background: {panel}; border: 2px solid {hot}; border-radius: 14px; }}

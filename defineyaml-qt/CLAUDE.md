@@ -145,12 +145,18 @@ The first version was plain Qt and was rejected as "very boring, very corporate"
 - **Animals are emoji only**, no drawings.
 - **Tips are the web editor's**; `helpers.DESKTOP_WORDS` swaps the names of controls the
   desktop editor doesn't have. Rejected: a second set of texts, which would drift.
+- **Help and About** are the web editor's texts too (`defineyaml_editor.manual`). They redraw
+  when the theme changes and take the boss key themselves: a dialog is modal, so the main
+  window's shortcut doesn't reach it.
 - **Colours are checked**: `test_qt_look.py` requires WCAG 4.5:1 for text in both themes.
 - A stylesheet costs time: opening a dataset takes about 0.24 s instead of 0.1 s, changing
   theme with tabs open about 1 s (offscreen, 2026-12-26).
 
 ## Traps found
 
+- macOS moves menu actions by their *text* ("Settings", "About"): set `menuRole` on
+  every action that looks like one. Not tried on a real Mac.
+- `QDialogButtonBox.addButton` shows the button: hide it afterwards.
 - A stylesheet on a combo or check box removes Qt's own arrow and tick; `theme.py` draws
   them. Radio buttons need their own indicator rules or vanish in the dark theme.
 - Wrapped labels in a dialog are cut off when it is squeezed to its minimum size:

@@ -10,10 +10,25 @@
 // title, the sidebar header and the overview page.
 let treeTitle = "";
 let treeSource = "";
-// The define.html link's current target (the stylesheet picker rewrites it).
+// The define.html link's target. Names the chosen stylesheet, so the choice works even
+// where it can't be saved.
 let htmlHref = "/api/render/html";
 function currentHtmlHref() {
   return htmlHref;
+}
+
+function fillStylesheets(select, sheets, prefix = "") {
+  for (const s of sheets) select.appendChild(el("option", { value: s.name }, `${prefix}${s.label}${s.default ? " (default)" : ""}`));
+}
+
+// From the sidebar's picker or the Preferences dialog.
+function setStylesheet(name) {
+  htmlHref = `/api/render/html?stylesheet=${encodeURIComponent(name)}`;
+  const link = document.getElementById("html-link");
+  if (link) link.href = htmlHref;
+  const select = document.getElementById("stylesheet-select");
+  if (select) select.value = name;
+  return savePreference({ stylesheet: name });
 }
 
 async function applyTreeIdentity() {
@@ -84,44 +99,37 @@ function renderSidebarActions() {
     onclick: () => openCheckPanel(),
   }, "✓ Check define.xml"));
   updateCheckButton();
-  const htmlLink = el("a", { class: "sidebar-action-link", href: htmlHref, target: "_blank", title: "Build define.xml and render define.html from it" }, ["define.html", el("span", { class: "ext" }, "↗")]);
+  const htmlLink = el("a", { id: "html-link", class: "sidebar-action-link", href: htmlHref, target: "_blank", title: "Build define.xml and render define.html from it" }, ["define.html", el("span", { class: "ext" }, "↗")]);
   box.appendChild(htmlLink);
   box.appendChild(el("a", { class: "sidebar-action-link", href: "/api/render/xml", target: "_blank", title: "Build define.xml from the current tree and open it" }, ["define.xml", el("span", { class: "ext" }, "↗")]));
 
-  // The stylesheet picker only appears when defineyaml/stylesheets/ holds more than
-  // one *.xsl (a house variant dropped in beside the bundled one). Fetched after the
-  // links are already up, so a slow/failed call just leaves the plain define.html
-  // link pointing at the default stylesheet.
-  apiGet("/api/render/stylesheets")
-    .then((sheets) => {
-      if (!Array.isArray(sheets) || sheets.length < 2) return;
-      const sel = el("select", {
-        class: "sidebar-action-select wide",
-        title: "Which XSLT stylesheet renders define.html",
-        "aria-label": "define.html stylesheet",
-        onchange: () => {
-          htmlHref = `/api/render/html?stylesheet=${encodeURIComponent(sel.value)}`;
-          htmlLink.href = htmlHref;
-        },
-      }, sheets.map((s) => el("option", { value: s.name }, `Stylesheet: ${s.label}${s.default ? " (default)" : ""}`)));
-      const initial = (sheets.find((s) => s.default) || sheets[0]).name;
-      sel.value = initial;
-      htmlHref = `/api/render/html?stylesheet=${encodeURIComponent(initial)}`;
-      htmlLink.href = htmlHref;
-      box.appendChild(sel);
+  // Fetched after the links are up: a failed call leaves the plain link, which renders
+  // with the saved preference.
+  const sel = el("select", {
+    id: "stylesheet-select",
+    class: "sidebar-action-select wide",
+    title: "Which XSLT stylesheet renders define.html",
+    "aria-label": "define.html stylesheet",
+    onchange: () => setStylesheet(sel.value),
+  });
+  Promise.all([API.stylesheets(), API.getPreferences()])
+    .then(([sheets, preferences]) => {
+      if (sheets.length < 2) return;
+      fillStylesheets(sel, sheets, "Stylesheet: ");
+      sel.value = preferences.stylesheet;
+      browserLink.before(sel);
     })
     .catch(() => {});
   // A separate window, not a tab in this one: CT / standards lookup is independent of
   // any one define/ tree (NCI EVS downloads and the local standards folder are global,
   // per-machine), and a statistician plausibly wants it open alongside more than one
   // `define edit` window.
-  box.appendChild(
-    el(
-      "a",
-      { class: "sidebar-action-link wide", href: "/cdisc-viewer", target: "cdisc-standards-viewer", title: "Browse Controlled Terminology (NCI EVS) and a local folder of CDISC standards CSVs" },
-      ["Standards & CT browser", el("span", { class: "ext" }, "↗")]
-    )
+  const browserLink = el(
+    "a",
+    { class: "sidebar-action-link wide", href: "/cdisc-viewer", target: "cdisc-standards-viewer", title: "Browse Controlled Terminology (NCI EVS) and a local folder of CDISC standards CSVs" },
+    ["Standards & CT browser", el("span", { class: "ext" }, "↗")]
   );
+  box.appendChild(browserLink);
 }
 
 async function boot() {
@@ -147,6 +155,7 @@ async function boot() {
     /* older server - enum selects fall back to showing the current value only */
   }
   renderSidebarActions();
+  document.getElementById("sidebar-foot").appendChild(footLinks());
   const [kinds] = await Promise.all([API.kinds(), refreshStandardsCache(), refreshDocumentsCache(), refreshRefsCache()]);
   state.kinds = kinds;
   await Promise.all(state.kinds.map((meta) => loadKindItems(meta.kind)));

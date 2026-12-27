@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from lxml import etree
 from pydantic import ValidationError
@@ -25,7 +25,14 @@ from defineyaml.lint import run_lint
 from defineyaml.scaffold import ScaffoldError, scaffold_tree
 from defineyaml.xml_emit import render_xml_bytes
 from defineyaml.xml_import import ImportError_, import_define_xml
-from defineyaml_editor import codelist_links, helpers, standard_scaffold, where_values
+from defineyaml_editor import (
+    codelist_links,
+    helpers,
+    manual,
+    preferences,
+    standard_scaffold,
+    where_values,
+)
 from defineyaml_editor import config as editor_config
 from defineyaml_editor import copy_variables as copy_variables_module
 from defineyaml_editor import rename as rename_module
@@ -407,6 +414,26 @@ def create_app(source: Path | None) -> FastAPI:
     def put_editor_state(data: dict):
         return state_module.update_state(app.state.root, data)
 
+    # Per machine, not per tree, so both work on the start screen too.
+    @app.get("/api/preferences")
+    def get_preferences():
+        return preferences.get()
+
+    @app.put("/api/preferences")
+    def put_preferences(changes: dict):
+        try:
+            return preferences.update(changes)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500, detail=f"Preferences not saved: {exc}"
+            ) from exc
+
+    @app.get("/api/manual")
+    def get_manual(plain: bool = False):
+        return manual.manual("web", plain=plain)
+
     @app.post("/api/helpers")
     def get_helper_tips(context: dict):
         # POST only because the context carries the whole open object; reads nothing
@@ -513,7 +540,7 @@ def create_app(source: Path | None) -> FastAPI:
     def render_html_route(stylesheet: str | None = None):
         try:
             data = html_render.render_html(
-                app.state.root, stylesheet or html_render.DEFAULT_STYLESHEET
+                app.state.root, stylesheet or preferences.get()["stylesheet"]
             )
         except LinkError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -789,15 +816,22 @@ def create_app(source: Path | None) -> FastAPI:
 
     @app.get("/")
     def index():
-        return FileResponse(STATIC_DIR / "index.html")
+        return _page("index.html")
 
     @app.get("/cdisc-viewer")
     def cdisc_viewer_page():
-        return FileResponse(STATIC_DIR / "cdisc-viewer.html")
+        return _page("cdisc-viewer.html")
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     return app
+
+
+def _page(name: str) -> HTMLResponse:
+    """A page that knows light or dark before it draws (static/app/appearance.js)."""
+    html = (STATIC_DIR / name).read_text(encoding="utf-8")
+    tag = f'<html lang="en" data-appearance="{preferences.get()["appearance"]}">'
+    return HTMLResponse(html.replace('<html lang="en">', tag, 1))
 
 
 def _ref_index(root: Path) -> dict:

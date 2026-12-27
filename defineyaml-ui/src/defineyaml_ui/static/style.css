@@ -42,31 +42,30 @@
   --sans: "DY Inter", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: "DY JetBrains Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #15171c;
-    --bg-alt: #1b1e24;
-    --bg-sunken: #111317;
-    --bg-hover: #262a32;
-    --border: #2c3039;
-    --border-strong: #3c424e;
-    --text: #e7e9ee;
-    --text-dim: #9aa1b0;
-    --accent: #7aa2ff;
-    --accent-hover: #93b4ff;
-    --accent-bg: #1f2a44;
-    --accent-ring: rgba(122, 162, 255, 0.35);
-    --danger: #ff7b72;
-    --danger-bg: #3a1d1d;
-    --warn: #f0b45a;
-    --warn-bg: #3a2c16;
-    --ok: #56d39a;
-    --ok-bg: #16342a;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
-    --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
-  }
+/* data-theme is set by app/appearance.js: the preference, else the system. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15171c;
+  --bg-alt: #1b1e24;
+  --bg-sunken: #111317;
+  --bg-hover: #262a32;
+  --border: #2c3039;
+  --border-strong: #3c424e;
+  --text: #e7e9ee;
+  --text-dim: #9aa1b0;
+  --accent: #7aa2ff;
+  --accent-hover: #93b4ff;
+  --accent-bg: #1f2a44;
+  --accent-ring: rgba(122, 162, 255, 0.35);
+  --danger: #ff7b72;
+  --danger-bg: #3a1d1d;
+  --warn: #f0b45a;
+  --warn-bg: #3a2c16;
+  --ok: #56d39a;
+  --ok-bg: #16342a;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
 }
 
 * { box-sizing: border-box; }
@@ -204,7 +203,7 @@ kbd {
 .sidebar-action-link:hover { border-color: var(--border-strong); background: var(--bg-hover); }
 .sidebar-action-link.primary-action { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sidebar-action-link.primary-action:hover { background: var(--accent-hover); }
-@media (prefers-color-scheme: dark) { .sidebar-action-link.primary-action { color: #0d1220; } }
+:root[data-theme="dark"] .sidebar-action-link.primary-action { color: #0d1220; }
 .sidebar-action-link .ext { opacity: 0.55; font-size: 11px; }
 
 .sidebar-action-select {
@@ -546,7 +545,7 @@ button.primary, button.danger, button.secondary, summary.secondary {
   transition: background 0.12s, border-color 0.12s;
 }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-@media (prefers-color-scheme: dark) { button.primary { color: #0d1220; } }
+:root[data-theme="dark"] button.primary { color: #0d1220; }
 button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 button.danger { color: var(--danger); }
 button.danger:hover:not(:disabled) { background: var(--danger-bg); }
@@ -1289,3 +1288,44 @@ fieldset.vcs-setting, .vcs-conflict { border: 1px solid var(--border); border-ra
   .vcs-list { max-height: 30vh; }
   .vcs-sides { grid-template-columns: 1fr; }
 }
+
+/* Help, About, Preferences (help.js) ---------------------------------------- */
+#sidebar-foot { flex: none; border-top: 1px solid var(--border); padding: 7px 14px; }
+.foot-links { display: flex; gap: 14px; }
+.foot-links .link-btn { font-size: 12px; }
+.foot-links .link-btn:focus-visible, .help a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.setup-wrap .foot-links { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+.help-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.help-tabs button { border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--text); padding: 6px 13px; font: inherit; font-size: 13px; font-weight: 550; cursor: pointer; }
+.help-tabs button:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+.help-tabs button[aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+/* One height for every tab, so switching doesn't move the dialog. */
+.help-panel { height: min(520px, 58vh); overflow-y: auto; padding-right: 6px; }
+.help-lead { margin: 0 0 14px; font-size: 13px; font-style: italic; color: var(--text-dim); }
+.help-entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.help-entry { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-alt); padding: 11px 14px; font-size: 13px; line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
+.help-entry h3 { margin: 0 0 4px; font-size: 13px; font-weight: 650; }
+.help-entry p { margin: 0; }
+.help-entry .help-joke, .staff-note { margin-top: 6px; font-size: 12px; font-style: italic; color: var(--text-dim); }
+.help a { color: var(--accent); }
+.help .shortcut-list { max-width: 460px; }
+
+.about-hero { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; padding: 18px 22px; border-radius: 12px; border: 1px solid var(--border); background: linear-gradient(120deg, var(--accent-bg), var(--bg-alt)); }
+.about-faces { flex: none; font-size: 42px; line-height: 1; }
+.about-name { font-size: 23px; font-weight: 750; letter-spacing: -0.02em; }
+.about-version { font-family: var(--mono); font-size: 12px; color: var(--text-dim); user-select: all; overflow-wrap: anywhere; }
+.about-tagline { margin-top: 4px; font-size: 13px; }
+.about-joke { display: flex; align-items: center; gap: 12px; min-height: 76px; margin-bottom: 8px; padding: 12px 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius); font-size: 14px; line-height: 1.5; }
+.about-joke .helper-face { font-size: 26px; }
+.about-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.help h2 { margin: 20px 0 8px; font-size: 14px; }
+.staff-role { font-size: 12px; color: var(--text-dim); }
+
+.pref-section { margin: 0 0 18px; }
+.pref-section h2 { margin: 0 0 8px; font-size: 13px; }
+.pref-section select { width: 100%; }
+
+.emoji-rain { position: fixed; inset: 0; z-index: 1100; overflow: hidden; pointer-events: none; }
+.emoji-rain span { position: absolute; top: -50px; font-size: 32px; animation: emoji-fall 3s linear forwards; }
+@keyframes emoji-fall { to { transform: translateY(calc(100vh + 100px)) rotate(var(--spin)); } }
