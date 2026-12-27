@@ -6,7 +6,7 @@ import re
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel, QPushButton
 
@@ -56,7 +56,9 @@ def named(window, text: str) -> QAction:
 def test_help_lists_the_real_shortcuts(window, monkeypatch):
     dialog = opened(window, monkeypatch, named(window, "DefineYAML &help"))
     text = shown(dialog)
-    assert "Preview define.html" in text and "Ctrl+Shift+P" in text
+    keys = QKeySequence("Ctrl+Shift+P")  # a Mac shows its own symbols
+    shown_as = keys.toString(QKeySequence.SequenceFormat.NativeText)
+    assert "Preview define.html" in text and shown_as in text
     assert "Controlled Terminology" in text and "DEFINEYAML_SCHEMA_DIR" in text
     assert "trench coat" in text
 
