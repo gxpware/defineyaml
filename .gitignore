@@ -8,3 +8,8 @@ defineyaml/src/defineyaml/_version.py
 .pytest_cache/
 define.xml
 **/.cache/
+# makepkg output
+packaging/**/*.tar.gz
+packaging/**/*.pkg.tar.zst
+packaging/*/src/
+packaging/*/pkg/
