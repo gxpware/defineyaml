@@ -1,6 +1,6 @@
 pkgbase = defineyaml-bin
 	pkgdesc = Define-XML v2.1 editor: converts define.xml to and from a tree of YAML files
-	pkgver = 0.2.0
+	pkgver = 0.3.0
 	pkgrel = 1
 	url = https://github.com/gxpware/defineyaml
 	arch = x86_64
@@ -8,13 +8,13 @@ pkgbase = defineyaml-bin
 	license = MIT
 	depends = glibc
 	depends = zlib
-	provides = defineyaml=0.2.0
+	provides = defineyaml=0.3.0
 	conflicts = defineyaml
 	options = !strip
 	options = !debug
-	source_x86_64 = defineyaml-0.2.0-x86_64.tar.gz::https://github.com/gxpware/defineyaml/releases/download/v0.2.0/define-linux-x86_64.tar.gz
-	sha256sums_x86_64 = abae2c6427f5e46a780f814dbe163beafb8434b1691d5b680d199306f65a6036
-	source_aarch64 = defineyaml-0.2.0-aarch64.tar.gz::https://github.com/gxpware/defineyaml/releases/download/v0.2.0/define-linux-aarch64.tar.gz
-	sha256sums_aarch64 = 18a3ad6c6052815e843fca61050e6911f8c4853898f845deb3b1fb3a280df5d0
+	source_x86_64 = defineyaml-0.3.0-x86_64.tar.gz::https://github.com/gxpware/defineyaml/releases/download/v0.3.0/define-linux-x86_64.tar.gz
+	sha256sums_x86_64 = 1af092343dc9e9034bb23645c95f143aaabe2857d8fe570c33161b58d0f855d6
+	source_aarch64 = defineyaml-0.3.0-aarch64.tar.gz::https://github.com/gxpware/defineyaml/releases/download/v0.3.0/define-linux-aarch64.tar.gz
+	sha256sums_aarch64 = 926a6ae9aecd72df2541d05fa20559ca410e684bd91ca4633f08c9f80b6b8b52
 
 pkgname = defineyaml-bin

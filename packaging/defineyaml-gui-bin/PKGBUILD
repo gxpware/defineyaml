@@ -2,7 +2,7 @@
 # AUR package `defineyaml-gui-bin`: repackages the released `define-gui` folder.
 
 pkgname=defineyaml-gui-bin
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Define-XML v2.1 desktop editor (Qt): edits define.xml as a tree of YAML files'
 arch=('x86_64' 'aarch64')
@@ -24,8 +24,8 @@ source=('define-gui.desktop')
 source_x86_64=("defineyaml-gui-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/define-gui-linux-x86_64.tar.gz")
 source_aarch64=("defineyaml-gui-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/define-gui-linux-aarch64.tar.gz")
 sha256sums=('eb56bd0b3995c02a8cdada8484f0e95fb634169b439fe961cec6c97b8134eedb')
-sha256sums_x86_64=('4bd8ddd66f3803b25250fddcea383acd6c91ec634dd0cdaf5bcc9eb285a148de')
-sha256sums_aarch64=('4b50dd75f56eac0a91c5988a983a04d46f667dc1d16d993667fbeea64cefa975')
+sha256sums_x86_64=('a689f352ccbd5fc60141d67c7ea9ace8fb3e5f4ab9a7c794789d25d329effe98')
+sha256sums_aarch64=('7fc0d55211f1b80841a3c0260aab232f6402f3d2d7b6523083420742c792467c')
 
 package() {
   install -d "$pkgdir/opt" "$pkgdir/usr/bin"

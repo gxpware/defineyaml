@@ -2,7 +2,7 @@
 # AUR package `defineyaml-bin`: repackages the released `define` binary.
 
 pkgname=defineyaml-bin
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Define-XML v2.1 editor: converts define.xml to and from a tree of YAML files'
 arch=('x86_64' 'aarch64')
@@ -15,8 +15,8 @@ conflicts=('defineyaml')
 options=('!strip' '!debug')
 source_x86_64=("defineyaml-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/define-linux-x86_64.tar.gz")
 source_aarch64=("defineyaml-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/define-linux-aarch64.tar.gz")
-sha256sums_x86_64=('abae2c6427f5e46a780f814dbe163beafb8434b1691d5b680d199306f65a6036')
-sha256sums_aarch64=('18a3ad6c6052815e843fca61050e6911f8c4853898f845deb3b1fb3a280df5d0')
+sha256sums_x86_64=('1af092343dc9e9034bb23645c95f143aaabe2857d8fe570c33161b58d0f855d6')
+sha256sums_aarch64=('926a6ae9aecd72df2541d05fa20559ca410e684bd91ca4633f08c9f80b6b8b52')
 
 package() {
   install -Dm755 define "$pkgdir/usr/bin/define"
