@@ -36,8 +36,10 @@ only through the link it prints ([CLI.md](../defineyaml/CLI.md), `define edit`).
 - **define.html ↗ / define.xml ↗** build the tree on demand. A broken reference shows
   the same error `define build` prints. define.xml is served as `define.xml` (Save As
   keeps the name); its `xml-stylesheet` PI resolves when it names a bundled stylesheet,
-  so the browser renders it. Extra self-contained XSLT 1.0 files in
-  `src/defineyaml/stylesheets/` add a stylesheet picker.
+  so a browser that still runs XSLT renders it (Chromium 159 doesn't: use define.html).
+  A picker chooses the stylesheet: the CDISC one (default), **Periodic** (datasets as
+  periodic-table tiles, search, filters, codelist previews, dark mode) or any other
+  self-contained XSLT 1.0 file in `src/defineyaml/stylesheets/`.
 - **Check define.xml** saves, then reports build errors, XSD errors (with the object's
   OID) and lint findings, each linking to the object, grouped by severity and rule, with a
   filter for long lists. XSDs are found in a checkout,

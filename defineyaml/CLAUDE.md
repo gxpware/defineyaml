@@ -99,6 +99,12 @@ All done.
 - **define.html**: build, XML view and HTML view share `build_document_tree`, so they
   can't disagree. The stylesheet is vendored (no runtime fetch). Stylesheet names are
   checked against the folder listing, which also blocks path traversal.
+- **`define2-1-periodic.xsl`** is ours, written from scratch: datasets as periodic-table
+  tiles, search, previews, back-references. The CDISC sheet stays the default, because it is
+  what reviewers know. Every feature works on the rendered HTML alone: Chromium 159 no longer
+  runs XSLT and shows a define.xml as source, whatever its stylesheet (seen 2026-12-27;
+  classic sheet too). Hrefs come from the file, so only relative, http(s) and file URLs become
+  links. Gate: `tests/test_periodic_stylesheet.py`.
 
 ## 7. Decisions
 
