@@ -145,12 +145,23 @@ its version (must be numeric).
 ### Linux packages
 
 [nfpm](https://nfpm.goreleaser.com/) from [`packaging/nfpm.yaml`](packaging/nfpm.yaml):
-the binary at `/usr/bin/define` plus docs, no dependencies. AUR: `packaging/PKGBUILD`
-(`defineyaml-bin`; per release `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`).
+the binary at `/usr/bin/define` plus docs, no dependencies.
 
 ```sh
 VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist/
 ```
+
+AUR (not published yet): two packages that repackage the release's Linux tarballs.
+
+| Package | Files | From | Installs |
+|---|---|---|---|
+| `defineyaml-bin` | [`packaging/PKGBUILD`](packaging/PKGBUILD), `.SRCINFO` | `define-linux-<arch>.tar.gz` | `/usr/bin/define` |
+| `defineyaml-gui-bin` | [`packaging/defineyaml-gui-bin/`](packaging/defineyaml-gui-bin/PKGBUILD) | `define-gui-linux-<arch>.tar.gz` | `/opt/defineyaml-gui-bin`, `/usr/bin/define-gui`, a menu entry |
+
+After publishing a release, in each PKGBUILD's folder set `pkgver` (and `pkgrel=1`), run
+`updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`, and delete the tarballs it downloaded.
+The GUI package's `depends` follow `SYSTEM_LIBRARIES` in `packaging/gui_notices.py`: when
+that changes, check them.
 
 **Alpine**: not packaged (glibc binary; no guaranteed musl `duckdb` wheel). Use
 `pipx install ./defineyaml && pipx inject defineyaml ./defineyaml-editor ./defineyaml-ui`, or the glibc binary
